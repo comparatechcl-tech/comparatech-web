@@ -21,7 +21,7 @@
  */
 import { socialProductName } from '@/lib/content/social-name';
 import { chileDateTime, formatPrice } from '@/lib/content/captions';
-import { ICON_FULL, ICON_SHIPPING, LOGO_PNG, W600, W800, fitName, textWidth } from '@/lib/content/offer-template';
+import { ICON_FULL, ICON_SHIPPING, LOGO_PNG, TodayPriceCta, W600, W800, fitName, textWidth } from '@/lib/content/offer-template';
 import type { CarouselKind } from '@/lib/social/carousel-url';
 
 export const CAROUSEL_SIZE = { width: 1080, height: 1350 } as const;
@@ -70,10 +70,17 @@ const PRICE_TRACK = -0.027;
 const PRICE_ROW_H = Math.round(PRICE_MAX * PRICE_LH);
 
 /** Lo que cambia de un tipo de carrusel a otro (ver CAROUSEL_KINDS en lib/social/carousel-url). */
-const KIND_TEXT: Record<CarouselKind, { title: (count: number) => [string, string]; subtitle: string }> = {
+const KIND_TEXT: Record<CarouselKind, { title: (count: number) => [string, string]; subtitle: string; footer: (range: string) => string[] }> = {
   bajas: {
     title: (count) => [`Top ${count}`, 'bajas de la semana'],
     subtitle: 'Confirmadas con nuestro historial de precios',
+    footer: (range) => [`Bajas registradas ${range}.`, 'Los precios cambian varias veces al día:', 'confirma el precio en Mercado Libre al comprar.'],
+  },
+  // Sin precios: el orden es el de los clics hacia Mercado Libre desde el sitio (lib/popular). Ni "mejores" ni "más vendidos".
+  populares: {
+    title: (count) => [`Top ${count}`, 'lo más popular'],
+    subtitle: 'Lo que más se miró esta semana en ComparaTech',
+    footer: (range) => [`Lo que más se miró en comparatech.cl ${range}.`, 'El precio de hoy está en Mercado Libre.'],
   },
 };
 
@@ -294,6 +301,99 @@ export function CarouselProductSlide({
   );
 }
 
+/** Lo que la lámina de un producto sin precio necesita: solo lo de la base. */
+export interface CarouselPopularProduct {
+  name: string;
+  brand?: string | null;
+  ml_domain_id?: string | null;
+  specs?: Record<string, unknown> | null;
+}
+
+const CTA_PANEL_H = 236;
+
+/**
+ * La lámina de un producto del carrusel "lo más popular": la misma tarjeta,
+ * sin precio. En vez de la franja de la baja va el filete cian, y en vez del
+ * precio, "¿A cuánto está hoy?" (TodayPriceCta). No afirma ningún precio,
+ * descuento ni envío.
+ */
+export function CarouselPopularSlide({ product, rank, photo }: { product: CarouselPopularProduct; rank: number; photo: string | null }) {
+  const brand = product.brand?.trim();
+  const short = socialProductName(product, { max: 64, withBrand: !brand });
+  const name = short.length < socialProductName(product, { max: 200, withBrand: !brand }).length ? `${short}…` : short;
+  const title = fitName(name);
+  const nameStyle = { fontSize: title.size, fontWeight: 600, lineHeight: `${title.line}px`, letterSpacing: NAME_SPACING };
+  const titleH = KICKER_H + (title.rows ? title.rows.length : 2) * title.line;
+
+  const ruleH = 8;
+  const cardH = CARD_BOTTOM - (TOP + HEADER_H + TITLE_GAP + titleH + CARD_GAP);
+  const photoH = cardH - HAIRLINE * 2 - ruleH - CTA_PANEL_H;
+  const stage = {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: INNER_W,
+    height: photoH,
+    borderTopLeftRadius: RADIUS - HAIRLINE,
+    borderTopRightRadius: RADIUS - HAIRLINE,
+  } as const;
+
+  return (
+    <Canvas>
+      <Header right={['Precios en Mercado Libre']} />
+
+      <div style={{ display: 'flex', flexDirection: 'column', height: titleH, marginTop: TITLE_GAP, marginBottom: CARD_GAP, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', height: KICKER_H, fontSize: 30, fontWeight: 800, lineHeight: '34px', letterSpacing: 5, textTransform: 'uppercase' }}>
+          <span style={{ color: COLORS.white }}>{`#${rank}`}</span>
+          {brand ? <span style={{ color: COLORS.muted, marginLeft: 16, marginRight: 12 }}>·</span> : null}
+          {brand ? <div style={{ display: 'block', color: COLORS.cyan, lineClamp: 1, maxWidth: CONTENT_W - 120 }}>{brand}</div> : null}
+        </div>
+        {title.rows ? (
+          title.rows.map((row, i) => (
+            <div key={i} style={{ display: 'flex', height: title.line, whiteSpace: 'nowrap', ...nameStyle }}>
+              {row}
+            </div>
+          ))
+        ) : (
+          <div style={{ display: 'block', height: title.line * 2, overflow: 'hidden', lineClamp: 2, wordBreak: 'break-word', ...nameStyle }}>{name}</div>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', width: CONTENT_W, height: cardH, flexShrink: 0, padding: HAIRLINE, borderRadius: RADIUS, background: 'rgba(0,212,255,0.34)' }}>
+        {photo ? (
+          <div style={{ ...stage, background: COLORS.white }}>
+            <img src={photo} alt="" width={INNER_W - CARD_PAD * 2} height={photoH - PHOTO_PAD * 2} style={{ objectFit: 'contain' }} />
+          </div>
+        ) : (
+          <div style={{ ...stage, flexDirection: 'column', background: COLORS.surface }}>
+            <img src={LOGO_PNG} alt="" width={168} height={168} />
+            <div style={{ display: 'flex', marginTop: 28, fontSize: 28, fontWeight: 600, letterSpacing: 4, textTransform: 'uppercase', color: COLORS.muted }}>
+              Foto no disponible
+            </div>
+          </div>
+        )}
+        <div style={{ display: 'flex', width: INNER_W, height: ruleH, background: COLORS.cyan }} />
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            width: INNER_W,
+            height: CTA_PANEL_H,
+            padding: `0 ${CARD_PAD}px`,
+            borderBottomLeftRadius: RADIUS - HAIRLINE,
+            borderBottomRightRadius: RADIUS - HAIRLINE,
+            backgroundColor: COLORS.surface,
+            backgroundImage: 'linear-gradient(165deg, #12233F 0%, #0B1220 62%)',
+          }}
+        >
+          <TodayPriceCta room={INNER_W - CARD_PAD * 2} />
+        </div>
+      </div>
+    </Canvas>
+  );
+}
+
 const TILE = 252;
 const TILE_GAP = 24;
 
@@ -357,7 +457,7 @@ export function CarouselCover({
   );
 }
 
-export function CarouselClosing({ site, rangeLabel }: { site: string; rangeLabel: string }) {
+export function CarouselClosing({ site, rangeLabel, kind = 'bajas' }: { site: string; rangeLabel: string; kind?: CarouselKind }) {
   const siteSize = Math.min(104, Math.floor((CONTENT_W - 40) / textWidth(site, W800, 1)));
   return (
     <Canvas glow>
@@ -382,9 +482,11 @@ export function CarouselClosing({ site, rangeLabel }: { site: string; rangeLabel
           color: COLORS.muted,
         }}
       >
-        <div style={{ display: 'flex' }}>{`Bajas registradas ${rangeLabel}.`}</div>
-        <div style={{ display: 'flex' }}>Los precios cambian varias veces al día:</div>
-        <div style={{ display: 'flex' }}>confirma el precio en Mercado Libre al comprar.</div>
+        {KIND_TEXT[kind].footer(rangeLabel).map((line) => (
+          <div key={line} style={{ display: 'flex' }}>
+            {line}
+          </div>
+        ))}
       </div>
     </Canvas>
   );

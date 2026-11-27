@@ -21,6 +21,12 @@
  * final del archivo).
  *
  * Necesita Inter en 400, 600 y 800 (lib/content/og-fonts).
+ *
+ * Sin precio (`noPrice`): la misma tarjeta, pero en vez de la franja del
+ * descuento y el bloque del precio lleva la pregunta "¿A cuánto está hoy?" y
+ * a dónde ir a verlo (TodayPriceCta). Es para cualquier producto, aunque su
+ * precio no se haya revisado hoy: la pieza no afirma ningún precio, ni
+ * descuento, ni envío.
  */
 import { socialProductName } from '@/lib/content/social-name';
 import { captionDiscount, chileDateTime, formatPrice } from '@/lib/content/captions';
@@ -97,6 +103,7 @@ const BAND_H = 110; // franja del descuento
 const RULE_H = 8; // sin descuento, la franja queda en un filete cian grueso
 const PANEL_H = 172; // bloque del precio...
 const PANEL_CHIPS_H = 252; // ...y con la fila de etiquetas, con aire arriba y abajo (el dueño, 20-10-2026)
+const PANEL_CTA_H = 236; // sin precio: la pregunta y a dónde ir a ver el precio
 
 // Temática de Navidad (lib/content/christmas): un listón rojo de lado a lado entre la cabecera y el nombre,
 // con "Navidad 2026 · Faltan 43 días", y el moño a la derecha. La tarjeta termina en el mismo punto: lo
@@ -199,6 +206,28 @@ function Chip({ text, icon }: { text: string; icon: string }) {
   );
 }
 
+/** Lo que dicen las piezas sin precio, en el lugar del precio. */
+export const CTA_QUESTION = '¿A cuánto está hoy?';
+export const CTA_ACTION = 'Mira el precio de hoy en Mercado Libre';
+
+/**
+ * El bloque de las piezas sin precio: la pregunta, grande, y a dónde ir a ver
+ * el precio, en cian. Cada línea, lo más grande que quepa en `room` (el ancho
+ * útil del bloque), con tope. No dice ningún precio, ni que el producto esté
+ * en oferta.
+ */
+export function TodayPriceCta({ room }: { room: number }) {
+  // "¿" no está en la tabla de anchos: se cuenta de 1 em, que es de más (queda holgado).
+  const questionSize = Math.min(92, Math.floor(room / textWidth(CTA_QUESTION, W800, 1)));
+  const actionSize = Math.min(40, Math.floor(room / textWidth(CTA_ACTION, W600, 1)));
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', fontSize: questionSize, fontWeight: 800, lineHeight: 1, letterSpacing: -2, color: COLORS.white }}>{CTA_QUESTION}</div>
+      <div style={{ display: 'flex', marginTop: 20, fontSize: actionSize, fontWeight: 600, lineHeight: 1.15, color: COLORS.cyan }}>{CTA_ACTION}</div>
+    </div>
+  );
+}
+
 export function OfferTemplate({
   product,
   photo,
@@ -206,6 +235,7 @@ export function OfferTemplate({
   theme = null,
   at = new Date(),
   linkInProfile = false,
+  noPrice = false,
 }: {
   product: OgProduct;
   photo: string | null;
@@ -216,18 +246,21 @@ export function OfferTemplate({
   at?: Date;
   /** Solo en la historia: "Link en el perfil" donde va el sticker de enlace. */
   linkInProfile?: boolean;
+  /** Sin precio: en vez del precio, "¿A cuánto está hoy?" (TodayPriceCta). Ni descuento ni etiquetas. */
+  noPrice?: boolean;
 }) {
   const frame = FRAMES[format];
   // Navidad: la cuenta regresiva sale del día en que se dibuja la pieza (en Chile).
   const ribbon = theme === 'navidad' ? christmasRibbon(at) : null;
   const ribbonTop = frame.top + HEADER_H + RIBBON_TOP_GAP;
   const snow = ribbon ? snowFor(frame.height, { top: frame.top, cardBottom: frame.cardBottom, sticker: frame.glow }) : [];
-  const discount = captionDiscount(product);
+  // Sin precio no se dice nada de la oferta: ni descuento ni envío (eran de otro día, o no se saben).
+  const discount = noPrice ? 0 : captionDiscount(product);
   const hasList = discount > 0 && !!product.original_price;
-  const checked = chileDateTime(product.price_checked_at);
+  const checked = noPrice ? null : chileDateTime(product.price_checked_at);
   const brand = product.brand?.trim();
-  const freeShipping = product.offer_info?.free_shipping === true;
-  const full = product.offer_info?.is_full === true;
+  const freeShipping = !noPrice && product.offer_info?.free_shipping === true;
+  const full = !noPrice && product.offer_info?.is_full === true;
   const hasChips = freeShipping || full;
 
   // Si hubo que cortar el nombre, se dice con puntos suspensivos: "… Astro Bot y Gran" a secas parece un error.
@@ -248,7 +281,7 @@ export function OfferTemplate({
   const titleGap = ribbon ? RIBBON_TOP_GAP + RIBBON_H + RIBBON_GAP : TITLE_GAP;
   const cardH = frame.cardBottom - (frame.top + HEADER_H + titleGap + titleH + CARD_GAP);
   const bandH = hasList ? BAND_H : RULE_H;
-  const panelH = hasChips ? PANEL_CHIPS_H : PANEL_H;
+  const panelH = noPrice ? PANEL_CTA_H : hasChips ? PANEL_CHIPS_H : PANEL_H;
   const photoH = cardH - HAIRLINE * 2 - bandH - panelH;
   const stage = {
     display: 'flex',
@@ -347,7 +380,7 @@ export function OfferTemplate({
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', fontSize: 31, lineHeight: '36px', color: COLORS.muted }}>
-          <span>{checked ? `Precio revisado ${checked.date} ${checked.time}` : 'Precio sujeto a cambios'}</span>
+          {noPrice ? null : <span>{checked ? `Precio revisado ${checked.date} ${checked.time}` : 'Precio sujeto a cambios'}</span>}
           <span>Precios en Mercado Libre</span>
         </div>
       </div>
@@ -418,13 +451,17 @@ export function OfferTemplate({
             backgroundImage: 'linear-gradient(165deg, #12233F 0%, #0B1220 62%)',
           }}
         >
-          {/* La fila mide siempre lo mismo: un precio de 8 cifras se achica un poco y queda centrado en ella */}
-          <div style={{ display: 'flex', alignItems: 'center', height: PRICE_ROW_H }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', fontWeight: 800 }}>
-              <div style={{ display: 'flex', fontSize: Math.round(priceSize * 0.5), lineHeight: PRICE_LH, marginTop: Math.round(priceSize * 0.04), marginRight: Math.round(priceSize * 0.05), color: COLORS.cyan }}>$</div>
-              <div style={{ display: 'flex', fontSize: priceSize, lineHeight: PRICE_LH, letterSpacing: PRICE_TRACK * priceSize }}>{digits}</div>
+          {noPrice ? (
+            <TodayPriceCta room={INNER_W - CARD_PAD * 2} />
+          ) : (
+            // La fila mide siempre lo mismo: un precio de 8 cifras se achica un poco y queda centrado en ella
+            <div style={{ display: 'flex', alignItems: 'center', height: PRICE_ROW_H }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', fontWeight: 800 }}>
+                <div style={{ display: 'flex', fontSize: Math.round(priceSize * 0.5), lineHeight: PRICE_LH, marginTop: Math.round(priceSize * 0.04), marginRight: Math.round(priceSize * 0.05), color: COLORS.cyan }}>$</div>
+                <div style={{ display: 'flex', fontSize: priceSize, lineHeight: PRICE_LH, letterSpacing: PRICE_TRACK * priceSize }}>{digits}</div>
+              </div>
             </div>
-          </div>
+          )}
           {hasChips ? (
             <div style={{ display: 'flex', gap: 16, marginTop: 26 }}>
               {freeShipping ? <Chip text="Envío gratis" icon={ICON_SHIPPING} /> : null}

@@ -26,7 +26,12 @@ import { MIN_SIGNING_SECRET_LENGTH, PIECE_TTL_SECONDS } from '@/lib/social/piece
  * (lib/content/carousel-template) le pone sus textos; la dirección no cambia.
  */
 
-export const CAROUSEL_KINDS = ['bajas'] as const;
+/**
+ * 'bajas': Top 5 bajas de la semana (con precio y la baja del historial).
+ * 'populares': lo más abierto de la semana en el sitio, sin precio (desde
+ * el 27-11-2026: Mercado Libre ya no entrega precios a la aplicación).
+ */
+export const CAROUSEL_KINDS = ['bajas', 'populares'] as const;
 export type CarouselKind = (typeof CAROUSEL_KINDS)[number];
 
 /** Productos que caben en la dirección. Instagram deja hasta 20 láminas; 8 más portada y cierre son 10. */
@@ -231,7 +236,7 @@ export function addDays(day: number, days: number): number {
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 /** Cuántos días mira cada tipo de carrusel, contando el del carrusel: lo que dicen la portada y el cierre. */
-export const CAROUSEL_WINDOW_DAYS: Record<CarouselKind, number> = { bajas: 7 };
+export const CAROUSEL_WINDOW_DAYS: Record<CarouselKind, number> = { bajas: 7, populares: 7 };
 
 /** Los días que cubre un carrusel, para la portada, el cierre y el texto: "del 12 al 18 de octubre". */
 export function carouselRangeLabel(kind: CarouselKind, day: number): string {
