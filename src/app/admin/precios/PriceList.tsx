@@ -173,6 +173,13 @@ function PriceCard({ item, locked, onDone }: { item: PriceItem; locked: boolean;
       >
         <ExternalLink size={15} className="shrink-0" aria-hidden /> Ver en Mercado Libre
       </a>
+      {item.active && !done && (
+        // Mercado Libre ya no dice por la API si una ficha tiene vendedor: el único aviso es lo que ve el dueño.
+        <p className="mt-1.5 text-xs leading-snug text-muted">
+          Si la ficha no muestra un precio (solo &quot;Productos relacionados&quot;), hoy nadie lo vende ahí: toca{' '}
+          <strong className="text-fg">Ya no se vende</strong>.
+        </p>
+      )}
 
       {!done && (
         <div className="mt-3 grid gap-3 sm:grid-cols-2">

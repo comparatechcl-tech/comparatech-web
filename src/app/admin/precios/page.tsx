@@ -203,7 +203,9 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
           el descuento. Si no muestra ninguno, deja ese cuadro vacío.
         </li>
         <li>
-          Si el producto ya no se vende, toca <strong>Ya no se vende</strong>.
+          Si la ficha no muestra ningún precio (solo &quot;Productos relacionados&quot;), hoy nadie lo vende ahí: toca{' '}
+          <strong>Ya no se vende</strong>. Queda en pausa en el sitio; si vuelve a venderse, guardas su precio desde
+          los productos en pausa y vuelve solo.
         </li>
         <li>
           Si guardaste algo mal, toca <strong>Me equivoqué: deshacer y corregir</strong> en la misma tarjeta. El sitio
