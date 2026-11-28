@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  */
 
 type Row = Record<string, unknown>;
-type Filter = { op: 'eq' | 'in' | 'gte'; column: string; value: unknown };
+type Filter = { op: 'eq' | 'in' | 'gte' | 'is'; column: string; value: unknown };
 interface Op {
   table: string;
   kind: 'select' | 'insert' | 'update';
@@ -29,7 +29,9 @@ const auth = vi.hoisted(() => ({ requireAdmin: vi.fn(async () => 'cristopher') }
 function matches(row: Row, filters: Filter[]): boolean {
   return filters.every((f) => {
     const value = row[f.column];
-    if (f.op === 'eq') return value === f.value;
+    // Como en la base: "= null" no encuentra nada; para eso está "is".
+    if (f.op === 'eq') return f.value !== null && value === f.value;
+    if (f.op === 'is') return (value ?? null) === f.value;
     if (f.op === 'in') return (f.value as unknown[]).includes(value);
     return typeof value === 'string' && value >= String(f.value);
   });
@@ -65,6 +67,7 @@ const fakeAdmin = {
     builder.eq = filter('eq');
     builder.in = filter('in');
     builder.gte = filter('gte');
+    builder.is = filter('is');
     builder.limit = (n: number) => {
       op.limit = n;
       return builder;
@@ -103,7 +106,7 @@ vi.mock('@/lib/social/stories', () => ({ STORY_RULES: { repeatAfterDays: 14, max
 
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { logAdminEvent } from '@/lib/admin-audit';
-import { markStoryPublished, undoStoryPublished } from '@/app/admin/historias/actions';
+import { markNoPriceStoryPublished, markStoryPublished, undoStoryPublished } from '@/app/admin/historias/actions';
 
 const PRODUCT = '00000000-0000-4000-8000-000000000001';
 
@@ -230,6 +233,76 @@ describe('markStoryPublished', () => {
   });
 });
 
+describe('markNoPriceStoryPublished', () => {
+  it('anota la historia sin precio con su propia marca y sin precio, y queda en Actividad', async () => {
+    expect(await markNoPriceStoryPublished(PRODUCT, 'instagram')).toEqual({ ok: true, postId: 1000 });
+    expect(posts()[0]).toMatchObject({
+      product_id: PRODUCT,
+      channel: 'instagram',
+      caption: 'historia-sin-precio',
+      posted_price: null,
+      status: 'publicado',
+    });
+    expect(vi.mocked(logAdminEvent).mock.calls[0][1]).toEqual({
+      actor: 'cristopher',
+      action: 'marcar_rrss',
+      target: PRODUCT,
+      after: { historia: 'publicada', formato: 'sin precio', red: 'instagram' },
+    });
+    expect(vi.mocked(revalidatePath)).not.toHaveBeenCalled();
+  });
+
+  it('nunca avisa de un precio, aunque el de la base sea de otro día o haya cambiado', async () => {
+    db.tables.products = [product({ price: 45_990, price_checked_at: '2026-11-23T16:33:00.000Z' })];
+    expect(await markNoPriceStoryPublished(PRODUCT, 'tiktok')).toEqual({ ok: true, postId: 1000 });
+    expect(posts()[0]).toMatchObject({ channel: 'tiktok', posted_price: null });
+  });
+
+  it('un segundo toque no la anota dos veces: la marca sin precio se busca con "is null"', async () => {
+    const first = await markNoPriceStoryPublished(PRODUCT, 'instagram');
+    const second = await markNoPriceStoryPublished(PRODUCT, 'instagram');
+    expect(second).toEqual(first);
+    expect(posts()).toHaveLength(1);
+    expect(vi.mocked(logAdminEvent)).toHaveBeenCalledTimes(1);
+    const lookup = (db.ops as Op[]).filter((op) => op.table === 'social_posts' && op.kind === 'select').at(-1)!;
+    expect(lookup.filters).toContainEqual({ op: 'is', column: 'posted_price', value: null });
+    expect(lookup.filters).toContainEqual({ op: 'eq', column: 'caption', value: 'historia-sin-precio' });
+  });
+
+  it('cada red lleva su marca, y una historia con precio del mismo producto no cuenta como la sin precio', async () => {
+    db.tables.social_posts = [
+      { id: 7, product_id: PRODUCT, channel: 'instagram', caption: 'historia', status: 'publicado', posted_price: 49_990, posted_at: new Date().toISOString() },
+    ];
+    const ig = await markNoPriceStoryPublished(PRODUCT, 'instagram');
+    const tt = await markNoPriceStoryPublished(PRODUCT, 'tiktok');
+    expect(ig).toEqual({ ok: true, postId: 1000 });
+    expect(tt).toEqual({ ok: true, postId: 1001 });
+    expect(posts().map((p) => [p.caption, p.channel])).toEqual([
+      ['historia', 'instagram'],
+      ['historia-sin-precio', 'instagram'],
+      ['historia-sin-precio', 'tiktok'],
+    ]);
+  });
+
+  it('lo que ya no está a la venta no se marca; un id o una red que no sirven se rechazan sin escribir', async () => {
+    db.tables.products = [product({ is_hidden: true })];
+    expect(await markNoPriceStoryPublished(PRODUCT, 'instagram')).toEqual({
+      ok: false,
+      error: 'Ese producto ya no está a la venta en el sitio, así que no hace falta marcarla. Si ya la subiste, bórrala de Instagram y Facebook.',
+    });
+    db.tables.products = [product()];
+    expect(await markNoPriceStoryPublished('abc', 'instagram')).toEqual({ ok: false, error: 'Producto no válido' });
+    expect(await markNoPriceStoryPublished(PRODUCT, 'youtube' as never)).toEqual({ ok: false, error: 'Red no válida' });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('sin sesión de admin no lee ni escribe', async () => {
+    auth.requireAdmin.mockRejectedValue(new Error('No autorizado'));
+    await expect(markNoPriceStoryPublished(PRODUCT, 'instagram')).rejects.toThrow('No autorizado');
+    expect(db.ops).toHaveLength(0);
+  });
+});
+
 describe('undoStoryPublished', () => {
   it('anula solo una marca de historia vigente', async () => {
     db.tables.social_posts = [
@@ -241,6 +314,18 @@ describe('undoStoryPublished', () => {
     // Un video, no.
     expect(await undoStoryPublished(2)).toEqual({ ok: false, error: 'Esa marca ya no existe.' });
     expect(posts()[1].status).toBe('publicado');
+  });
+
+  it('también deshace una historia sin precio, pero nunca un carrusel (ni el de lo más popular)', async () => {
+    db.tables.social_posts = [
+      { id: 1, product_id: PRODUCT, channel: 'tiktok', caption: 'historia-sin-precio', status: 'publicado', posted_price: null },
+      { id: 2, product_id: PRODUCT, channel: 'instagram', caption: 'carrusel', status: 'publicado', posted_price: 49_990 },
+      { id: 3, product_id: PRODUCT, channel: 'instagram', caption: 'carrusel-populares', status: 'publicado', posted_price: null },
+    ];
+    expect(await undoStoryPublished(1)).toEqual({ ok: true });
+    expect(await undoStoryPublished(2)).toEqual({ ok: false, error: 'Esa marca ya no existe.' });
+    expect(await undoStoryPublished(3)).toEqual({ ok: false, error: 'Esa marca ya no existe.' });
+    expect(posts().map((row) => row.status)).toEqual(['error', 'publicado', 'publicado']);
   });
 
   it('rechaza lo que no es el id de una marca, sin tocar la base', async () => {

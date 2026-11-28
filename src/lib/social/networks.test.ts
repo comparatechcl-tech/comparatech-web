@@ -10,6 +10,7 @@ import { pickByRules, TELEGRAM_RULES, type PickRules, type SocialProduct } from 
 import {
   CAROUSEL_MARK,
   NETWORK_RULES,
+  NO_PRICE_STORY_MARK,
   RECORDS_MAX,
   SCHEDULE_AHEAD_MS,
   STORY_MARK,
@@ -695,12 +696,14 @@ describe('registerPosts', () => {
     expect(db.tables.social_posts.find((row) => row.id === 98)).toMatchObject({ status: 'publicado' });
   });
 
-  it('una marca hecha a mano es una historia, un video o un carrusel, nunca un post con texto', () => {
+  it('una marca hecha a mano es una historia (con o sin precio), un video o un carrusel, nunca un post con texto', () => {
     expect(isHandMark(STORY_MARK)).toBe(true);
+    expect(isHandMark(NO_PRICE_STORY_MARK)).toBe(true);
     expect(isHandMark(VIDEO_MARK)).toBe(true);
     expect(isHandMark(CAROUSEL_MARK)).toBe(true);
     expect(VIDEO_MARK).toBe('video');
     expect(CAROUSEL_MARK).toBe('carrusel');
+    expect(NO_PRICE_STORY_MARK).toBe('historia-sin-precio');
     expect(isHandMark(null)).toBe(false);
     expect(isHandMark(undefined)).toBe(false);
     expect(isHandMark('')).toBe(false);

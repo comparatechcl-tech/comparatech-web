@@ -22,7 +22,8 @@ import { getPriceStatsMany } from '@/lib/queries/price-history';
 import { readAffiliateSettings } from '@/lib/settings';
 import { MIN_INTEREST_POINTS, floorPoints, interestScore, type InterestEvidence, type InterestScore } from '@/lib/social/interest';
 import { checkPiecePath, pieceKey } from '@/lib/social/piece-url';
-import { NETWORK_RULES, STORY_MARK, VIDEO_MARK, postedOnNetworks } from '@/lib/social/networks';
+import { NETWORK_RULES, NO_PRICE_STORY_MARK, STORY_MARK, VIDEO_MARK, postedOnNetworks } from '@/lib/social/networks';
+import { NO_PRICE_STORY_RULES } from '@/lib/social/no-price-stories';
 import {
   STORY_REPOST_DROP,
   STORY_RULES,
@@ -175,6 +176,10 @@ describe('STORY_RULES', () => {
     expect(NETWORK_RULES.cleanOnly).toBe(true);
     expect(STORY_RULES.cleanOnly).toBe(false);
   });
+
+  it('las historias sin precio dejan fuera justo lo que esta lista muestra con precio: lo revisado en el mismo plazo', () => {
+    expect(NO_PRICE_STORY_RULES.freshPriceMs).toBe(STORY_RULES.maxPriceAgeMs);
+  });
 });
 
 describe('droppedSinceStory', () => {
@@ -268,6 +273,16 @@ describe('postedOnNetworks', () => {
     ]);
     const posted = await postedOnNetworks(admin, NOW);
     expect([...(posted ?? [])].sort()).toEqual(['feed', 'video-y-feed']);
+  });
+
+  it('tampoco cuenta las historias sin precio subidas a mano', async () => {
+    const { admin } = fakeAdmin([
+      { product_id: 'sin-precio', channel: 'instagram', caption: NO_PRICE_STORY_MARK },
+      { product_id: 'sin-precio', channel: 'tiktok', caption: NO_PRICE_STORY_MARK },
+      { product_id: 'feed', channel: 'instagram', caption: 'Texto del post' },
+    ]);
+    const posted = await postedOnNetworks(admin, NOW);
+    expect([...(posted ?? [])].sort()).toEqual(['feed']);
   });
 });
 
@@ -372,6 +387,24 @@ describe('las marcas de video y las historias', () => {
     expect(items.map((item) => item.id).sort()).toEqual([droppedAgain.id, untouched.id].sort());
     // Y no vuelve como "ya la subiste a tanto": nunca se subió como historia.
     expect(items.every((item) => item.again === null)).toBe(true);
+  });
+
+  it('una historia sin precio no saca al producto de las historias con precio, ni de la lista de ya subidas', async () => {
+    const withNoPrice = strong({ category: 'audio' });
+    const untouched = strong({ category: 'computacion' });
+    vi.mocked(readFreshSocialProducts).mockResolvedValue({ rows: [withNoPrice, untouched], error: null });
+    const admin = filteringAdmin({
+      social_posts: [
+        { ...mark(1, withNoPrice.id, 'instagram', NO_PRICE_STORY_MARK, 2), posted_price: null },
+        { ...mark(2, withNoPrice.id, 'tiktok', NO_PRICE_STORY_MARK, 2), posted_price: null },
+      ],
+      products: [withNoPrice, untouched] as unknown as Row[],
+    });
+    const items = await readStoryPicks(admin, NOW, KEY);
+    expect(items.map((item) => item.id).sort()).toEqual([withNoPrice.id, untouched.id].sort());
+    expect(items.every((item) => item.again === null)).toBe(true);
+    // "Ya publicadas" de Historias es la de las historias con precio.
+    expect(await readPostedStories(admin, NOW, KEY)).toEqual([]);
   });
 
   it('la lista de historias de las últimas 24 horas no muestra los videos', async () => {

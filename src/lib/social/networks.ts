@@ -65,6 +65,15 @@ export const NETWORK_RULES: PickRules & { repeatAfterDays: number } = {
 export const STORY_MARK = 'historia';
 
 /**
+ * Marca (en `caption`) de las historias sin precio ("¿A cuánto está hoy?")
+ * subidas a mano desde /admin/historias/sin-precio, con posted_price null.
+ * Aparte de STORY_MARK a propósito: una historia sin precio no le quita el
+ * producto a las historias, los reels ni el carrusel que sí llevan precio
+ * (lib/social/no-price-stories).
+ */
+export const NO_PRICE_STORY_MARK = 'historia-sin-precio';
+
+/**
  * Marca (en `caption`) de los videos subidos a mano desde el admin, una fila
  * por red. Igual que las historias, llevan su propia cuenta de "ya subido"
  * (lib/social/videos) y no le quitan productos al plan de publicaciones.
@@ -78,14 +87,16 @@ export const VIDEO_MARK = 'video';
  */
 export { CAROUSEL_MARK };
 
+const HAND_MARKS: ReadonlySet<string> = new Set([STORY_MARK, NO_PRICE_STORY_MARK, VIDEO_MARK, CAROUSEL_MARK]);
+
 /**
- * ¿La fila es una marca hecha a mano (historia, video o carrusel) y no una
- * publicación del feed? Se pregunta fila por fila y no en la consulta: un
- * "distinto de" en la base dejaría fuera también las filas sin texto, que son
- * casi todas.
+ * ¿La fila es una marca hecha a mano (historia con o sin precio, video o
+ * carrusel) y no una publicación del feed? Se pregunta fila por fila y no en
+ * la consulta: un "distinto de" en la base dejaría fuera también las filas
+ * sin texto, que son casi todas.
  */
 export function isHandMark(caption: string | null | undefined): boolean {
-  return caption === STORY_MARK || caption === VIDEO_MARK || caption === CAROUSEL_MARK;
+  return typeof caption === 'string' && HAND_MARKS.has(caption);
 }
 
 /** Tope de productos por plan: más que esto no se alcanza a programar con cuidado. */

@@ -98,6 +98,17 @@ export default async function HistoriasPage() {
         </span>
         <ChevronRight size={18} className="shrink-0 text-accent" aria-hidden />
       </Link>
+      {/* Sin precio: sirven aunque hoy no se haya revisado ningún precio (desde el 28-11-2026). */}
+      <Link
+        href="/admin/historias/sin-precio"
+        className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm text-fg transition hover:border-accent"
+      >
+        <span>
+          <strong>Historias sin precio:</strong> &quot;¿A cuánto está hoy?&quot; con lo que más se abrió esta semana. No
+          necesitan precios revisados.
+        </span>
+        <ChevronRight size={18} className="shrink-0 text-accent" aria-hidden />
+      </Link>
       {/* El carrusel semanal vive dentro de Historias: también se sube a mano desde el teléfono. */}
       <Link
         href="/admin/historias/carrusel"
@@ -195,6 +206,10 @@ export default async function HistoriasPage() {
           Para tener ofertas acá, revisa precios en{' '}
           <Link href="/admin/precios" className="font-medium text-accent hover:underline">
             Precios de hoy
+          </Link>
+          . Sin precios revisados, igual puedes subir{' '}
+          <Link href="/admin/historias/sin-precio" className="font-medium text-accent hover:underline">
+            historias sin precio
           </Link>
           .
         </p>
