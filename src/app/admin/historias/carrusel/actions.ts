@@ -7,6 +7,7 @@ import { logAdminEvent } from '@/lib/admin-audit';
 import { formatPrice } from '@/lib/content/captions';
 import { socialProductName } from '@/lib/content/social-name';
 import { CAROUSEL_CHANNEL, carouselMarkOf } from '@/lib/social/carousel-marks';
+import { mostClickedSince } from '@/lib/social/most-clicked';
 import { CAROUSEL_KINDS, CAROUSEL_MAX_ITEMS, NO_PRICE_CAROUSEL_KINDS, type CarouselKind } from '@/lib/social/carousel-url';
 import { isOnSale, selectSocialProducts } from '@/lib/social/telegram';
 
@@ -106,8 +107,10 @@ export async function markCarouselPublished(
 
   // Un segundo toque (la respuesta del primero se perdió, u otra pestaña) no lo anota dos veces:
   // con dos marcas, "Deshacer" anularía una sola y el carrusel seguiría como publicado.
-  // Sin precio, el mismo carrusel es el de los mismos productos.
-  const since = new Date(Date.now() - REPEAT_WINDOW_MS).toISOString();
+  // Sin precio, el mismo carrusel es el de los mismos productos, y solo dentro de la misma semana de días de
+  // Chile que usa la página (desde la medianoche de hace seis días): con 7×24 horas, el Top de la semana
+  // siguiente marcado un día antes de cumplirse la hora contaba como repetido.
+  const since = noPrice ? mostClickedSince(new Date()).toISOString() : new Date(Date.now() - REPEAT_WINDOW_MS).toISOString();
   const previous = await admin
     .from('social_posts')
     .select('id, product_id, posted_price, posted_at')

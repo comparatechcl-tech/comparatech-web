@@ -114,6 +114,11 @@ export interface ClickedGroup<T extends SocialProduct = SocialProduct> {
   members: T[];
 }
 
+/** Lo que une un producto a su modelo: su familia de Mercado Libre (o su id) y su nombre normalizado. Puro. */
+export function modelKeysOf(p: Pick<SocialProduct, 'id' | 'name' | 'ml_family_id'>): string[] {
+  return [p.ml_family_id ? `familia:${p.ml_family_id}` : `id:${p.id}`, `nombre:${normalizeName(p.name)}`];
+}
+
 /**
  * Los modelos ordenados por clics de la semana, del más abierto al menos.
  * Puro: recibe los productos con clics y cuántos tuvo cada uno.
@@ -133,7 +138,7 @@ export function rankMostClicked<T extends SocialProduct>(
   const groupOf = new Map<string, number>();
   const groups: T[][] = [];
   for (const p of [...rows].sort(byId)) {
-    const keys = [p.ml_family_id ? `familia:${p.ml_family_id}` : `id:${p.id}`, `nombre:${normalizeName(p.name)}`];
+    const keys = modelKeysOf(p);
     const found = [...new Set(keys.map((k) => groupOf.get(k)).filter((g): g is number => g !== undefined))].sort((a, b) => a - b);
     let target: number;
     if (found.length === 0) {

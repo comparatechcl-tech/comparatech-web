@@ -12,7 +12,7 @@ import {
   publishInstagramImage,
   type PublishDeps,
 } from './meta-publish';
-import { STORY_MARK } from './networks';
+import { NO_PRICE_STORY_MARK, STORY_MARK } from './networks';
 import { piecePath, snapshotOf } from './piece-url';
 import { STORY_RULES, type StoryItem } from './stories';
 import { STORY_NETWORKS } from './story-networks';
@@ -142,13 +142,16 @@ async function writeSetting(admin: SupabaseClient, key: string, value: unknown):
   return !error;
 }
 
-/** ¿Ya hay una historia marcada hoy, en cualquier red? */
+/**
+ * ¿Ya hay una historia marcada hoy, en cualquier red? Con o sin precio: la regla del dueño (22-11) es
+ * ninguna automática si ese día ya subió una él, y la historia "¿A cuánto está hoy?" también cuenta.
+ */
 async function markedToday(admin: SupabaseClient, at: Date): Promise<{ ok: true; marked: boolean } | { ok: false; error: string }> {
   const { data, error } = await admin
     .from('social_posts')
     .select('posted_at')
     .in('channel', [...STORY_NETWORKS])
-    .eq('caption', STORY_MARK)
+    .in('caption', [STORY_MARK, NO_PRICE_STORY_MARK])
     .eq('status', 'publicado')
     .gte('posted_at', new Date(at.getTime() - MARK_LOOKBACK_MS).toISOString())
     .order('posted_at', { ascending: false })

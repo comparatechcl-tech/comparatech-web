@@ -7,7 +7,7 @@ import { readAffiliateSettings, type AffiliateSettings } from '@/lib/settings';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { dayRangeLabel, chileDay } from '@/lib/social/carousel-url';
 import { mlCheckUrl } from '@/lib/social/live-price';
-import { mostClickedFirstDay, readMostClicked, readProductsByIds, type ClickedGroup } from '@/lib/social/most-clicked';
+import { modelKeysOf, mostClickedFirstDay, readMostClicked, readProductsByIds, type ClickedGroup } from '@/lib/social/most-clicked';
 import { NETWORK_RULES, NO_PRICE_STORY_MARK } from '@/lib/social/networks';
 import { noPriceSnapshot, piecePath } from '@/lib/social/piece-url';
 import { STORY_NETWORKS, isStoryNetwork, type StoryMarks } from '@/lib/social/story-networks';
@@ -70,16 +70,22 @@ export interface NoPriceStoryPick<T extends SocialProduct = SocialProduct> {
  */
 export function pickNoPriceStories<T extends SocialProduct>(
   groups: ClickedGroup<T>[],
-  opts: { now: Date; posted: ReadonlySet<string> },
+  opts: {
+    now: Date;
+    posted: ReadonlySet<string>;
+    /** Los modelos (modelKeysOf) de lo que ya salió: cuenta aunque haya salido otro color, sin clics esta semana. */
+    postedModels?: ReadonlySet<string>;
+  },
   rules: NoPriceStoryRules = NO_PRICE_STORY_RULES
 ): NoPriceStoryPick<T>[] {
   const now = opts.now.getTime();
   const perCategory = new Map<string, number>();
   const picks: NoPriceStoryPick<T>[] = [];
+  const postedModel = (m: T) => modelKeysOf(m).some((k) => opts.postedModels?.has(k));
   for (const group of groups) {
     if (picks.length >= rules.maxPosts) break;
     if (group.members.some((m) => isOnSale(m) && priceCheckedWithin(m.price_checked_at, rules.freshPriceMs, now))) continue;
-    if (group.members.some((m) => opts.posted.has(m.id))) continue;
+    if (group.members.some((m) => opts.posted.has(m.id) || postedModel(m))) continue;
     const category = group.product.category ?? '';
     const used = perCategory.get(category) ?? 0;
     if (used >= rules.perCategory) continue;
@@ -182,7 +188,9 @@ export async function readNoPriceStoryPicks(admin: SupabaseClient, now: Date, ke
     readNoPriceStoryHistory(admin, since),
     readAffiliateSettings(admin),
   ]);
-  const items = pickNoPriceStories(groups, { now, posted })
+  // El modelo de lo que ya salió, para no repetirlo con otro color que esta semana no tuvo clics.
+  const postedModels = new Set((await readProductsByIds(admin, [...posted])).flatMap((p) => modelKeysOf(p)));
+  const items = pickNoPriceStories(groups, { now, posted, postedModels })
     .map((pick) => buildNoPriceStoryItem(pick.product, pick.clicks, { now, settings, key }))
     .filter((item): item is NoPriceStoryItem => item !== null);
   return { items, rangeLabel: dayRangeLabel(mostClickedFirstDay(now), chileDay(now)), ranked: groups.length };

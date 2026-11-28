@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 /**
@@ -177,6 +179,12 @@ describe('la vista', () => {
     expect(html).not.toContain('blob:');
     expect(t).not.toMatch(AVOIDED);
     expect(vi.mocked(checkLivePrices)).not.toHaveBeenCalled();
+    // renderToStaticMarkup no corre los efectos (ahí revisa en vivo la vista de bajas): se mira el código.
+    const source = readFileSync(
+      fileURLToPath(new URL('../../app/admin/historias/carrusel/populares/PopularCarouselView.tsx', import.meta.url)),
+      'utf8'
+    );
+    expect(source).not.toMatch(/checkLivePrices|live-price-actions/);
   });
 });
 

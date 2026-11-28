@@ -9,6 +9,7 @@ import { checkPiecePath, pieceKey } from '@/lib/social/piece-url';
 import {
   MOST_CLICKED_DAYS,
   canShowProduct,
+  modelKeysOf,
   mostClickedSince,
   rankMostClicked,
   readClickCounts,
@@ -144,6 +145,15 @@ describe('pickNoPriceStories', () => {
     const c = product();
     const picks = pickNoPriceStories([group(a, 9), group(b, 8, [b, bSibling]), group(c, 3)], { now: NOW, posted: new Set([a.id, bSibling.id]) });
     expect(picks.map((p) => p.product.id)).toEqual([c.id]);
+  });
+
+  it('también si salió otro color del modelo que esta semana no tuvo clics (por familia o por nombre)', () => {
+    const d = product({ ml_family_id: 'FAM-D' });
+    const e = product({ name: 'Audífonos Sony WH-CH520 Azul' });
+    const f = product();
+    const postedModels = new Set([...modelKeysOf({ id: 'otro-color', name: 'Otro nombre', ml_family_id: 'FAM-D' }), 'nombre:audifonos sony wh ch520 azul']);
+    const picks = pickNoPriceStories([group(d, 9), group(e, 8), group(f, 3)], { now: NOW, posted: new Set(), postedModels });
+    expect(picks.map((p) => p.product.id)).toEqual([f.id]);
   });
 
   it('dos por categoría como máximo y hasta seis, en el orden de los clics', () => {

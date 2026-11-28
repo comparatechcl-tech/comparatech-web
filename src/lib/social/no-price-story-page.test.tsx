@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 /**
@@ -231,6 +233,10 @@ describe('la tarjeta', () => {
   it('la lista no revisa precios en vivo', () => {
     renderToStaticMarkup(<NoPriceStoryList items={[item(), item()]} posted={[posted()]} />);
     expect(vi.mocked(checkLivePrices)).not.toHaveBeenCalled();
+    // renderToStaticMarkup no corre los efectos, que es donde la lista con precio revisa en vivo: se mira
+    // además que esta lista no traiga esa revisión.
+    const source = readFileSync(fileURLToPath(new URL('../../app/admin/historias/sin-precio/NoPriceStoryList.tsx', import.meta.url)), 'utf8');
+    expect(source).not.toMatch(/checkLivePrices|live-price-actions/);
   });
 });
 

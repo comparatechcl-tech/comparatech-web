@@ -38,10 +38,11 @@ function fakeAdmin() {
       let key = '';
       const filters: Record<string, unknown> = {};
       let since = '';
+      let captions: unknown[] | null = null;
       const rows = () =>
         store.posts.filter(
           (p) =>
-            p.caption === filters.caption &&
+            (captions ? captions.includes(p.caption) : p.caption === filters.caption) &&
             p.status === filters.status &&
             String(p.posted_at ?? '') >= since &&
             ['instagram', 'tiktok'].includes(String(p.channel))
@@ -53,7 +54,10 @@ function fakeAdmin() {
           filters[column] = value;
           return q;
         },
-        in: () => q,
+        in: (column: string, values: unknown[]) => {
+          if (column === 'caption') captions = values;
+          return q;
+        },
         gte: (_c: string, value: string) => {
           since = value;
           return q;
@@ -252,6 +256,17 @@ describe('runMetaStory', () => {
     store.posts = [{ channel: 'instagram', caption: 'historia', status: 'publicado', posted_at: '2026-11-23T02:00:00.000Z' }];
     await runMetaStory(fakeAdmin(), AT, d);
     expect(published(g.calls)).toBe(1);
+  });
+
+  it('una historia sin precio subida a mano hoy también cuenta: no sale otra sola', async () => {
+    const { runMetaStory } = await import('./meta-story');
+    const g = graph();
+    const d = deps(g, [item(ID_A)], { [ID_A]: same });
+    store.posts = [
+      { channel: 'instagram', caption: 'historia-sin-precio', status: 'publicado', posted_at: '2026-11-23T13:00:00.000Z' },
+    ];
+    expect(await runMetaStory(fakeAdmin(), AT, d)).toMatchObject({ ok: true, skipped: 'Hoy ya se subió una historia.' });
+    expect(published(g.calls)).toBe(0);
   });
 
   it('si ninguna tiene el precio igual en Mercado Libre, no publica ni anota el día', async () => {
