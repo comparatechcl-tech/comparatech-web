@@ -745,6 +745,24 @@ describe('interestType en belleza (categoría sumada el 28-11-2026)', () => {
     ['Estuche Para Mujer Perfume Lancome Idole + Body Lotion', 'Perfume'],
     ['Mi Primer Perfume Infantil 50ml', 'Perfume'],
     ['Cerave Crema Hidratante Facial 52ml', 'Cuidado facial'],
+    // Segunda revisión del 28-11: plurales y destinatarios, cuerpo, pelo, pestañas y tintes.
+    ['Set Para Damas Perfume Lancome Idole 50ml + Crema Corporal', 'Perfume'],
+    ['Set Para Caballeros Perfume Hugo Boss + Desodorante', 'Perfume'],
+    ['Kit Regalo Para Papá Perfume Hugo Boss + Desodorante', 'Perfume'],
+    ['Exfoliante Hidratante Corporal Dove 225ml', 'Cuidado corporal'],
+    ['Exfoliante Para El Cuerpo De Café 200g', 'Cuidado corporal'],
+    ['Exfoliante De Pies Callos 100ml', 'Cuidado corporal'],
+    ['Crema Hidratante Para Las Manos Neutrogena 56g', 'Cuidado corporal'],
+    ['Crema Hidratante Para Pies Agrietados 100g', 'Cuidado corporal'],
+    ['Sérum Para El Cabello Anti Frizz 100ml', 'Tratamiento capilar'],
+    ['Serum Para Cabello Reparador Puntas', 'Tratamiento capilar'],
+    ['Tónico Para El Cabello Anticaída', 'Tratamiento capilar'],
+    ['Sérum De Crecimiento De Pestañas 3ml', 'Cejas y pestañas'],
+    ['Serum Para Cejas Y Pestañas Revitalash 2ml', 'Cejas y pestañas'],
+    ['Tinte Para Labios Y Mejillas Peripera 4g', 'Labial'],
+    ['Tinte Para Cejas Refectocil Negro 15ml', 'Cejas y pestañas'],
+    ['Sérum Facial Ácido Hialurónico Vichy 30ml', 'Cuidado facial'],
+    ['Crema Para El Cuerpo Nivea 400ml', 'Cuidado corporal'],
   ])('%s es %s', (name, label) => {
     const type = interestType({ name, category: 'belleza' });
     expect(type.label).toBe(label);
@@ -779,6 +797,15 @@ describe('interestType en belleza (categoría sumada el 28-11-2026)', () => {
     expect(interestBrand({ name: 'Estuche Perfume Hugo Boss Bottled 100ml', brand: '', category: 'belleza' })).toMatchObject({
       label: 'Hugo Boss',
     });
+    // "Para él" o "para mujer" dicen para quién es: no esconden la marca que sigue.
+    expect(
+      interestBrand({ name: 'Perfume Para Él Hugo Boss Bottled 100ml', brand: 'Hugo Boss', category: 'belleza' })
+    ).toMatchObject({ label: 'Hugo Boss' });
+    expect(
+      interestBrand({ name: 'Perfume Para Mujer Carolina Herrera Good Girl 80ml', brand: '', category: 'belleza' })
+    ).toMatchObject({ label: 'Carolina Herrera' });
+    // Fuera de belleza nada cambia: un cargador "para el Samsung" sigue sin ser Samsung.
+    expect(interestBrand({ name: 'Cargador Para El Samsung Galaxy 25w', brand: '' }).label).not.toBe('Samsung');
   });
 
   it('un precio del canal o revisado a mano no castiga por "pocas ventas" del vendedor de relleno', () => {

@@ -158,13 +158,22 @@ const ML_PRICES_CLOSED =
 /** Medicamentos que se venden como "cuidado personal" (kits de barba, anticaída, aclarantes, pestañas). */
 const MEDICINES = 'minoxidil|r[eo]gaine|finasterid[ae]?|dutasterid[ae]?|ketoconazole?|bimatoprost|hidroquinona|tretino[ií]na';
 const BEAUTY_MEDICINE_RE = new RegExp(`\\b(${MEDICINES})\\b`, 'i');
-/** "Sin hidroquinona", "libre de minoxidil": lo dicen justamente los que no lo traen. */
-const NEGATED_MEDICINE_RE = new RegExp(`\\b(sin|libre de|free)\\s+(${MEDICINES})\\b`, 'gi');
+/**
+ * Lo que dicen los que NO lo traen: "sin hidroquinona", "sin parabenos ni hidroquinona", "sin hidroquinona
+ * ni tretinoína", "libre de minoxidil y finasteride", "hidroquinona free". Con algo entre medio que no sea
+ * una lista ("minoxidil 5% sin alcohol", "sin receta") no cuenta: queda bloqueado, que es el lado seguro.
+ */
+const NEGATED_MEDICINE_RE = new RegExp(
+  `\\b(?:sin|libre de)\\s+(?:[a-záéíóúñ]+\\s+(?:ni|y|e)\\s+){0,3}(?:${MEDICINES})\\b(?:\\s+(?:ni|y|e)\\s+(?:sin\\s+)?(?:${MEDICINES})\\b)*` +
+    `|\\b(?:${MEDICINES})[\\s-]+free\\b`,
+  'gi'
+);
 /** Imitaciones y muestras, en cualquier producto de belleza. */
 const BEAUTY_IMITATION_RE = /\b(decants?|r[eé]plicas?|imitaci[oó]n(es)?|clon(es)?|contratipos?|t[eé]sters?|muestras?)\b/i;
 /** Frases que en un perfume quieren decir imitación ("inspirado en Sauvage", "similar al Good Girl"). */
 const PERFUME_LOOKALIKE_RE = /\b(inspirad[oa]s?|alternativ[oa]s? (al?|de)|similar(es)? al?)\b/i;
-const PERFUME_RE = /\b(perfumes?|eau de|edp|edt|parfum|fragancias?|colonia|body splash)\b/i;
+/** Un perfume: su dominio, o un nombre que empieza diciéndolo (una crema "con fragancia" no es un perfume). */
+const PERFUME_HEAD_RE = /^\s*(perfumes?|eau de|edp|edt|parfum|fragancias?|colonia|body splash)\b/i;
 
 /**
  * Por qué un producto de belleza no entra al sitio, o null si puede entrar.
@@ -174,11 +183,12 @@ const PERFUME_RE = /\b(perfumes?|eau de|edp|edt|parfum|fragancias?|colonia|body 
  * a" solo cuentan en un perfume: en una base ("similar a la piel") o un
  * shampoo ("inspirado en la naturaleza") son publicidad. Puro.
  */
-export function beautyBlock(name: string): string | null {
+export function beautyBlock(name: string, domainId?: string | null): string | null {
   if (BEAUTY_MEDICINE_RE.test(name.replace(NEGATED_MEDICINE_RE, ' '))) {
     return 'Trae un medicamento (por ejemplo minoxidil): el sitio no publica medicamentos.';
   }
-  if (BEAUTY_IMITATION_RE.test(name) || (PERFUME_RE.test(name) && PERFUME_LOOKALIKE_RE.test(name))) {
+  const perfume = domainId === 'MLC-PERFUMES' || PERFUME_HEAD_RE.test(name);
+  if (BEAUTY_IMITATION_RE.test(name) || (perfume && PERFUME_LOOKALIKE_RE.test(name))) {
     return 'Parece una imitación, un decant, un tester o una muestra: el sitio no publica imitaciones ni muestras.';
   }
   return null;
@@ -291,7 +301,7 @@ export async function inspectCatalogProduct(
     );
   }
 
-  const notForSite = category === 'belleza' ? beautyBlock(name) : null;
+  const notForSite = category === 'belleza' ? beautyBlock(name, enrichment.domainId) : null;
   if (notForSite) return blocked(preview, notForSite);
 
   const winners = await getWinners(id, ctx.token);

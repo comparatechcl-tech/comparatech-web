@@ -252,6 +252,19 @@ function beautyHeadOf(name: string): string {
   )[0];
 }
 
+/**
+ * En belleza "para mujer", "para damas", "para él", "para mamá" o "para regalo" dicen para quién es, no
+ * nombran otro producto: se sacan antes de cortar en "para" y antes de buscar la marca. "Para el" ("para
+ * él" sin tilde) se saca solo si no sigue una parte del cuerpo o un perfume: "crema para el cuerpo" queda
+ * igual, y un "atomizador para el perfume" no se vuelve perfume.
+ */
+const BEAUTY_RECIPIENT =
+  / para (?:(?:(?:el|la|los|las) )?(?:hombres?|mujer(?:es)?|ellas?|damas?|caballeros?|nin[oa]s?|unisex|papa|mama|regalo)\b|el\b(?! (?:manos|pies|cuerpo|pestanas|cejas|cabello|pelo|rostro|cara|ojos|labios|unas|perfumes?|fragancias?|colonias?)\b))/g;
+
+function beautyName(name: string): string {
+  return name.replace(BEAUTY_RECIPIENT, '');
+}
+
 // ---------------------------------------------------------------------------
 // Qué es: el tipo de producto
 
@@ -302,7 +315,7 @@ function namedType(fullName: string, category: string): InterestType | null {
   const exclusive = own(EXCLUSIVE_TYPE_RULES, category) !== undefined;
   // En belleza "para mujer" no nombra otro producto: se saca antes de cortar en "para", y el corte no se
   // hace cuando lo que sigue es una parte del cuerpo ("crema para manos", "sérum para pestañas").
-  const name = exclusive ? fullName.replace(/ para (hombres?|mujer(es)?|ella|dama|caballero|nin[oa]s?|unisex)\b/g, '') : fullName;
+  const name = exclusive ? beautyName(fullName) : fullName;
   const head = exclusive ? beautyHeadOf(name) : headOf(name);
 
   // Las excepciones de tecnología ("tv box", "juegos retro") no corren donde hay reglas exclusivas.
@@ -461,7 +474,10 @@ export function interestBrand(
   const field = normalize(product.brand);
   if (field && (GENERIC_BRAND.test(field) || COMPATIBLE_BRAND.test(field))) return NO_BRAND;
 
-  const name = normalize(product.name);
+  // En belleza, el tipo sale de sus propias reglas: con las de tecnología un "Protector Labial Nivea" era un
+  // accesorio, que nombra marcas ajenas, y se quedaba sin marca. Y "para él Hugo Boss" no es "para el iPhone".
+  const category = typeof product.category === 'string' && own(EXCLUSIVE_TYPE_RULES, product.category) ? product.category : '';
+  const name = category ? beautyName(normalize(product.name)) : normalize(product.name);
   if (field) {
     const byField = lookupBrand(field, false);
     if (byField) return byField.label !== null && namedOnlyAsTarget(name, byField.label) ? UNCONFIRMED_BRAND : byField;
@@ -473,9 +489,6 @@ export function interestBrand(
     return { level: 0, label: typed && typed.length <= BRAND_LABEL_MAX ? typed : null, key: field };
   }
 
-  // En belleza, el tipo sale de sus propias reglas: con las de tecnología un "Protector Labial Nivea" era un
-  // accesorio, que nombra marcas ajenas, y se quedaba sin marca.
-  const category = typeof product.category === 'string' && own(EXCLUSIVE_TYPE_RULES, product.category) ? product.category : '';
   const head = category ? beautyHeadOf(name) : headOf(name);
   const rule = firstRule(head, 30, category);
   if (rule && TYPES_NAMING_OTHER_BRANDS[rule[1]]) return NO_BRAND;

@@ -594,12 +594,22 @@ describe('inspectCatalogProduct con el precio de un aviso del canal', () => {
     // Y lo que no es: la negación de un medicamento y la publicidad fuera de un perfume.
     for (const name of [
       'Crema Despigmentante Facial Sin Hidroquinona 30g',
+      'Crema Despigmentante Hidroquinona Free 30g',
+      'Crema Aclaradora Sin Parabenos Ni Hidroquinona 30g',
+      'Crema Antimanchas Sin Hidroquinona Ni Tretinoina 30g',
+      'Serum Libre De Minoxidil Y Finasteride 30ml',
       'Base De Maquillaje Líquida Acabado Similar A La Piel 30ml',
       'Shampoo Natural Inspirado En La Naturaleza 400ml',
       'Paleta De Sombras Inspirada En Los 90 Edición Limitada',
+      'Crema Corporal Con Fragancia Inspirada En Flores 400ml',
     ]) {
       expect(beautyBlock(name), name).toBeNull();
     }
+    // Una negación que no es del medicamento no lo salva (lado seguro).
+    expect(beautyBlock('Kit Minoxidil 5% Sin Alcohol Barba')).not.toBeNull();
+    expect(beautyBlock('Crema Aclaradora Hidroquinona 4% Sin Receta')).not.toBeNull();
+    // Con el dominio de perfumes, "inspirado" cuenta aunque el nombre no empiece con "Perfume".
+    expect(beautyBlock('Good Girl Inspirado 100ml', 'MLC-PERFUMES')).not.toBeNull();
     // Fuera de belleza no se mira: un "tester" de red es un producto de computación.
     stubMl({ winnersClosed: true, product: { ...PRODUCT, name: 'Tester De Red Rj45 Cable Utp', domain_id: 'MLC-NETWORK_CABLES' } });
     const tech = await inspectCatalogProduct(ID, ID, context(), known);

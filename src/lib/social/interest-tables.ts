@@ -305,12 +305,16 @@ export const EXCLUSIVE_TYPE_RULES: Record<string, TypeRule[]> = {
     [/\b(mascaras? (de|para) pestanas|rimel|pestanina)\b/, 'Máscara de pestañas', 15],
     [/\bbalsamo labial\b|\blip ?balm\b|\bprotector labial\b/, 'Bálsamo labial', 9],
     [/\b(brillo labial|lip ?gloss|gloss)\b/, 'Brillo labial', 13],
-    [/\b(labial(es)?|lipstick|tint[ae]s? (de )?(labios|labial(es)?)|lip ?tint|delineador de labios)\b/, 'Labial', 15],
+    [/\b(labial(es)?|lipstick|tint[ae]s? (de |para )?(los )?(labios|labial(es)?)|lip ?tint|delineador de labios)\b/, 'Labial', 15],
     [/\b(paleta de sombras|sombras? (de|para) ojos|eyeshadow)\b/, 'Sombra de ojos', 13],
     [/\b(kit|set|estuche|paleta|maletin) de maquillaje\b|\bcalendario de adviento\b/, 'Kit de maquillaje', 12],
     [/\b(brochas?|pinceles? de maquillaje|esponjas? (de|para) maquillaje|beauty blender)\b/, 'Brochas de maquillaje', 9],
     [/\b(encrespador|rizador) de pestanas\b/, 'Encrespador de pestañas', 7],
-    [/\b(cejas?|brow|serum (de|para) pestanas|pestanas postizas)\b/, 'Cejas y pestañas', 9],
+    [
+      /\b(cejas?|brow|serum(?=.* (pestanas|cejas)\b)|pestanas postizas|tint[ae]s? (de |para )?(las )?(cejas|pestanas))\b/,
+      'Cejas y pestañas',
+      9,
+    ],
     [
       /\b(delineador|eyeliner|corrector|polvos? (compacto|suelto|traslucido)s?|rubor|iluminador|contorno(?! de ojos)|primer(?! perfume)|prebase|fijador de maquillaje|maquillaje)\b/,
       'Maquillaje',
@@ -322,20 +326,22 @@ export const EXCLUSIVE_TYPE_RULES: Record<string, TypeRule[]> = {
       9,
     ],
     [/\b(kit|set|rutina) (de )?(skin ?care|cuidado facial|cuidado de la piel)\b/, 'Kit de cuidado facial', 12],
+    // Cuerpo y pelo van antes que lo facial: en un empate de posición gana la regla que va primero, y
+    // "crema hidratante", "exfoliante", "sérum" o "tónico" calzan en las tres.
     [
-      /\b(serum(?! capilar| (de|para) pestanas)|crema (facial|hidratante(?! (corporal|de cuerpo|para el cuerpo|de manos|para manos|de pies))|antiarrugas|de ojos|de noche|de dia)|contorno de ojos|tonico(?! capilar)|toner|limpiador|gel limpiador|agua micelar|desmaquillante|removedor(es)? de maquillaje|exfoliante(?! corporal)|acido hialuronico|retinol|niacinamid[ae]|vitamina c|skin ?care)\b/,
-      'Cuidado facial',
-      14,
-    ],
-    [
-      /\b(crema|locion|aceite|mantequilla|gel|exfoliante)( hidratante)? (corporal|de cuerpo|para el cuerpo|de manos|para manos|de pies)\b|\bbody (lotion|butter|cream)\b/,
+      /\b(crema|locion|aceite|mantequilla|gel|exfoliante)( hidratante)? (corporal|del cuerpo|(de|para) (el |los |las )?(cuerpo|manos|pies))\b|\bbody (lotion|butter|cream)\b/,
       'Cuidado corporal',
       9,
     ],
     [
-      /\b(tratamiento capilar|mascarilla capilar|mascara capilar|aceite capilar|serum capilar|tonico capilar|ampollas? capilar(es)?|termoprotector|keratina|leave in|hair perfector)\b/,
+      /\b(tratamiento capilar|(mascarillas?|mascaras?|aceites?|tonico|ampollas?) (capilar(es)?|(de|para) (el )?(cabello|pelo))|serum(?=.* (capilar|cabello|pelo|puntas)\b)|termoprotector|keratina|leave in|hair perfector)\b/,
       'Tratamiento capilar',
       10,
+    ],
+    [
+      /\b(serum(?!.* (capilar|cabello|pelo|puntas|pestanas|cejas)\b)|crema (facial|hidratante(?! (corporal|del cuerpo|(de|para) (el |los |las )?(cuerpo|manos|pies)))|antiarrugas|de ojos|de noche|de dia)|contorno de ojos|tonico(?! capilar| (de|para) (el )?(cabello|pelo))|toner|limpiador|gel limpiador|agua micelar|desmaquillante|removedor(es)? de maquillaje|exfoliante(?! (hidratante )?(corporal|del cuerpo|(de|para) (el |los |las )?(cuerpo|manos|pies)))|acido hialuronico|retinol|niacinamid[ae]|vitamina c|skin ?care)\b/,
+      'Cuidado facial',
+      14,
     ],
     [/\b(shampoo|champu|acondicionador|co ?wash)\b/, 'Shampoo o acondicionador', 9],
     [/\b(tintes?|tintura|coloracion|decolorante|matizador|oxidante)\b/, 'Tinte para el pelo', 8],
