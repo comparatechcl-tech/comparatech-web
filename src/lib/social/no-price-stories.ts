@@ -152,9 +152,13 @@ async function readNoPriceMarks(admin: SupabaseClient, since: Date, onlyPublishe
   return (data ?? []) as MarkRow[];
 }
 
-/** Los productos con una historia sin precio marcada desde `since` (en cualquier red). */
+/**
+ * Los productos con una historia sin precio marcada desde `since` (en cualquier
+ * red). Son unas pocas al día: en 14 días, muy por debajo de las 1.000 filas
+ * que entrega Supabase por respuesta.
+ */
 export async function readNoPriceStoryHistory(admin: SupabaseClient, since: Date): Promise<Set<string>> {
-  const rows = await readNoPriceMarks(admin, since, false, 2000);
+  const rows = await readNoPriceMarks(admin, since, false, 1000);
   return new Set(rows.map((row) => row.product_id).filter((id): id is string => Boolean(id)));
 }
 

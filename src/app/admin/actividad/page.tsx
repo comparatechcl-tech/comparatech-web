@@ -170,8 +170,11 @@ function describe(row: AdminEventRow): string {
     case 'reponer_productos':
       return count === null ? 'repuso productos en el sitio' : `repuso ${plural(count, 'producto', 'productos')} en el sitio`;
     case 'marcar_rrss':
-      // Las historias subidas a mano (/admin/historias) se anotan con la misma acción.
-      if (after?.historia === 'publicada') return `marcó una historia como publicada${row.target ? ` · ${row.target}` : ''}`;
+      // Las historias subidas a mano (/admin/historias, también las sin precio) se anotan con la misma acción.
+      if (after?.historia === 'publicada') {
+        const kind = after.formato === 'sin precio' ? 'una historia sin precio' : 'una historia';
+        return `marcó ${kind} como publicada${row.target ? ` · ${row.target}` : ''}`;
+      }
       if (after?.historia === 'deshecha') return `deshizo la marca de una historia${row.target ? ` · ${row.target}` : ''}`;
       // Y los videos subidos a mano (/admin/videos), que llevan una marca por red.
       if (after?.video === 'subido') return `marcó un video como subido a ${networkName(after.red)}${row.target ? ` · ${row.target}` : ''}`;

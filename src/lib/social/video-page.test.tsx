@@ -800,6 +800,11 @@ describe('/admin/actividad: las marcas de video en la bitácora', () => {
     expect(out[2]).toContain('cambió el estado en redes de un producto');
     for (const line of out) expect(line).not.toContain('video');
   });
+
+  it('una historia sin precio se dice así', async () => {
+    const out = await lines([event({ historia: 'publicada', formato: 'sin precio', red: 'instagram' })]);
+    expect(out[0]).toMatch(new RegExp(`marcó una historia sin precio como publicada · ${PRODUCT}$`));
+  });
 });
 
 // ---------------------------------------------------------------------------
