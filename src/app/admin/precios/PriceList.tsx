@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Check, ExternalLink, Loader2, Undo2 } from 'lucide-react';
 import { formatCLP, formatDayMonth } from '@/lib/format';
 import { markUnavailable, saveManualPrice, undoManualPrice } from './actions';
+import { refreshKnown } from './keep-in-place';
 
 /**
  * La lista de "Precios de hoy": una tarjeta por producto, con el link limpio a
@@ -35,6 +36,8 @@ export interface PriceItem {
   /** Si está en pausa: por qué y qué hacer (lib/manual-price: pausedNote). */
   pausedNote?: string | null;
   clicks: number;
+  /** Comisión estimada de una venta al precio guardado, en pesos (lib/commission). */
+  commission: number;
   /** La ficha en Mercado Libre, sin parámetros de afiliado: mirar no cuenta como clic. */
   mlUrl: string;
 }
@@ -155,6 +158,7 @@ function PriceCard({ item, locked, onDone }: { item: PriceItem; locked: boolean;
             {item.checkedAt ? (item.today ? ' · revisado hoy' : ` · del ${formatDayMonth(item.checkedAt)}`) : ' · sin fecha'}
             {' · '}
             {item.clicks} {item.clicks === 1 ? 'clic' : 'clics'} en 30 días
+            {item.commission > 0 && <> · comisión aprox. {formatCLP(item.commission)} por venta</>}
             {!item.active && <span className="text-amber-400"> · en pausa</span>}
           </p>
           {item.pausedNote && <p className="mt-1 text-xs leading-snug text-amber-400">{item.pausedNote}</p>}
@@ -308,9 +312,32 @@ function PriceCard({ item, locked, onDone }: { item: PriceItem; locked: boolean;
   );
 }
 
-export function PriceList({ items }: { items: PriceItem[] }) {
+export function PriceList({
+  items,
+  reviewedItems = [],
+  reviewedTitle = 'Ya revisados',
+  emptyText,
+}: {
+  /** Lo que falta revisar, en orden. */
+  items: PriceItem[];
+  /** Lo ya revisado hace poco: va aparte, al final, para poder deshacerlo. */
+  reviewedItems?: PriceItem[];
+  reviewedTitle?: string;
+  emptyText: string;
+}) {
   const [doneCount, setDoneCount] = useState(0);
   const [locked, setLocked] = useState(false);
+  // Las tarjetas quedan donde estaban al abrir la página. Guardar vuelve a armarla en el servidor, y ahí el
+  // producto cambia de lugar (pasa a "ya revisados", vuelve a la venta o queda en pausa): si la tarjeta se
+  // moviera o desapareciera, se perdería su botón de deshacer. Lo nuevo que traiga el servidor no se agrega.
+  const [layout] = useState(() => ({ pending: items.map((i) => i.id), reviewed: reviewedItems.map((i) => i.id) }));
+  const [known, setKnown] = useState<ReadonlyMap<string, PriceItem>>(
+    () => new Map([...items, ...reviewedItems].map((i) => [i.id, i] as const))
+  );
+
+  useEffect(() => {
+    setKnown((prev) => refreshKnown(prev, [...items, ...reviewedItems]));
+  }, [items, reviewedItems]);
 
   useEffect(() => {
     if (!locked) return;
@@ -318,12 +345,17 @@ export function PriceList({ items }: { items: PriceItem[] }) {
     return () => clearTimeout(timer);
   }, [locked]);
 
-  if (items.length === 0) {
-    return (
-      <p className="mt-6 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-muted">
-        No hay productos con clics en los últimos 30 días.
-      </p>
-    );
+  const onDone = () => {
+    setDoneCount((n) => n + 1);
+    setLocked(true);
+  };
+  const card = (id: string) => {
+    const item = known.get(id);
+    return item ? <PriceCard key={id} item={item} locked={locked} onDone={onDone} /> : null;
+  };
+
+  if (layout.pending.length === 0 && layout.reviewed.length === 0) {
+    return <p className="mt-6 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-muted">{emptyText}</p>;
   }
 
   return (
@@ -333,19 +365,21 @@ export function PriceList({ items }: { items: PriceItem[] }) {
           Llevas {doneCount} {doneCount === 1 ? 'producto revisado' : 'productos revisados'} en esta visita.
         </p>
       )}
-      <ul className="mt-4 flex flex-col gap-3">
-        {items.map((item) => (
-          <PriceCard
-            key={item.id}
-            item={item}
-            locked={locked}
-            onDone={() => {
-              setDoneCount((n) => n + 1);
-              setLocked(true);
-            }}
-          />
-        ))}
-      </ul>
+      {layout.pending.length > 0 ? (
+        <ul className="mt-4 flex flex-col gap-3">{layout.pending.map(card)}</ul>
+      ) : (
+        <p className="mt-6 rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm text-fg">
+          Ya revisaste todos los de esta lista.
+        </p>
+      )}
+      {layout.reviewed.length > 0 && (
+        <details className="mt-6 rounded-xl border border-border bg-surface/60 p-3 sm:p-4">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-fg">
+            {reviewedTitle} ({layout.reviewed.length}): ver o deshacer
+          </summary>
+          <ul className="mt-3 flex flex-col gap-3">{layout.reviewed.map(card)}</ul>
+        </details>
+      )}
     </>
   );
 }

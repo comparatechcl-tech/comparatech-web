@@ -94,6 +94,9 @@ import {
   parsePesos,
   pausedNote,
   rankForValidation,
+  reviewedRecently,
+  validationValue,
+  type ClickCounts,
   type ManualPriceProduct,
   type ValidationRow,
 } from '@/lib/manual-price';
@@ -299,7 +302,9 @@ describe('rankForValidation', () => {
     ...over,
   });
 
-  it('primero lo que más se abre; a igual cantidad, lo que lleva más tiempo sin revisar', () => {
+  const month = (n: number, week = 0): ClickCounts => ({ month: n, week });
+
+  it('primero lo que más se abre; a igual valor, lo que lleva más tiempo sin revisar', () => {
     const rows = [
       row('a'),
       row('b', { price_checked_at: '2026-11-24T20:00:00Z' }),
@@ -307,10 +312,10 @@ describe('rankForValidation', () => {
       row('d'),
     ];
     const clicks = new Map([
-      ['a', 3],
-      ['b', 3],
-      ['c', 3],
-      ['d', 82],
+      ['a', month(3)],
+      ['b', month(3)],
+      ['c', month(3)],
+      ['d', month(82)],
     ]);
     expect(rankForValidation(rows, clicks).map((r) => [r.row.id, r.clicks])).toEqual([
       ['d', 82],
@@ -318,6 +323,36 @@ describe('rankForValidation', () => {
       ['a', 3],
       ['b', 3],
     ]);
+  });
+
+  it('entre productos con clics parecidos sube el que deja más comisión, sin pasar al que se abre mucho más', () => {
+    const rows = [
+      row('cable', { price: 15_000 }),
+      row('celular', { price: 1_500_000 }),
+      row('consola', { price: 620_000 }),
+      row('mueble', { price: 100_000, ml_root_category: 'MLC1574' }),
+    ];
+    const clicks = new Map([
+      ['cable', month(4)],
+      ['celular', month(3)],
+      ['consola', month(100)],
+      ['mueble', month(3)],
+    ]);
+    const ranked = rankForValidation(rows, clicks);
+    expect(ranked.map((r) => r.row.id)).toEqual(['consola', 'celular', 'mueble', 'cable']);
+    // Tecnología paga 7% y Hogar 11% (lib/commission).
+    expect(ranked.map((r) => r.commission)).toEqual([43_400, 105_000, 11_000, 1_050]);
+  });
+
+  it('los clics de la última semana cuentan doble', () => {
+    const rows = [row('viejo'), row('nuevo')];
+    const clicks = new Map([
+      ['viejo', month(5, 0)],
+      ['nuevo', month(3, 3)],
+    ]);
+    expect(rankForValidation(rows, clicks).map((r) => r.row.id)).toEqual(['nuevo', 'viejo']);
+    expect(validationValue(month(3, 3), 100)).toBe(60);
+    expect(validationValue(month(0), 1_000_000)).toBe(0);
   });
 
   it('lo que está en pausa va al final, aunque tenga más clics', () => {
@@ -328,10 +363,10 @@ describe('rankForValidation', () => {
       row('pausado2', { is_active: false, inactive_reason: 'ganador_no_verde' }),
     ];
     const clicks = new Map([
-      ['pausado', 90],
-      ['a', 3],
-      ['b', 7],
-      ['pausado2', 1],
+      ['pausado', month(90)],
+      ['a', month(3)],
+      ['b', month(7)],
+      ['pausado2', month(1)],
     ]);
     expect(rankForValidation(rows, clicks).map((r) => r.row.id)).toEqual(['b', 'a', 'pausado', 'pausado2']);
   });
@@ -344,6 +379,27 @@ describe('rankForValidation', () => {
       row('d', { ml_product_id: null }),
     ];
     expect(rankForValidation(rows, new Map()).map((r) => r.row.id)).toEqual(['a']);
+  });
+});
+
+describe('reviewedRecently', () => {
+  const now = Date.parse('2026-11-28T15:00:00Z');
+
+  it('a la venta: solo si el precio es de hoy (12 horas)', () => {
+    expect(reviewedRecently({ is_active: true, price_checked_at: '2026-11-28T09:00:00Z' }, now)).toBe(true);
+    expect(reviewedRecently({ is_active: true, price_checked_at: '2026-11-28T02:59:00Z' }, now)).toBe(false);
+    expect(reviewedRecently({ is_active: true, price_checked_at: null }, now)).toBe(false);
+  });
+
+  it('en pausa: si se miró en la última semana', () => {
+    expect(reviewedRecently({ is_active: false, price_checked_at: '2026-11-25T12:00:00Z' }, now)).toBe(true);
+    expect(reviewedRecently({ is_active: false, price_checked_at: '2026-11-21T14:59:00Z' }, now)).toBe(false);
+    expect(reviewedRecently({ is_active: false, price_checked_at: 'no es fecha' }, now)).toBe(false);
+  });
+
+  it('una fecha del futuro no cuenta como revisado', () => {
+    expect(reviewedRecently({ is_active: true, price_checked_at: '2026-11-29T15:00:00Z' }, now)).toBe(false);
+    expect(reviewedRecently({ is_active: false, price_checked_at: '2026-11-29T15:00:00Z' }, now)).toBe(false);
   });
 });
 

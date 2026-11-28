@@ -21,7 +21,8 @@
 
 import type { InactiveReason } from '@/lib/inactive-reasons';
 import type { PricedProduct, PricingOutcome } from '@/lib/pricing';
-import { MANUAL_PRICE_SOURCE } from '@/lib/price-freshness';
+import { MANUAL_PRICE_SOURCE, priceState } from '@/lib/price-freshness';
+import { estimateCommission } from '@/lib/commission';
 import { formatDayMonth } from '@/lib/format';
 import type { OfferInfo } from '@/lib/types';
 
@@ -305,6 +306,8 @@ export interface ValidationRow {
   original_price: number | null;
   price_checked_at: string | null;
   ml_product_id: string | null;
+  /** La categoría raíz de Mercado Libre: de ella depende la comisión (lib/commission). */
+  ml_root_category?: string | null;
   is_active: boolean;
   is_hidden: boolean;
   inactive_reason: InactiveReason | null;
@@ -315,33 +318,86 @@ export interface ValidationRow {
   offer_info?: unknown;
 }
 
+/** Los clics de un producto hacia Mercado Libre desde el sitio. */
+export interface ClickCounts {
+  /** En los últimos 30 días. */
+  month: number;
+  /** De esos, los de los últimos 7 días. */
+  week: number;
+}
+
+const NO_CLICKS: ClickCounts = { month: 0, week: 0 };
+
+/** Un producto de la lista de "Precios de hoy", con lo que decide su lugar. */
+export interface ValidationCandidate {
+  row: ValidationRow;
+  /** Clics en los últimos 30 días. */
+  clicks: number;
+  /** Comisión estimada de una venta directa al precio guardado, en pesos. */
+  commission: number;
+  /** Cuánto conviene revisarlo (validationValue). */
+  value: number;
+}
+
+/**
+ * Cuánto conviene revisar el precio de un producto: sus clics hacia Mercado
+ * Libre (los de la última semana cuentan doble: dicen más de lo que se vende
+ * estos días) por la raíz de la comisión de una venta. Lo que más se abre
+ * sigue mandando; entre productos con clics parecidos sube el que deja más
+ * comisión. La raíz, porque lo caro se vende menos por clic: un celular de
+ * $1.500.000 deja cien veces la comisión de un cable de $15.000, pero no se
+ * vende cien veces menos seguido. Puro.
+ */
+export function validationValue(clicks: ClickCounts, commission: number): number {
+  const weighted = Math.max(0, clicks.month) + Math.max(0, clicks.week);
+  return weighted * Math.sqrt(Math.max(1, commission));
+}
+
 /**
  * En qué orden conviene revisar: primero lo que está a la venta, de lo que
- * más se abre en Mercado Libre desde el sitio (ahí están las ventas) a lo que
- * menos y, a igual cantidad de clics, lo que lleva más tiempo sin revisarse.
- * Al final lo que está en pausa: casi siempre sigue sin vendedores, y sus
- * clics son de antes de pausarse (en pausa la ficha no tiene botón de
- * compra). Fuera lo oculto, lo eliminado y lo que no tiene ficha: nada de
- * eso se muestra o se puede mirar. Puro.
+ * más vale revisar a lo que menos (validationValue) y, a igual valor, lo que
+ * lleva más tiempo sin revisarse. Al final lo que está en pausa: casi siempre
+ * sigue sin vendedores, y sus clics son de antes de pausarse (en pausa la
+ * ficha no tiene botón de compra). Fuera lo oculto, lo eliminado y lo que no
+ * tiene ficha: nada de eso se muestra o se puede mirar. Puro.
  */
 export function rankForValidation(
   rows: ValidationRow[],
-  clicks: ReadonlyMap<string, number>
-): { row: ValidationRow; clicks: number }[] {
+  clicks: ReadonlyMap<string, ClickCounts>
+): ValidationCandidate[] {
   const checked = (row: ValidationRow) => {
     const ms = row.price_checked_at ? Date.parse(row.price_checked_at) : NaN;
     return Number.isFinite(ms) ? ms : -Infinity;
   };
   return rows
     .filter((row) => !row.is_hidden && !row.deleted_at && Boolean(row.ml_product_id))
-    .map((row) => ({ row, clicks: clicks.get(row.id) ?? 0 }))
+    .map((row) => {
+      const counts = clicks.get(row.id) ?? NO_CLICKS;
+      const commission = estimateCommission(row.price, row.ml_root_category ?? null);
+      return { row, clicks: counts.month, commission, value: validationValue(counts, commission) };
+    })
     .sort(
       (a, b) =>
         Number(b.row.is_active) - Number(a.row.is_active) ||
-        b.clicks - a.clicks ||
+        b.value - a.value ||
         checked(a.row) - checked(b.row) ||
         (a.row.id < b.row.id ? -1 : a.row.id > b.row.id ? 1 : 0)
     );
+}
+
+/** Un producto en pausa revisado en esta última semana no vuelve a pedirse: casi nunca cambia tan rápido. */
+export const PAUSED_RECHECK_MS = 7 * 86_400_000;
+
+/**
+ * ¿Ya se revisó hace poco? A la venta: si su precio es de hoy (12 horas; lo
+ * revisó el dueño o lo informó el canal de afiliados). En pausa: si se miró
+ * en la última semana (por ejemplo, se marcó "Ya no se vende"). Lo que ya se
+ * revisó va al final de la lista, para que arriba quede lo que falta. Puro.
+ */
+export function reviewedRecently(row: Pick<ValidationRow, 'is_active' | 'price_checked_at'>, now: number): boolean {
+  if (row.is_active) return priceState(row.price_checked_at, now) === 'hoy';
+  const checked = row.price_checked_at ? Date.parse(row.price_checked_at) : NaN;
+  return Number.isFinite(checked) && checked <= now + 5 * 60_000 && now - checked <= PAUSED_RECHECK_MS;
 }
 
 /**

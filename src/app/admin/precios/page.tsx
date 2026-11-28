@@ -4,7 +4,15 @@ import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { fetchAllRows } from '@/lib/admin-stats';
 import { startOfChileDay } from '@/lib/clicks';
-import { canValidateByHand, pausedNote, rankForValidation, type ValidationRow } from '@/lib/manual-price';
+import {
+  canValidateByHand,
+  pausedNote,
+  rankForValidation,
+  reviewedRecently,
+  type ClickCounts,
+  type ValidationCandidate,
+  type ValidationRow,
+} from '@/lib/manual-price';
 import { mlProductUrl } from '@/lib/ml-urls';
 import { MANUAL_PRICE_SOURCE, isManualPrice, priceState } from '@/lib/price-freshness';
 import { PriceList, type PriceItem } from './PriceList';
@@ -13,34 +21,49 @@ export const dynamic = 'force-dynamic';
 
 /** Los clics que se miran para ordenar: los mismos 30 días de "Los más populares". */
 const CLICK_DAYS = 30;
-/** Productos por tanda. Con 25 se alcanza cerca de la mitad de los clics del sitio. */
-const PAGE = 25;
-const MAX_SHOWN = 100;
+/** Los clics de estos últimos días cuentan doble (lib/manual-price: validationValue). */
+const RECENT_DAYS = 7;
+/** Productos por tanda: los 50 que el dueño pidió para revisar de una vez. */
+const PAGE = 50;
+const MAX_SHOWN = 150;
+/**
+ * Cuántos de los productos con clics se leen para ordenar: todos, con un tope
+ * de sobra (a fines de noviembre de 2026 eran unos 200 en 30 días).
+ */
+const MAX_CLICKED = 1000;
 /** Ids por consulta: viajan en la URL. */
 const ID_CHUNK = 100;
 
 type DbError = { code?: string; message: string } | null;
 
 const BASE_COLUMNS =
-  'id, slug, name, brand, image_url, price, original_price, price_checked_at, ml_product_id, is_active, is_hidden, inactive_reason, inactive_since, offer_info';
+  'id, slug, name, brand, image_url, price, original_price, price_checked_at, ml_product_id, ml_root_category, is_active, is_hidden, inactive_reason, inactive_since, offer_info';
 /** deleted_at es de la migración 0017: sin ella se lee sin él. */
 const FULL_COLUMNS = `${BASE_COLUMNS}, deleted_at`;
 
-async function readClickCounts(admin: SupabaseClient, now: Date): Promise<{ counts: Map<string, number>; error: string | null }> {
+async function readClickCounts(
+  admin: SupabaseClient,
+  now: Date
+): Promise<{ counts: Map<string, ClickCounts>; error: string | null }> {
   const since = new Date(now.getTime() - CLICK_DAYS * 86_400_000).toISOString();
-  const { rows, error } = await fetchAllRows<{ product_id: string | null }>(
+  const weekStart = now.getTime() - RECENT_DAYS * 86_400_000;
+  const { rows, error } = await fetchAllRows<{ product_id: string | null; created_at: string }>(
     (from, to) =>
       admin
         .from('outbound_clicks')
-        .select('product_id')
+        .select('product_id, created_at')
         .not('product_id', 'is', null)
         .gte('created_at', since)
         .order('id', { ascending: true })
         .range(from, to) as unknown as PromiseLike<{ data: unknown; error: DbError }>
   );
-  const counts = new Map<string, number>();
-  for (const { product_id } of rows) {
-    if (product_id) counts.set(product_id, (counts.get(product_id) ?? 0) + 1);
+  const counts = new Map<string, ClickCounts>();
+  for (const { product_id, created_at } of rows) {
+    if (!product_id) continue;
+    const entry = counts.get(product_id) ?? { month: 0, week: 0 };
+    entry.month += 1;
+    if (Date.parse(created_at) >= weekStart) entry.week += 1;
+    counts.set(product_id, entry);
   }
   return { counts, error: error ? error.message : null };
 }
@@ -93,40 +116,47 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
   }
 
   const clicks = await readClickCounts(admin, now);
-  // Más de los que se muestran: algunos de los más abiertos pueden estar ocultos, eliminados o en la otra lista.
-  // Los que están en pausa son pocos entre los más abiertos: para su lista se miran más.
-  const topIds = [...clicks.counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, onlyPaused ? 400 : shown + 60)
+  // Todos los que tuvieron clics (con un tope de sobra): el orden depende también del precio, que está en el
+  // producto, y entre los más abiertos hay ocultos, eliminados y productos de la otra lista.
+  const clickedIds = [...clicks.counts.entries()]
+    .sort((a, b) => b[1].month - a[1].month)
+    .slice(0, MAX_CLICKED)
     .map(([id]) => id);
-  const [products, validatedToday] = await Promise.all([readProducts(admin, topIds), countValidatedToday(admin, now)]);
+  const [products, validatedToday] = await Promise.all([readProducts(admin, clickedIds), countValidatedToday(admin, now)]);
 
+  const nowMs = now.getTime();
   const ranked = rankForValidation(products.rows, clicks.counts)
     .filter((r) => canValidateByHand(r.row))
     .filter((r) => (onlyPaused ? !r.row.is_active : r.row.is_active));
-  const totalClicks = [...clicks.counts.values()].reduce((sum, n) => sum + n, 0);
-  const visible = ranked.slice(0, shown);
+  // Arriba lo que falta revisar; lo ya revisado (hoy, o esta semana si está en pausa) va aparte, al final, con
+  // lo último que se revisó primero: ahí está el botón de deshacer.
+  const pending = ranked.filter((r) => !reviewedRecently(r.row, nowMs));
+  const checkedMs = (r: ValidationCandidate) => Date.parse(r.row.price_checked_at ?? '') || 0;
+  const reviewed = ranked.filter((r) => reviewedRecently(r.row, nowMs)).sort((a, b) => checkedMs(b) - checkedMs(a));
+  const totalClicks = [...clicks.counts.values()].reduce((sum, c) => sum + c.month, 0);
+  const visible = pending.slice(0, shown);
   const coveredClicks = visible.reduce((sum, r) => sum + r.clicks, 0);
 
-  const items: PriceItem[] = visible.map(({ row, clicks: n }) => {
-    const today = priceState(row.price_checked_at, now.getTime()) === 'hoy';
+  const toItem = ({ row, clicks: n, commission }: ValidationCandidate): PriceItem => {
+    const today = priceState(row.price_checked_at, nowMs) === 'hoy';
     return {
-    id: row.id,
-    name: row.name,
-    brand: row.brand?.trim() || null,
-    image: row.image_url,
-    price: row.price,
-    listPrice: typeof row.original_price === 'number' && row.original_price > row.price ? row.original_price : null,
-    checkedAt: row.price_checked_at,
-    today,
-    // Guardado a mano hoy: la tarjeta ofrece deshacerlo.
-    manualToday: today && isManualPrice(row),
-    active: row.is_active,
-    pausedNote: pausedNote(row),
-    clicks: n,
-    mlUrl: mlProductUrl(row.ml_product_id as string),
+      id: row.id,
+      name: row.name,
+      brand: row.brand?.trim() || null,
+      image: row.image_url,
+      price: row.price,
+      listPrice: typeof row.original_price === 'number' && row.original_price > row.price ? row.original_price : null,
+      checkedAt: row.price_checked_at,
+      today,
+      // Guardado a mano hoy: la tarjeta ofrece deshacerlo.
+      manualToday: today && isManualPrice(row),
+      active: row.is_active,
+      pausedNote: pausedNote(row),
+      clicks: n,
+      commission,
+      mlUrl: mlProductUrl(row.ml_product_id as string),
     };
-  });
+  };
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-8 sm:py-10">
@@ -147,11 +177,17 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
         </div>
       )}
       <p className="mt-3 text-sm text-muted">
-        Mercado Libre ya no le entrega precios al sitio. Acá puedes revisar a mano los productos que más se abren:
-        miras la ficha, confirmas o corriges el precio y queda como <strong className="text-fg">precio de hoy</strong>{' '}
-        por 12 horas. No es una obligación: lo que no revises sigue mostrando el precio de su última revisión, con su
-        fecha.
+        Mercado Libre ya no le entrega precios al sitio. Acá puedes revisar a mano los productos que más conviene
+        revisar: miras la ficha, confirmas o corriges el precio y queda como{' '}
+        <strong className="text-fg">precio de hoy</strong> por 12 horas. No es una obligación: lo que no revises sigue
+        mostrando el precio de su última revisión, con su fecha.
       </p>
+      {!onlyPaused && (
+        <p className="mt-2 text-sm text-muted">
+          Van primero los que más se abren hacia Mercado Libre (los clics de esta semana cuentan doble) y, entre los
+          que se abren parecido, los que dejan más comisión por venta. Lo que ya revisaste hoy queda al final.
+        </p>
+      )}
 
       <ol className="mt-5 list-decimal space-y-1.5 rounded-xl border border-border bg-surface py-4 pl-9 pr-4 text-sm text-fg">
         <li>
@@ -184,41 +220,51 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
         )}
         {totalClicks > 0 && visible.length > 0 && (
           <>
-            Estos {visible.length} productos juntan {Math.round((coveredClicks / totalClicks) * 100)}% de los clics hacia
-            Mercado Libre de los últimos {CLICK_DAYS} días.
+            {visible.length === 1 ? 'Este producto junta' : `Estos ${visible.length} productos juntan`}{' '}
+            {Math.round((coveredClicks / totalClicks) * 100)}% de los clics hacia Mercado Libre de los últimos{' '}
+            {CLICK_DAYS} días.
           </>
         )}
       </p>
-      <p className="mt-2 text-sm text-muted">
-        Lo que revises aparece en{' '}
-        <Link href="/admin/historias" className="font-medium text-accent hover:underline">
-          Historias
-        </Link>{' '}
-        y en{' '}
-        <Link href="/admin/videos" className="font-medium text-accent hover:underline">
-          Videos
-        </Link>{' '}
-        durante las 6 horas siguientes, listo para compartir.
-      </p>
+      {!onlyPaused && (
+        <p className="mt-2 text-sm text-muted">
+          Durante las 6 horas siguientes, lo que revises puede salir solo en el reel (10:30, 12:30 o 15:30) y en la
+          historia (12:40 o 15:40) del día, y aparece en{' '}
+          <Link href="/admin/historias" className="font-medium text-accent hover:underline">
+            Historias
+          </Link>{' '}
+          y{' '}
+          <Link href="/admin/videos" className="font-medium text-accent hover:underline">
+            Videos
+          </Link>{' '}
+          para subirlo a mano, salvo lo que ya se publicó hace poco. El video tarda cerca de media hora en armarse:
+          revisa al menos una hora antes del reel que quieres alcanzar.
+        </p>
+      )}
 
       {clicks.error && <p className="mt-3 text-sm text-amber-400">No pude leer todos los clics: el orden puede no ser exacto.</p>}
       {products.error && <p className="mt-3 text-sm text-red-400">No se pudo leer el catálogo: {products.error}</p>}
 
-      <PriceList items={items} />
-
-      {onlyPaused && visible.length === 0 && (
-        <p className="mt-6 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted">
-          No hay productos en pausa entre los que se abrieron en los últimos {CLICK_DAYS} días.
-        </p>
-      )}
+      {/* Una lista nueva al cambiar de lista o de tanda; dentro de una misma visita las tarjetas no se mueven. */}
+      <PriceList
+        key={`${onlyPaused ? 'pausa' : 'venta'}-${shown}`}
+        items={visible.map(toItem)}
+        reviewedItems={reviewed.map(toItem)}
+        reviewedTitle={onlyPaused ? 'Revisados esta semana' : 'Ya revisados hoy'}
+        emptyText={
+          onlyPaused
+            ? `No hay productos en pausa entre los que se abrieron en los últimos ${CLICK_DAYS} días.`
+            : `No hay productos con clics en los últimos ${CLICK_DAYS} días.`
+        }
+      />
 
       <p className="mt-5 flex flex-wrap gap-2">
-        {ranked.length > shown && shown < MAX_SHOWN && (
+        {pending.length > shown && shown < MAX_SHOWN && (
           <Link
             href={pageHref(Math.min(shown + PAGE, MAX_SHOWN))}
             className="inline-flex min-h-11 items-center rounded-md border border-border px-4 text-sm font-medium text-fg hover:border-accent"
           >
-            Ver {PAGE} más
+            Ver {Math.min(PAGE, MAX_SHOWN - shown, pending.length - shown)} más
           </Link>
         )}
         <Link
