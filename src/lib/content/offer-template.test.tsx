@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ImageResponse } from 'next/og';
+import { renderToStaticMarkup } from 'react-dom/server';
 import sharp from 'sharp';
-import { OG_SIZES, ogFonts, type OgProduct } from '@/lib/content/og-template';
-import { OfferTemplate, fitName, textWidth, type OfferFormat } from '@/lib/content/offer-template';
+import { OG_SIZES, ProductOgTemplate, ogFonts, type OgProduct } from '@/lib/content/og-template';
+import { CTA_ACTION, CTA_QUESTION, OfferTemplate, fitName, textWidth, type OfferFormat } from '@/lib/content/offer-template';
+import { hasForbiddenWord } from '@/lib/social/interest';
 
 const product = (over: Partial<OgProduct> = {}): OgProduct => ({
   name: 'Parlante Bluetooth JBL Grip bt Squad',
@@ -60,8 +62,8 @@ describe('OfferTemplate', () => {
   const BACKGROUND = [7, 11, 20];
 
   /** Dibuja la pieza y deja leer el color de un punto, para saber dónde termina la tarjeta. */
-  async function draw(p: OgProduct, format: OfferFormat) {
-    const response = new ImageResponse(<OfferTemplate product={p} photo={null} format={format} />, {
+  async function draw(p: OgProduct, format: OfferFormat, extra: { noPrice?: boolean; linkInProfile?: boolean } = {}) {
+    const response = new ImageResponse(<OfferTemplate product={p} photo={null} format={format} {...extra} />, {
       ...OG_SIZES[format],
       fonts: await ogFonts(format),
     });
@@ -105,6 +107,69 @@ describe('OfferTemplate', () => {
       for (const y of [1285, 1310, 1345]) expect(image.at(540, y)).toEqual(BACKGROUND);
     }
   }, 60_000);
+
+  it('sin precio, la historia termina su tarjeta en el mismo punto y deja libre el lugar del sticker, también con nombre largo y sin marca', async () => {
+    for (const p of [product(), full, bare]) {
+      const image = await draw(p, 'story', { noPrice: true });
+      expect([image.width, image.height]).toEqual([1080, 1920]);
+      expect(image.at(72, 1370)[2]).toBeGreaterThan(80);
+      expect(image.at(72, 1440)[2]).toBeLessThan(40);
+      for (const [x, y] of [[540, 1500], [200, 1560], [880, 1600]]) expect(Math.max(...image.at(x, y))).toBeLessThan(90);
+      expect(image.at(540, 1900)).toEqual(BACKGROUND);
+    }
+  }, 60_000);
+});
+
+describe('la historia sin precio ("¿A cuánto está hoy?")', () => {
+  /** El texto que se lee en la pieza, sin etiquetas. */
+  const read = (node: JSX.Element) =>
+    renderToStaticMarkup(node)
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#x27;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const samples = [
+    product(),
+    product({ name: `${'Notebook Gamer Pantalla 144 Hz '.repeat(3)}Windows 11 Home`, price: 12_345_678, original_price: 19_999_990 }),
+    product({ brand: null, original_price: null, offer_info: null, price_checked_at: null }),
+  ];
+
+  it('dice la pregunta y dónde ver el precio de hoy, y nada del precio, el descuento, el envío ni la hora', () => {
+    for (const p of samples) {
+      for (const theme of [null, 'navidad' as const]) {
+        const t = read(<OfferTemplate product={p} photo={null} format="story" theme={theme} noPrice />);
+        expect(t).toContain(CTA_QUESTION);
+        expect(t).toContain(CTA_ACTION);
+        expect(t).toContain('Precios en Mercado Libre');
+        expect(t).not.toContain('$');
+        expect(t).not.toContain('%');
+        expect(t).not.toMatch(/descuento|envío gratis|\bfull\b|precio revisado|precio sujeto|bajó|publicidad|comisi/i);
+        expect(hasForbiddenWord(t)).toBe(false);
+      }
+    }
+  });
+
+  it('con precio sigue como siempre: el precio, el descuento y la hora', () => {
+    const t = read(<OfferTemplate product={product()} photo={null} format="story" />);
+    expect(t).toContain('61.990');
+    expect(t).toContain('sin descuento');
+    expect(t).toContain('Precio revisado');
+    expect(t).not.toContain(CTA_QUESTION);
+  });
+
+  it('la que sale sola lleva "Link en el perfil"; la que se sube a mano deja el lugar para el sticker', () => {
+    expect(read(<OfferTemplate product={product()} photo={null} format="story" noPrice linkInProfile />)).toContain('Link en el perfil');
+    expect(read(<OfferTemplate product={product()} photo={null} format="story" noPrice />)).not.toContain('Link en el perfil');
+  });
+
+  it('ProductOgTemplate pasa noPrice a la historia', () => {
+    const t = read(<ProductOgTemplate product={product()} photo={null} format="story" noPrice />);
+    expect(t).toContain(CTA_QUESTION);
+    expect(t).not.toContain('$');
+  });
 });
 
 describe('ogFonts', () => {

@@ -25,10 +25,18 @@ import { safeEqual } from '@/lib/safe-equal';
  * 'perfil' es la historia que sale sola (lib/social/meta-story): la misma
  * pieza de 'story', con "Link en el perfil" en el lugar del sticker, porque
  * la API de Instagram no pone stickers de enlace.
+ *
+ * 'sinprecio' es la historia "¿A cuánto está hoy?" que se sube a mano desde
+ * /admin/historias/sin-precio (lib/social/no-price-stories): la misma pieza
+ * de 'story', sin precio, descuento ni envío. Sin guion en el nombre: la
+ * dirección se separa por guiones.
  */
-export type PieceFormat = 'feed' | 'story' | 'perfil';
+export type PieceFormat = 'feed' | 'story' | 'perfil' | 'sinprecio';
 
-export const PIECE_FORMATS: PieceFormat[] = ['feed', 'story', 'perfil'];
+export const PIECE_FORMATS: PieceFormat[] = ['feed', 'story', 'perfil', 'sinprecio'];
+
+/** Los formatos que no muestran precio: firman con todo lo del precio en 0. */
+export const NO_PRICE_FORMATS: readonly PieceFormat[] = ['sinprecio'];
 
 /** Lo que la pieza muestra y no sale de la base. */
 export interface PieceSnapshot {
@@ -63,7 +71,7 @@ export const MIN_SIGNING_SECRET_LENGTH = 32;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Entero sin ceros a la izquierda: cada valor tiene una sola forma de escribirse. */
 const INT = '(0|[1-9]\\d{0,9})';
-const FILE_RE = new RegExp(`^(feed|story|perfil)-${INT}-${INT}-${INT}-([0-3])-${INT}-([0-9a-f]{32})\\.jpg$`);
+const FILE_RE = new RegExp(`^(${PIECE_FORMATS.join('|')})-${INT}-${INT}-${INT}-([0-3])-${INT}-([0-9a-f]{32})\\.jpg$`);
 
 const FLAG_FREE_SHIPPING = 1;
 const FLAG_FULL = 2;
@@ -85,7 +93,11 @@ function isValidSnapshot(s: PieceSnapshot): boolean {
     UUID_RE.test(s.productId) &&
     PIECE_FORMATS.includes(s.format) &&
     ints.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 9_999_999_999) &&
-    s.price > 0
+    // Sin precio, todo lo del precio en 0: así cada pieza tiene una sola dirección
+    // y nadie puede colar una cifra en una imagen que no la muestra. Con precio, uno de verdad.
+    (NO_PRICE_FORMATS.includes(s.format)
+      ? s.price === 0 && s.listPrice === 0 && s.checkedAt === 0 && !s.freeShipping && !s.full
+      : s.price > 0)
   );
 }
 
@@ -146,6 +158,15 @@ export interface PieceProduct {
   offer_info?: { free_shipping?: boolean | null; is_full?: boolean | null } | null;
 }
 
+/**
+ * Hasta cuándo sirve una dirección armada ahora: al fin del día (UTC) más dos
+ * semanas. El mismo precio pedido dos veces en el día da la misma dirección,
+ * y la segunda vez la imagen ya está guardada.
+ */
+function pieceExpiry(now: Date): number {
+  return (Math.floor(now.getTime() / 86_400_000) + 1) * 86_400 + PIECE_TTL_SECONDS;
+}
+
 /** La foto fija de un producto tal como está ahora. */
 export function snapshotOf(product: PieceProduct, format: PieceFormat, now: Date): PieceSnapshot {
   const checked = product.price_checked_at ? new Date(product.price_checked_at).getTime() : NaN;
@@ -159,8 +180,23 @@ export function snapshotOf(product: PieceProduct, format: PieceFormat, now: Date
     checkedAt: Number.isFinite(checked) && checked > 0 ? Math.floor(checked / 1000) : 0,
     freeShipping: product.offer_info?.free_shipping === true,
     full: product.offer_info?.is_full === true,
-    // Al fin del día (UTC): el mismo precio pedido dos veces en el día da la
-    // misma dirección, y la segunda vez la imagen ya está guardada.
-    expiresAt: (Math.floor(now.getTime() / 86_400_000) + 1) * 86_400 + PIECE_TTL_SECONDS,
+    expiresAt: pieceExpiry(now),
+  };
+}
+
+/**
+ * La pieza sin precio de un producto ("¿A cuánto está hoy?"): no congela
+ * nada del precio, porque no lo muestra. Vence igual que las demás.
+ */
+export function noPriceSnapshot(productId: string, now: Date): PieceSnapshot {
+  return {
+    productId,
+    format: 'sinprecio',
+    price: 0,
+    listPrice: 0,
+    checkedAt: 0,
+    freeShipping: false,
+    full: false,
+    expiresAt: pieceExpiry(now),
   };
 }
