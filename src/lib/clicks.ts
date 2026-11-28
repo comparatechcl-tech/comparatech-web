@@ -11,6 +11,7 @@
  */
 
 export const PLACEMENTS = [
+  'home-hoy',
   'home-ofertas',
   'home-nuevos',
   'home-populares',

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
 import { CalendarDays, Search, Check, Tags, ChartNoAxesColumn, Link2, Flame, Sparkles, TrendingUp } from 'lucide-react';
-import { getCatalogProducts } from '@/lib/queries/products';
+import { getAllProducts, getCatalogProducts } from '@/lib/queries/products';
 import { getDealsWithStats } from '@/lib/queries/deals';
 import { getPopularProducts } from '@/lib/queries/popular';
 import { getAffiliateSettings } from '@/lib/settings';
@@ -12,9 +12,11 @@ import { POPULAR_MIN } from '@/lib/popular';
 import { dropsById } from '@/lib/deal-rank';
 import { blackFridayPhase } from '@/lib/black-friday';
 import { selectHomeDeals } from '@/lib/home-deals';
+import { selectTodayShowcase } from '@/lib/home-today';
 import { ProductGrid } from '@/components/product/ProductGrid';
 import { DealStrip } from '@/components/product/DealStrip';
 import { DealSpotlight } from '@/components/product/DealSpotlight';
+import { TodayPriceShowcase } from '@/components/product/TodayPriceShowcase';
 import { BRAND_GRADIENT, COMPARADOR_ICON, IconTile, categoryIconStyle } from '@/components/brand/CategoryIcon';
 import { QuickCompare } from '@/components/compare/QuickCompare';
 import { getSiteCategories } from '@/lib/queries/site-categories';
@@ -109,8 +111,11 @@ const dropDateFmt = new Intl.DateTimeFormat('es-CL', {
 });
 
 export default async function HomePage() {
-  const [catalog, categories, { deals: allDeals, stats, unread }] = await Promise.all([
+  const [catalog, allProducts, categories, { deals: allDeals, stats, unread }] = await Promise.all([
     getCatalogProducts(),
+    // Todas las versiones (lee el mismo caché que el catálogo): el precio de hoy puede ser de un color que el
+    // catálogo colapsado no muestra.
+    getAllProducts(),
     getSiteCategories(),
     getDealsWithStats(),
   ]);
@@ -121,6 +126,11 @@ export default async function HomePage() {
   // se regenera, no en cada visita.
   const now = Date.now();
   const { spotlight, block } = selectHomeDeals(allDeals, stats, now, { size: 1 + DEALS_DESKTOP, unread });
+  // Sin destacada, el encabezado rota los productos con precio de hoy (revisados a mano o informados por el
+  // canal de afiliados, lib/home-today) en vez de la ilustración fija.
+  const todayShowcase = spotlight
+    ? []
+    : selectTodayShowcase(allProducts, now).map(({ description: _description, ...card }) => card);
   const drops = dropsById(block, stats, now);
 
   const spotlightDrop = spotlight ? drops[spotlight.id] : undefined;
@@ -195,7 +205,9 @@ export default async function HomePage() {
       {/* Hero. En el celular queda solo el título y el buscador: todo lo
           demás empujaba la primera oferta fuera de la pantalla, y el tráfico
           de redes llega casi entero desde el teléfono. En escritorio, la
-          mitad derecha es la oferta destacada de esta hora. */}
+          mitad derecha es la oferta destacada de esta hora. Sin destacada,
+          rotan los productos con precio de hoy, también en el celular (bajo
+          el buscador: son la primera oferta que se ve). */}
       <section className="relative mb-6 overflow-hidden rounded-3xl border border-border bg-surface px-5 py-6 sm:mb-12 sm:px-10 sm:py-10">
         <div
           className="pointer-events-none absolute inset-0 -z-10"
@@ -204,7 +216,9 @@ export default async function HomePage() {
               'radial-gradient(55% 65% at 15% 15%, rgba(8,126,255,0.18) 0%, rgba(8,126,255,0) 60%), radial-gradient(45% 55% at 90% 20%, rgba(0,212,255,0.14) 0%, rgba(0,212,255,0) 65%)',
           }}
         />
-        <div className="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
+        {/* grid-cols-1 en el celular: sin él la columna medía lo que pide el buscador (unos 350 px) y en un
+            teléfono de 375 px el botón Buscar quedaba cortado. */}
+        <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10">
           <div>
             <span className="hidden items-center gap-1.5 rounded-full border border-border bg-surface2 px-3.5 py-1.5 text-xs font-medium text-muted sm:inline-flex">
               Compara · Elige · Ahorra
@@ -229,7 +243,7 @@ export default async function HomePage() {
             </ul>
 
             <form action="/buscar" method="get" role="search" className="mt-5 flex max-w-md gap-2 sm:mt-7">
-              <div className="relative flex-1">
+              <div className="relative min-w-0 flex-1">
                 <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
                 <input
                   type="text"
@@ -259,9 +273,15 @@ export default async function HomePage() {
                 dealsCount={allDeals.length}
               />
             </div>
+          ) : todayShowcase.length > 0 ? (
+            // Los productos con precio de hoy, uno tras otro. También en el
+            // celular, bajo el buscador: ahí son la primera oferta que se ve.
+            <div className="mx-auto w-full max-w-md lg:max-w-none">
+              <TodayPriceShowcase products={todayShowcase} />
+            </div>
           ) : (
-            // Sin una oferta que pase las reglas para encabezar (o sin
-            // ofertas) queda la ilustración de siempre: mejor eso que
+            // Sin una oferta que pase las reglas para encabezar ni precios
+            // de hoy queda la ilustración de siempre: mejor eso que
             // destacar un precio que puede haber cambiado.
             <div className="relative mx-auto hidden aspect-square w-full max-w-md lg:block">
               <Image
