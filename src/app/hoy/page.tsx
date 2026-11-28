@@ -6,7 +6,7 @@ import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { getAllProducts, getDeals } from '@/lib/queries/products';
 import { readVideoMarks } from '@/lib/social/videos';
-import { lastShownAt, readCarouselMarks } from '@/lib/social/carousel-marks';
+import { CAROUSEL_MARK, POPULAR_CAROUSEL_MARK, lastShownAt, readCarouselMarks } from '@/lib/social/carousel-marks';
 import { ProductGrid } from '@/components/product/ProductGrid';
 import type { Product } from '@/lib/types';
 
@@ -115,17 +115,20 @@ async function readVideoDates(since: Date): Promise<Map<string, number>> {
 }
 
 /**
- * Los productos del carrusel semanal marcado como publicado en
- * /admin/historias/carrusel en los últimos 7 días: producto → hora de la
- * marca. Su texto dice "Link de compra en nuestra bio", que es esta página.
- * Como con los videos, si la lectura falla la sección sale sin ellos.
+ * Los productos de los carruseles marcados como publicados en los últimos 7
+ * días, el de bajas (/admin/historias/carrusel) y el de lo más popular
+ * (/admin/historias/carrusel/populares): producto → hora de la marca. Sus
+ * textos dicen "Link de compra en nuestra bio", y su cierre, "Link de compra
+ * en nuestro perfil": es esta página. Como con los videos, si la lectura
+ * falla la sección sale sin ellos.
  */
 async function readCarouselDates(since: Date): Promise<Map<string, number>> {
   const dates = new Map<string, number>();
   try {
     const admin = getSupabaseAdmin();
     if (!admin) return dates;
-    for (const [productId, at] of lastShownAt(await readCarouselMarks(admin, since))) dates.set(productId, at);
+    const marks = await readCarouselMarks(admin, since, [CAROUSEL_MARK, POPULAR_CAROUSEL_MARK]);
+    for (const [productId, at] of lastShownAt(marks)) dates.set(productId, at);
   } catch (err) {
     console.warn('[hoy] no se pudo leer los carruseles publicados:', err instanceof Error ? err.message : String(err));
     return new Map();

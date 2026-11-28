@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasForbiddenWord } from '@/lib/social/interest';
-import { buildCarouselCaptions, carouselCheckedLine, type CarouselCaptionItem } from './captions';
+import { buildCarouselCaptions, buildPopularCarouselCaptions, carouselCheckedLine, type CarouselCaptionItem } from './captions';
 
 /**
  * El texto del carrusel semanal: corto, un renglón por lámina, la hora de los
@@ -68,6 +68,61 @@ describe('buildCarouselCaptions', () => {
       expect(hasForbiddenWord(text)).toBe(false);
       expect(text.length).toBeLessThan(2_200);
     }
+  });
+});
+
+describe('buildPopularCarouselCaptions', () => {
+  const popular = [
+    { name: 'Consola Nintendo Switch 2', category: 'gaming' },
+    { name: 'Audífonos Sony WH-1000XM6', category: 'audio' },
+    { name: 'Freidora de aire Oster 5 L', category: 'electrodomesticos' },
+  ];
+  const week = { rangeLabel: 'del 22 al 28 de noviembre', siteUrl: 'https://www.comparatech.cl' };
+
+  it('Instagram: qué es y de qué días, un renglón por lámina con el nombre, que el precio de hoy está en Mercado Libre y la bio', () => {
+    expect(buildPopularCarouselCaptions(popular, week).instagram).toBe(
+      [
+        'Top 3, lo más popular de la semana en ComparaTech (del 22 al 28 de noviembre):',
+        '',
+        '1️⃣ Consola Nintendo Switch 2',
+        '2️⃣ Audífonos Sony WH-1000XM6',
+        '3️⃣ Freidora de aire Oster 5 L',
+        '',
+        'El precio de hoy de cada uno está en Mercado Libre.',
+        '',
+        '🛒 Link de compra en nuestra bio, o búscalo en comparatech.cl',
+        '',
+        '#tecnologia #chile #mercadolibre',
+      ].join('\n')
+    );
+  });
+
+  it('Facebook: lo mismo, con el link a /hoy', () => {
+    const { instagram, facebook } = buildPopularCarouselCaptions(popular, week);
+    expect(facebook).toBe(
+      instagram.replace('🛒 Link de compra en nuestra bio, o búscalo en comparatech.cl', '🛒 Links de compra: https://www.comparatech.cl/hoy?src=facebook-carrusel')
+    );
+  });
+
+  it('#belleza en vez de #tecnologia solo si todos son de belleza', () => {
+    const beauty = [
+      { name: 'Perfume Carolina Herrera 212 VIP', category: 'belleza' },
+      { name: 'Base de maquillaje Maybelline Fit Me', category: 'belleza' },
+      { name: 'Protector solar La Roche-Posay', category: 'belleza' },
+    ];
+    expect(buildPopularCarouselCaptions(beauty, week).instagram.endsWith('#belleza #chile #mercadolibre')).toBe(true);
+    expect(buildPopularCarouselCaptions([...beauty.slice(0, 2), popular[0]], week).instagram.endsWith('#tecnologia #chile #mercadolibre')).toBe(true);
+  });
+
+  it('sin precios, sin "bajó", sin #ofertas, sin Publicidad ni comisión, y fuera del sitio publicado no nombra un sitio que no es', () => {
+    for (const text of Object.values(buildPopularCarouselCaptions(popular, week))) {
+      expect(text).not.toMatch(/\$|bajó|descuento|#ofertas|publicidad|comisi|precio de lista|varias veces al d[ií]a/i);
+      expect(hasForbiddenWord(text)).toBe(false);
+      expect(text.length).toBeLessThan(2_200);
+    }
+    const local = buildPopularCarouselCaptions(popular, { ...week, siteUrl: 'http://localhost:3000' });
+    expect(local.facebook).toContain('🛒 Links de compra en nuestro perfil\n');
+    expect(local.facebook).not.toContain('localhost');
   });
 });
 

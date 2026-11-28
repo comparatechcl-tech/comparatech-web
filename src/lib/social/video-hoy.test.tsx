@@ -253,6 +253,14 @@ describe('/hoy: lo que mostramos en redes', () => {
     expect(client).toBe(site.admin);
     expect(since.toISOString()).toBe(vi.mocked(readVideoMarks).mock.calls[0][1].toISOString());
   });
+
+  it('lee los dos carruseles, el de bajas y el de lo más popular: el cierre de los dos manda al perfil, que es esta página', async () => {
+    feed({ a: ago(2 * DAY) });
+    // Un carrusel "lo más popular" de ayer: sus productos salen con la hora de la marca.
+    carousels({ at: ago(DAY), ids: ['d', 'e'] });
+    expect((await shown()).social).toEqual(['d', 'e', 'a']);
+    expect(vi.mocked(readCarouselMarks).mock.calls[0][2]).toEqual(['carrusel', 'carrusel-populares']);
+  });
 });
 
 describe('/hoy: si las marcas de video no se pueden leer, sale como antes', () => {

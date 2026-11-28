@@ -72,6 +72,11 @@ export function salesLabel(count: number): string {
   return count === 1 ? '1 venta' : `${count.toLocaleString('es-CL')} ventas`;
 }
 
+/** Los clics de la semana hacia Mercado Libre de un producto: "1 clic esta semana", "1.200 clics esta semana". */
+export function weekClicksLabel(count: number): string {
+  return count === 1 ? '1 clic esta semana' : `${count.toLocaleString('es-CL')} clics esta semana`;
+}
+
 /**
  * "04/10", en hora de Chile: es la fecha que vio quien estaba mirando.
  *

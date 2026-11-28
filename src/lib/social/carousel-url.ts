@@ -20,16 +20,18 @@ import { MIN_SIGNING_SECRET_LENGTH, PIECE_TTL_SECONDS } from '@/lib/social/piece
  * vencimiento. La clave se deriva de CRON_SECRET, aparte de la de las piezas:
  * una firma de un lado no sirve en el otro.
  *
- * Hoy hay un solo tipo, 'bajas' (Top 5 bajas de la semana). Para sumar otro
- * ("Lo que vamos a vigilar en Black Friday", el balance, regalos por
- * presupuesto) se agrega a CAROUSEL_KINDS y la plantilla
- * (lib/content/carousel-template) le pone sus textos; la dirección no cambia.
+ * Hay dos tipos: 'bajas' (Top 5 bajas de la semana, con precio) y
+ * 'populares' (Top 5, lo más popular, sin precio: sus láminas de producto se
+ * firman con todo lo del precio en 0). Para sumar otro ("Lo que vamos a
+ * vigilar en Black Friday", el balance, regalos por presupuesto) se agrega a
+ * CAROUSEL_KINDS y la plantilla (lib/content/carousel-template) le pone sus
+ * textos; la dirección no cambia.
  */
 
 /**
  * 'bajas': Top 5 bajas de la semana (con precio y la baja del historial).
- * 'populares': lo más abierto de la semana en el sitio, sin precio (desde
- * el 27-11-2026: Mercado Libre ya no entrega precios a la aplicación).
+ * 'populares': lo más abierto de la semana en el sitio, sin precio (Mercado
+ * Libre dejó de entregarle precios a la aplicación el 23-11-2026).
  */
 export const CAROUSEL_KINDS = ['bajas', 'populares'] as const;
 export type CarouselKind = (typeof CAROUSEL_KINDS)[number];
@@ -117,12 +119,22 @@ function isValidSet(set: CarouselSet): boolean {
   );
 }
 
+/** Los tipos de carrusel que no muestran precio: sus láminas de producto firman con todo lo del precio en 0. */
+export const NO_PRICE_CAROUSEL_KINDS: readonly CarouselKind[] = ['populares'];
+
 function isValidItem(set: CarouselSet, item: CarouselItem): boolean {
-  return (
+  const base =
     Number.isInteger(item.rank) &&
     item.rank >= 1 &&
     item.rank <= set.ids.length &&
-    [item.price, item.dropAmount, item.dropSince, item.checkedAt].every(isInt) &&
+    [item.price, item.dropAmount, item.dropSince, item.checkedAt].every(isInt);
+  if (!base) return false;
+  // Sin precio, todo en 0 y sin avisos de envío: así cada lámina tiene una sola dirección y nadie puede
+  // colar una cifra en una imagen que no la muestra.
+  if (NO_PRICE_CAROUSEL_KINDS.includes(set.kind)) {
+    return item.price === 0 && item.dropAmount === 0 && item.dropSince === 0 && item.checkedAt === 0 && !item.freeShipping && !item.full;
+  }
+  return (
     item.price > 0 &&
     // Un carrusel de bajas sin baja (o sin fecha de la baja) no existe.
     (set.kind !== 'bajas' || (item.dropAmount > 0 && item.dropSince > 0))

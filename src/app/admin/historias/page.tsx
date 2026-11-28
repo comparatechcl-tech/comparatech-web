@@ -120,6 +120,16 @@ export default async function HistoriasPage() {
         <ChevronRight size={18} className="shrink-0 text-accent" aria-hidden />
       </Link>
       <Link
+        href="/admin/historias/carrusel/populares"
+        className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm text-fg transition hover:border-accent"
+      >
+        <span>
+          <strong>Carrusel lo más popular:</strong> el Top 5 de lo que más se abrió esta semana, sin precios, para Instagram y
+          Facebook.
+        </span>
+        <ChevronRight size={18} className="shrink-0 text-accent" aria-hidden />
+      </Link>
+      <Link
         href="/admin/historias/cupones"
         className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm text-fg transition hover:border-accent"
       >

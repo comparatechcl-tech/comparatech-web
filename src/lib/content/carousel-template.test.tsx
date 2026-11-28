@@ -8,10 +8,12 @@ import {
   CAROUSEL_SIZE,
   CarouselClosing,
   CarouselCover,
+  CarouselPopularSlide,
   CarouselProductSlide,
   dropTextSize,
   type CarouselSlideProduct,
 } from '@/lib/content/carousel-template';
+import { CTA_ACTION, CTA_QUESTION } from '@/lib/content/offer-template';
 import { hasForbiddenWord } from '@/lib/social/interest';
 
 /**
@@ -138,12 +140,14 @@ describe('la portada y el cierre', () => {
     expect(text(<CarouselCover kind="bajas" rangeLabel="del 12 al 18 de octubre" photos={[null, null, null, null]} />)).toContain('TOP 4');
   });
 
-  it('el cierre dice dónde comprar: el link del perfil o el sitio, y que los precios cambian', () => {
+  it('el cierre dice dónde comprar: el link del perfil o el sitio, y que el precio puede cambiar', () => {
     const t = text(<CarouselClosing site="comparatech.cl" rangeLabel="del 12 al 18 de octubre" />);
     expect(t).toContain('Link de compra en nuestro perfil');
     expect(t).toContain('o búscalo en comparatech.cl');
     expect(t).toContain('Bajas registradas del 12 al 18 de octubre.');
-    expect(t).toContain('Los precios cambian varias veces al día');
+    expect(t).toContain('El precio puede cambiar: confírmalo en Mercado Libre al comprar.');
+    // Desde el 23-11-2026 Mercado Libre no le entrega precios al sitio: nada de "varias veces al día".
+    expect(t).not.toMatch(/varias veces al d[ií]a/);
   });
 
   it('ninguna dice lo que el sitio no dice', () => {
@@ -172,5 +176,70 @@ describe('la portada y el cierre', () => {
     const closing = await draw(<CarouselClosing site="comparatech.cl" rangeLabel="del 28 de octubre al 3 de noviembre" />);
     expect([closing.width, closing.height]).toEqual([1080, 1350]);
     expectOnlyBackgroundOutsideSquare(closing);
+  }, 60_000);
+});
+
+describe('el carrusel "lo más popular" (sin precios)', () => {
+  const popular = { name: 'Consola Nintendo Switch 2 Mario Kart World Bundle', brand: 'Nintendo' };
+
+  it('la portada dice Top N, lo más popular y la semana, sin hablar de bajas', () => {
+    const t = text(<CarouselCover kind="populares" rangeLabel="del 22 al 28 de noviembre" photos={[null, null, null, null, null]} />);
+    expect(t).toContain('TOP 5');
+    expect(t).toContain('lo más popular');
+    expect(t).toContain('Lo que más se miró esta semana en ComparaTech');
+    expect(t).toContain('Del 22 al 28 de noviembre');
+    expect(t).not.toMatch(/bajas|historial de precios/i);
+  });
+
+  it('el cierre dice dónde comprar y que el precio de hoy está en Mercado Libre, con la semana en su propio renglón', () => {
+    const node = <CarouselClosing site="comparatech.cl" rangeLabel="del 28 de noviembre al 4 de diciembre" kind="populares" />;
+    const html = renderToStaticMarkup(node);
+    const t = text(node);
+    expect(t).toContain('Link de compra en nuestro perfil');
+    expect(t).toContain('o búscalo en comparatech.cl');
+    for (const line of ['Lo que más se miró en comparatech.cl', 'del 28 de noviembre al 4 de diciembre.', 'El precio de hoy está en Mercado Libre.']) {
+      expect(html).toContain(`>${line}</div>`);
+    }
+    expect(t).not.toMatch(/Bajas registradas|varias veces al d[ií]a/);
+  });
+
+  it('la lámina de un producto lleva el puesto, la marca, el nombre y "¿A cuánto está hoy?", y nada del precio', () => {
+    const t = text(<CarouselPopularSlide product={popular} rank={2} photo={null} />);
+    expect(t).toContain('#2');
+    expect(t).toContain('Nintendo');
+    expect(t).toContain('Switch 2');
+    expect(t).toContain(CTA_QUESTION);
+    expect(t).toContain(CTA_ACTION);
+    expect(t).toContain('Precios en Mercado Libre');
+    expect(t).not.toContain('$');
+    expect(t).not.toContain('%');
+    expect(t).not.toMatch(/Bajó|precio revisado|precio sujeto|envío gratis|\bfull\b|desde el/i);
+  });
+
+  it('ninguna dice lo que el sitio no dice', () => {
+    for (const node of [
+      <CarouselCover key="p" kind="populares" rangeLabel="del 22 al 28 de noviembre" photos={[null, null, null]} />,
+      <CarouselPopularSlide key="s" product={popular} rank={1} photo={null} />,
+      <CarouselClosing key="c" site="comparatech.cl" rangeLabel="del 22 al 28 de noviembre" kind="populares" />,
+    ]) {
+      const t = text(node);
+      expect(t).not.toMatch(/descuento|publicidad|comisi|mejor precio|más barat|recomendad|imperdible|solo hoy|verificad|más vendid/i);
+      expect(hasForbiddenWord(t)).toBe(false);
+    }
+  });
+
+  it('miden 1080x1350, la tarjeta termina en y=1192 y el pie cabe de lado a lado, también con una semana entre dos meses', async () => {
+    const slide = await draw(<CarouselPopularSlide product={popular} rank={1} photo={null} />);
+    expect([slide.width, slide.height]).toEqual([1080, 1350]);
+    expect(slide.at(72, 1150)[2]).toBeGreaterThan(80);
+    expectOnlyBackgroundOutsideSquare(slide);
+
+    const closing = await draw(<CarouselClosing site="comparatech.cl" rangeLabel="del 28 de noviembre al 4 de diciembre" kind="populares" />);
+    expect([closing.width, closing.height]).toEqual([1080, 1350]);
+    expectOnlyBackgroundOutsideSquare(closing);
+    // Ningún renglón del pie llega a los bordes: uno que no cabe lo corta el dibujante donde caiga.
+    for (let y = 1050; y < 1200; y += 3) {
+      for (const x of [20, 50, 1030, 1060]) expect(Math.max(...closing.at(x, y)), `${x},${y}`).toBeLessThan(60);
+    }
   }, 60_000);
 });

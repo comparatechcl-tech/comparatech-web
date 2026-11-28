@@ -103,7 +103,7 @@ vi.mock('@/lib/settings', () => ({ readAffiliateSettings: vi.fn() }));
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { logAdminEvent } from '@/lib/admin-audit';
 import { markCarouselPublished, undoCarouselPublished } from '@/app/admin/historias/carrusel/actions';
-import { CAROUSEL_MARK, readCarouselMarks } from '@/lib/social/carousel-marks';
+import { CAROUSEL_MARK, POPULAR_CAROUSEL_MARK, readCarouselMarks } from '@/lib/social/carousel-marks';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 const A = '00000000-0000-4000-8000-00000000000a';
@@ -276,5 +276,76 @@ describe('readCarouselMarks', () => {
     await expect(readCarouselMarks(fakeAdmin as unknown as SupabaseClient, new Date())).rejects.toThrow(
       'No se pudo leer los carruseles publicados: se cayó'
     );
+  });
+
+  it('cada tipo lee sus marcas: por defecto las de bajas, y /hoy puede pedir las dos', async () => {
+    const at = '2026-11-26T14:00:00.000Z';
+    const row = (id: number, caption: string) => ({ id, product_id: A, channel: 'instagram', caption, status: 'publicado', posted_price: null, posted_at: at });
+    db.tables.social_posts = [row(1, CAROUSEL_MARK), row(2, POPULAR_CAROUSEL_MARK)];
+    const since = new Date('2026-11-01T00:00:00Z');
+    const ids = (batches: Awaited<ReturnType<typeof readCarouselMarks>>) => batches.flatMap((b) => b.posts.map((p) => p.postId));
+    expect(ids(await readCarouselMarks(fakeAdmin as unknown as SupabaseClient, since))).toEqual([1]);
+    expect(ids(await readCarouselMarks(fakeAdmin as unknown as SupabaseClient, since, POPULAR_CAROUSEL_MARK))).toEqual([2]);
+    expect(ids(await readCarouselMarks(fakeAdmin as unknown as SupabaseClient, since, [CAROUSEL_MARK, POPULAR_CAROUSEL_MARK]))).toEqual([1, 2]);
+  });
+});
+
+describe('el carrusel "lo más popular" (sin precio)', () => {
+  const ids = (...list: string[]) => list.map((productId) => ({ productId }));
+
+  it('anota una fila por producto con su propia marca y sin precio, en el orden del carrusel', async () => {
+    const result = await markCarouselPublished(ids(B, A, C), 'populares');
+    expect(result).toEqual({ ok: true, postIds: [1000, 1001, 1002], postedAt: expect.any(String) });
+    expect(posts().map((row) => [row.product_id, row.posted_price, row.channel, row.caption])).toEqual([
+      [B, null, 'instagram', POPULAR_CAROUSEL_MARK],
+      [A, null, 'instagram', POPULAR_CAROUSEL_MARK],
+      [C, null, 'instagram', POPULAR_CAROUSEL_MARK],
+    ]);
+    expect(vi.mocked(logAdminEvent).mock.calls[0][1]).toMatchObject({ after: { carrusel: 'publicado', tipo: 'populares' } });
+  });
+
+  it('acepta el precio en 0, pero no un precio de verdad, ni un tipo que no existe', async () => {
+    expect(await markCarouselPublished([{ productId: A, price: 0 }, { productId: B, price: 0 }], 'populares')).toMatchObject({ ok: true });
+    db.tables.social_posts = [];
+    const invalid = { ok: false, error: 'El carrusel no es válido. Toca Actualizar.' };
+    expect(await markCarouselPublished([{ productId: A, price: 10_000 }], 'populares')).toEqual(invalid);
+    expect(await markCarouselPublished(ids(A, B), 'otro' as never)).toEqual(invalid);
+    // Sin tipo es el de bajas, que sí exige el precio.
+    expect(await markCarouselPublished(ids(A, B) as never)).toEqual(invalid);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('un segundo toque con los mismos productos devuelve la marca que ya existe; un carrusel de bajas con los mismos no cuenta', async () => {
+    await markCarouselPublished(items({ [A]: 10_000, [B]: 20_000, [C]: 30_000 }));
+    const first = await markCarouselPublished(ids(A, B, C), 'populares');
+    const second = await markCarouselPublished(ids(A, B, C), 'populares');
+    expect(second).toEqual(first);
+    expect(posts().filter((row) => row.caption === POPULAR_CAROUSEL_MARK)).toHaveLength(3);
+    expect(posts()).toHaveLength(6);
+  });
+
+  it('si algo ya no está a la venta lo anota igual y lo avisa, sin hablar de precios', async () => {
+    db.tables.products = [product(A, { price: 12_990 }), product(B, { is_active: false }), product(C)];
+    const result = await markCarouselPublished(ids(A, B, C), 'populares');
+    expect(result.ok && result.warning).toBe(
+      'Quedó marcado, pero desde que cargaste la página el #2 (Producto b) ya no está a la venta. Si ya lo subiste, revisa la publicación.'
+    );
+  });
+
+  it('deshacer toca solo las marcas de su tipo', async () => {
+    const bajas = await markCarouselPublished(items({ [A]: 10_000, [B]: 20_000 }));
+    const populares = await markCarouselPublished(ids(A, B), 'populares');
+    if (!bajas.ok || !populares.ok) throw new Error('no se marcó');
+    // Con el tipo equivocado no encuentra nada.
+    expect(await undoCarouselPublished(populares.postIds)).toEqual({ ok: false, error: 'Esa marca ya no existe.' });
+    expect(await undoCarouselPublished(bajas.postIds, 'populares')).toEqual({ ok: false, error: 'Esa marca ya no existe.' });
+    expect(await undoCarouselPublished(populares.postIds, 'populares')).toEqual({ ok: true });
+    expect(posts().map((row) => [row.caption, row.status])).toEqual([
+      [CAROUSEL_MARK, 'publicado'],
+      [CAROUSEL_MARK, 'publicado'],
+      [POPULAR_CAROUSEL_MARK, 'error'],
+      [POPULAR_CAROUSEL_MARK, 'error'],
+    ]);
+    expect(await undoCarouselPublished(populares.postIds, 'otro' as never)).toEqual({ ok: false, error: 'Marca no válida' });
   });
 });

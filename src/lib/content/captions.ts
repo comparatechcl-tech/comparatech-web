@@ -571,6 +571,49 @@ export function buildCarouselCaptions(
   };
 }
 
+// ---------------------------------------------------------------------------
+// Texto del carrusel "Top 5, lo más popular" (/admin/historias/carrusel/populares).
+
+/** Lo que el texto del carrusel "lo más popular" necesita de cada producto, en el orden de las láminas. */
+export interface PopularCaptionItem {
+  /** El nombre de redes (socialProductName). */
+  name: string;
+  category?: string | null;
+}
+
+/**
+ * El texto del carrusel "Top 5, lo más popular" para Instagram y Facebook:
+ * qué es y de qué días, un renglón por lámina con el nombre (lo mismo que
+ * dicen las láminas), que el precio de hoy está en Mercado Libre y dónde
+ * comprar. Sin precios, sin "bajó" ni descuentos, y sin #ofertas: no hay
+ * ninguna oferta que anunciar. #belleza en vez de #tecnologia solo si todos
+ * son de belleza. Sin "Publicidad" ni la comisión (decisión del dueño,
+ * 18-10-2026).
+ */
+export function buildPopularCarouselCaptions(
+  items: PopularCaptionItem[],
+  opts: { rangeLabel: string; siteUrl: string }
+): CarouselCaptions {
+  const lines = [
+    `Top ${items.length}, lo más popular de la semana en ComparaTech (${opts.rangeLabel}):`,
+    '',
+    ...items.map((item, i) => `${RANK_EMOJI[i] ?? `${i + 1}.`} ${item.name}`),
+    '',
+    'El precio de hoy de cada uno está en Mercado Libre.',
+    '',
+  ];
+  const sector = items.length > 0 && items.every((item) => item.category === 'belleza') ? sectorTag('belleza') : sectorTag(null);
+  const tags = ['', `${sector} #chile #mercadolibre`];
+  const site = siteName(opts.siteUrl);
+  const facebookLink = site
+    ? `🛒 Links de compra: ${opts.siteUrl.replace(/\/+$/, '')}/hoy?src=facebook-carrusel`
+    : '🛒 Links de compra en nuestro perfil';
+  return {
+    instagram: [...lines, buyLine(opts.siteUrl, 'instagram'), ...tags].join('\n'),
+    facebook: [...lines, facebookLink, ...tags].join('\n'),
+  };
+}
+
 /**
  * La foto de ML en su tamaño grande y en JPG. Las fichas guardan a veces la
  * versión chica (-O, -V) o en http; para un post hace falta la grande, y

@@ -35,6 +35,23 @@ vi.mock('@/lib/content/og-template', async (original) => ({
   ...(await original<typeof import('@/lib/content/og-template')>()),
   loadPhoto: vi.fn(async () => site.photo),
 }));
+// Las láminas de verdad, anotando cuál se dibujó y con qué.
+const drawn = vi.hoisted(() => [] as { component: string; props: Record<string, unknown> }[]);
+vi.mock('@/lib/content/carousel-template', async (original) => {
+  const real = await original<typeof import('@/lib/content/carousel-template')>();
+  function spy<P>(component: string, draw: (props: P) => JSX.Element) {
+    return (props: P) => {
+      drawn.push({ component, props: props as Record<string, unknown> });
+      return draw(props);
+    };
+  }
+  return {
+    ...real,
+    CarouselClosing: spy('CarouselClosing', real.CarouselClosing),
+    CarouselPopularSlide: spy('CarouselPopularSlide', real.CarouselPopularSlide),
+    CarouselProductSlide: spy('CarouselProductSlide', real.CarouselProductSlide),
+  };
+});
 
 import { NextRequest } from 'next/server';
 import { GET } from '@/app/social/carrusel/[ids]/[file]/route';
@@ -65,6 +82,7 @@ afterAll(() => {
   vi.unstubAllEnvs();
 });
 beforeEach(() => {
+  drawn.length = 0;
   site.rows = IDS.map((id) => row(id));
   site.queries = 0;
   site.photo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -119,5 +137,46 @@ describe('/social/carrusel', () => {
     const res = await request(path);
     expect(res.status).toBe(502);
     expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('el cierre de bajas se dibuja con su tipo', async () => {
+    const res = await request(carouselPath({ type: 'cierre', set: { ...set, expiresAt: NOW + 3605 } }, key)!);
+    expect(res.status).toBe(200);
+    expect(drawn.map((d) => [d.component, d.props.kind])).toEqual([['CarouselClosing', 'bajas']]);
+  }, 30_000);
+});
+
+describe('/social/carrusel, "lo más popular"', () => {
+  const zero = { price: 0, dropAmount: 0, dropSince: 0, checkedAt: 0, freeShipping: false, full: false };
+  const popular = (expires: number): CarouselSet => ({ kind: 'populares', day: 20261128, ids: IDS, expiresAt: NOW + expires });
+
+  it('la lámina de un producto es la sin precio: lo de la base y el puesto, nada más', async () => {
+    const res = await request(carouselPath({ type: 'producto', set: popular(3700), item: { rank: 3, ...zero } }, key)!);
+    expect(res.status).toBe(200);
+    expect(isJpeg(new Uint8Array(await res.arrayBuffer()))).toBe(true);
+    expect(drawn.map((d) => d.component)).toEqual(['CarouselPopularSlide']);
+    expect(drawn[0].props).toMatchObject({ rank: 3, photo: expect.any(String) });
+    expect(drawn[0].props.product).toEqual({ name: 'Parlante JBL a3', brand: 'JBL', ml_domain_id: null, specs: null });
+  }, 30_000);
+
+  it('el cierre lleva el pie de lo más popular, no el de las bajas', async () => {
+    const res = await request(carouselPath({ type: 'cierre', set: popular(3701) }, key)!);
+    expect(res.status).toBe(200);
+    expect(drawn.map((d) => [d.component, d.props.kind])).toEqual([['CarouselClosing', 'populares']]);
+  }, 30_000);
+
+  it('una lámina con un precio colado en la dirección no se firma ni se dibuja', async () => {
+    expect(carouselPath({ type: 'producto', set: popular(3702), item: { rank: 1, ...zero, price: 59_990 } }, key)).toBeNull();
+    const path = carouselPath({ type: 'producto', set: popular(3702), item: { rank: 1, ...zero } }, key)!;
+    expect((await request(path.replace('-populares-20261128-0-', '-populares-20261128-59990-'))).status).toBe(404);
+    expect(site.queries).toBe(0);
+    expect(drawn).toHaveLength(0);
+  });
+
+  it('lo que ya no está a la venta no se dibuja', async () => {
+    site.rows = [row(IDS[0]), row(IDS[1], { is_active: false }), row(IDS[2])];
+    expect((await request(carouselPath({ type: 'producto', set: popular(3703), item: { rank: 2, ...zero } }, key)!)).status).toBe(404);
+    expect((await request(carouselPath({ type: 'portada', set: popular(3704) }, key)!)).status).toBe(404);
+    expect(drawn).toHaveLength(0);
   });
 });

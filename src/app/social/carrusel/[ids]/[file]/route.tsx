@@ -5,7 +5,7 @@ import { siteName } from '@/lib/content/captions';
 import { pngToJpeg } from '@/lib/content/jpeg';
 import { interFonts } from '@/lib/content/og-fonts';
 import { loadPhoto } from '@/lib/content/og-template';
-import { CAROUSEL_SIZE, CarouselClosing, CarouselCover, CarouselProductSlide } from '@/lib/content/carousel-template';
+import { CAROUSEL_SIZE, CarouselClosing, CarouselCover, CarouselPopularSlide, CarouselProductSlide } from '@/lib/content/carousel-template';
 import { carouselKey, carouselPath, carouselRangeLabel, checkCarouselPath, type CarouselSlide } from '@/lib/social/carousel-url';
 import { SITE_URL } from '@/lib/site';
 
@@ -74,7 +74,8 @@ async function draw(slide: CarouselSlide): Promise<Drawn> {
   let node: JSX.Element;
 
   if (slide.type === 'cierre') {
-    node = <CarouselClosing site={siteName(SITE_URL) ?? 'comparatech.cl'} rangeLabel={rangeLabel} />;
+    // Con su tipo: el pie de "lo más popular" no habla de bajas.
+    node = <CarouselClosing site={siteName(SITE_URL) ?? 'comparatech.cl'} rangeLabel={rangeLabel} kind={set.kind} />;
   } else if (slide.type === 'portada') {
     const read = await readRows(set.ids);
     if ('error' in read) return read;
@@ -91,24 +92,32 @@ async function draw(slide: CarouselSlide): Promise<Drawn> {
     const photo = await loadPhoto(row.image_url, 'F');
     if (!photo) return { error: 'No se pudo bajar la foto del producto', status: 502 };
     const item = slide.item;
-    node = (
-      <CarouselProductSlide
-        rank={item.rank}
-        photo={photo}
-        product={{
-          name: row.name,
-          brand: row.brand,
-          ml_domain_id: row.ml_domain_id,
-          specs: row.specs,
-          price: item.price,
-          dropAmount: item.dropAmount,
-          dropSince: iso(item.dropSince) as string,
-          checkedAt: iso(item.checkedAt),
-          freeShipping: item.freeShipping,
-          full: item.full,
-        }}
-      />
-    );
+    // "Lo más popular": sin precio. Solo lo de la base (nombre, marca, foto); de la dirección, nada más que el puesto.
+    node =
+      set.kind === 'populares' ? (
+        <CarouselPopularSlide
+          rank={item.rank}
+          photo={photo}
+          product={{ name: row.name, brand: row.brand, ml_domain_id: row.ml_domain_id, specs: row.specs }}
+        />
+      ) : (
+        <CarouselProductSlide
+          rank={item.rank}
+          photo={photo}
+          product={{
+            name: row.name,
+            brand: row.brand,
+            ml_domain_id: row.ml_domain_id,
+            specs: row.specs,
+            price: item.price,
+            dropAmount: item.dropAmount,
+            dropSince: iso(item.dropSince) as string,
+            checkedAt: iso(item.checkedAt),
+            freeShipping: item.freeShipping,
+            full: item.full,
+          }}
+        />
+      );
   }
 
   try {

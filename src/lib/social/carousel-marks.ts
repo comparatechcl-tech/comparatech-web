@@ -1,22 +1,38 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
+import type { CarouselKind } from '@/lib/social/carousel-url';
 
 /**
- * Las marcas de "ya lo publiqué" del carrusel semanal (/admin/historias/carrusel).
+ * Las marcas de "ya lo publiqué" de los carruseles que se suben a mano
+ * (/admin/historias/carrusel y /admin/historias/carrusel/populares).
  *
  * Un carrusel publicado deja una fila en social_posts por producto, todas con
  * la misma hora (posted_at): esa hora identifica el carrusel. Van en el canal
- * 'instagram' con CAROUSEL_MARK en `caption`, como las historias, porque la
- * tabla no admite otro canal sin una migración; llevan su propia cuenta y no
- * le quitan productos al plan de publicaciones (ver isHandMark en
+ * 'instagram' con la marca de su tipo en `caption`, como las historias, porque
+ * la tabla no admite otro canal sin una migración; llevan su propia cuenta y
+ * no le quitan productos al plan de publicaciones (ver isHandMark en
  * lib/social/networks).
+ *
+ * Cada tipo tiene su marca: un carrusel de "lo más popular" no da por
+ * publicado el de bajas de esa semana, no cuenta sus productos como ya
+ * mostrados en un carrusel de bajas y, como no entra a lib/social/published-any,
+ * no esconde de las historias y los reels con precio lo más abierto de la
+ * semana.
  *
  * Archivo aparte y liviano a propósito: lo lee también /hoy, que es adonde
  * lleva el link del perfil que nombra el texto del carrusel.
  */
 
+/** El carrusel de bajas ("Top 5 bajas de la semana"), con el precio de cada lámina. */
 export const CAROUSEL_MARK = 'carrusel';
+/** El carrusel "Top 5, lo más popular", sin precio (posted_price null). */
+export const POPULAR_CAROUSEL_MARK = 'carrusel-populares';
 export const CAROUSEL_CHANNEL = 'instagram';
+
+/** La marca de cada tipo de carrusel. Puro. */
+export function carouselMarkOf(kind: CarouselKind): string {
+  return kind === 'populares' ? POPULAR_CAROUSEL_MARK : CAROUSEL_MARK;
+}
 
 /** Un carrusel marcado como publicado: sus filas, en el orden en que se anotaron. */
 export interface CarouselBatch {
@@ -34,13 +50,17 @@ interface MarkRow {
 /**
  * Los carruseles marcados desde `since`, del más nuevo al más antiguo. Una
  * marca deshecha (status 'error') no cuenta. Sin la tabla, ninguno.
+ *
+ * `marks` dice de qué tipo: por defecto el de bajas (lo que siempre leyeron
+ * su página y el carrusel automático); /hoy pide los dos.
  */
-export async function readCarouselMarks(admin: SupabaseClient, since: Date): Promise<CarouselBatch[]> {
-  const { data, error } = await admin
-    .from('social_posts')
-    .select('id, product_id, posted_price, posted_at')
-    .eq('channel', CAROUSEL_CHANNEL)
-    .eq('caption', CAROUSEL_MARK)
+export async function readCarouselMarks(
+  admin: SupabaseClient,
+  since: Date,
+  marks: string | readonly string[] = CAROUSEL_MARK
+): Promise<CarouselBatch[]> {
+  const base = admin.from('social_posts').select('id, product_id, posted_price, posted_at').eq('channel', CAROUSEL_CHANNEL);
+  const { data, error } = await (typeof marks === 'string' ? base.eq('caption', marks) : base.in('caption', [...marks]))
     .eq('status', 'publicado')
     .gte('posted_at', since.toISOString())
     .order('posted_at', { ascending: false })

@@ -5,7 +5,8 @@ vi.mock('react', async (importOriginal) => ({
   cache: <T,>(fn: T) => fn,
 }));
 
-import { ANY_FORMAT_REPEAT_DAYS, droppedSincePublished, lowestPublishedPrice, stillPublished } from './published-any';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { ANY_FORMAT_REPEAT_DAYS, droppedSincePublished, lowestPublishedPrice, readPublishedAnyFormat, stillPublished } from './published-any';
 
 /**
  * Lo publicado en cualquier formato no se vuelve a sugerir en otro durante
@@ -46,5 +47,22 @@ describe('lo publicado en cualquier formato', () => {
       { id: 'nuevo', price: 50_000 },
     ];
     expect([...stillPublished(published, rows)].sort()).toEqual(['igual', 'sin-precio']);
+  });
+
+  it('los formatos sin precio no cuentan: una historia sin precio o el carrusel de lo más popular no esconden lo que lleva precio', async () => {
+    let captions: unknown = null;
+    const builder = {
+      select: () => builder,
+      in: (column: string, values: unknown) => {
+        if (column === 'caption') captions = values;
+        return builder;
+      },
+      neq: () => builder,
+      gte: () => builder,
+      limit: async () => ({ data: [], error: null }),
+    };
+    const admin = { from: () => builder } as unknown as SupabaseClient;
+    await readPublishedAnyFormat(admin, new Date('2026-11-14T00:00:00Z'));
+    expect(captions).toEqual(['historia', 'video', 'carrusel']);
   });
 });

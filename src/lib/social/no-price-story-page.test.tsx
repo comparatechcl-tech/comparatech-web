@@ -25,7 +25,8 @@ vi.mock('@/app/admin/historias/actions', () => ({
 }));
 
 import HistoriasSinPrecioPage from '@/app/admin/historias/sin-precio/page';
-import { NoPriceCard, NoPriceStoryList, clicksLine } from '@/app/admin/historias/sin-precio/NoPriceStoryList';
+import { NoPriceCard, NoPriceStoryList } from '@/app/admin/historias/sin-precio/NoPriceStoryList';
+import { weekClicksLabel } from '@/lib/format';
 import { createNoPriceStoryGestures, type NoPriceActions } from '@/app/admin/historias/sin-precio/gestures';
 import { COPY_ERROR, SHARE_ERROR, busyKey, type Note } from '@/app/admin/historias/gestures';
 import { checkLivePrices } from '@/app/admin/live-price-actions';
@@ -223,8 +224,8 @@ describe('la tarjeta', () => {
   });
 
   it('"1 clic" en singular', () => {
-    expect(clicksLine(1)).toBe('1 clic esta semana');
-    expect(clicksLine(1200)).toBe('1.200 clics esta semana');
+    expect(weekClicksLabel(1)).toBe('1 clic esta semana');
+    expect(weekClicksLabel(1200)).toBe('1.200 clics esta semana');
   });
 
   it('la lista no revisa precios en vivo', () => {

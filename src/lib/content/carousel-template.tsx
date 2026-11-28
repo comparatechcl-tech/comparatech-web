@@ -69,18 +69,24 @@ const PRICE_LH = 0.74;
 const PRICE_TRACK = -0.027;
 const PRICE_ROW_H = Math.round(PRICE_MAX * PRICE_LH);
 
-/** Lo que cambia de un tipo de carrusel a otro (ver CAROUSEL_KINDS en lib/social/carousel-url). */
+/**
+ * Lo que cambia de un tipo de carrusel a otro (ver CAROUSEL_KINDS en lib/social/carousel-url). Cada
+ * renglón del pie tiene que caber en el ancho de la lámina: uno que no cabe lo corta el dibujante
+ * donde caiga ("… del 22 al 28 de" / "noviembre.").
+ */
 const KIND_TEXT: Record<CarouselKind, { title: (count: number) => [string, string]; subtitle: string; footer: (range: string) => string[] }> = {
   bajas: {
     title: (count) => [`Top ${count}`, 'bajas de la semana'],
     subtitle: 'Confirmadas con nuestro historial de precios',
-    footer: (range) => [`Bajas registradas ${range}.`, 'Los precios cambian varias veces al día:', 'confirma el precio en Mercado Libre al comprar.'],
+    // Sin "varias veces al día": desde el 23-11-2026 Mercado Libre no le entrega precios al sitio.
+    footer: (range) => [`Bajas registradas ${range}.`, 'El precio puede cambiar:', 'confírmalo en Mercado Libre al comprar.'],
   },
-  // Sin precios: el orden es el de los clics hacia Mercado Libre desde el sitio (lib/popular). Ni "mejores" ni "más vendidos".
+  // Sin precios: el orden es el de los clics hacia Mercado Libre desde el sitio (lib/social/most-clicked).
+  // Ni "mejores" ni "más vendidos". La semana va en su propio renglón: con ella al final, no cabe.
   populares: {
     title: (count) => [`Top ${count}`, 'lo más popular'],
     subtitle: 'Lo que más se miró esta semana en ComparaTech',
-    footer: (range) => [`Lo que más se miró en comparatech.cl ${range}.`, 'El precio de hoy está en Mercado Libre.'],
+    footer: (range) => ['Lo que más se miró en comparatech.cl', `${range}.`, 'El precio de hoy está en Mercado Libre.'],
   },
 };
 

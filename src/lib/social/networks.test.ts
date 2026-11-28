@@ -11,6 +11,7 @@ import {
   CAROUSEL_MARK,
   NETWORK_RULES,
   NO_PRICE_STORY_MARK,
+  POPULAR_CAROUSEL_MARK,
   RECORDS_MAX,
   SCHEDULE_AHEAD_MS,
   STORY_MARK,
@@ -701,9 +702,11 @@ describe('registerPosts', () => {
     expect(isHandMark(NO_PRICE_STORY_MARK)).toBe(true);
     expect(isHandMark(VIDEO_MARK)).toBe(true);
     expect(isHandMark(CAROUSEL_MARK)).toBe(true);
+    expect(isHandMark(POPULAR_CAROUSEL_MARK)).toBe(true);
     expect(VIDEO_MARK).toBe('video');
     expect(CAROUSEL_MARK).toBe('carrusel');
     expect(NO_PRICE_STORY_MARK).toBe('historia-sin-precio');
+    expect(POPULAR_CAROUSEL_MARK).toBe('carrusel-populares');
     expect(isHandMark(null)).toBe(false);
     expect(isHandMark(undefined)).toBe(false);
     expect(isHandMark('')).toBe(false);

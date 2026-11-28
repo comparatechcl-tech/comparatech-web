@@ -72,8 +72,8 @@ export interface CarouselGestures {
   undo(mark: CarouselMark): void;
 }
 
-/** Las láminas en el orden en que se publican: portada, productos y cierre. */
-export function slidesOf(parts: Pick<CarouselParts, 'cover' | 'entries' | 'closing'>): CarouselSlideFile[] {
+/** Las láminas en el orden en que se publican: portada, productos y cierre. Sirve para los dos tipos de carrusel. */
+export function slidesOf(parts: { cover: CarouselSlideFile; entries: CarouselSlideFile[]; closing: CarouselSlideFile }): CarouselSlideFile[] {
   return [parts.cover, ...parts.entries, parts.closing];
 }
 

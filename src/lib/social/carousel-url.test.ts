@@ -146,6 +146,57 @@ describe('carouselPath / checkCarouselPath', () => {
   });
 });
 
+describe('el carrusel "lo más popular" (sin precio)', () => {
+  const POPULAR: CarouselSet = { ...SET, kind: 'populares' };
+  const ZERO: CarouselItem = { rank: 2, price: 0, dropAmount: 0, dropSince: 0, checkedAt: 0, freeShipping: false, full: false };
+  const SLIDE: CarouselSlide = { type: 'producto', set: POPULAR, item: ZERO };
+
+  it('una lámina de producto firma solo con todo lo del precio en 0, y se lee igual que se escribió', () => {
+    const path = carouselPath(SLIDE, KEY)!;
+    const { ids, file } = split(path);
+    expect(file).toMatch(new RegExp(`^2-populares-20261018-0-0-0-0-0-${SET.expiresAt}-[0-9a-f]{32}\\.jpg$`));
+    expect(checkCarouselPath(ids, file, KEY, NOW)).toEqual({ ok: true, slide: SLIDE });
+    // La portada y el cierre, igual que en el de bajas.
+    for (const slide of [{ type: 'portada', set: POPULAR }, { type: 'cierre', set: POPULAR }] as CarouselSlide[]) {
+      const other = split(carouselPath(slide, KEY)!);
+      expect(checkCarouselPath(other.ids, other.file, KEY, NOW)).toEqual({ ok: true, slide });
+    }
+  });
+
+  it('con cualquier número distinto de 0, o un aviso de envío, no firma ni se acepta', () => {
+    for (const over of [{ price: 49_990 }, { dropAmount: 1 }, { dropSince: NOW }, { checkedAt: NOW }, { freeShipping: true }, { full: true }]) {
+      expect(carouselPath({ ...SLIDE, item: { ...ZERO, ...over } }, KEY), JSON.stringify(over)).toBeNull();
+    }
+    const { ids, file } = split(carouselPath(SLIDE, KEY)!);
+    const parts = file.split('-');
+    for (const i of [3, 4, 5, 6, 7]) {
+      const changed = [...parts];
+      changed[i] = '1';
+      expect(checkCarouselPath(ids, changed.join('-'), KEY, NOW), `campo ${i}`).toEqual({ ok: false, reason: 'formato' });
+    }
+  });
+
+  it('el de bajas sigue exigiendo precio y baja', () => {
+    expect(carouselPath({ ...SLIDE, set: SET }, KEY)).toBeNull();
+    expect(carouselPath({ ...SLIDE, set: SET, item: { ...ZERO, price: 49_990 } }, KEY)).toBeNull();
+    expect(carouselPath(PRODUCT, KEY)).not.toBeNull();
+  });
+
+  it('cambiar el tipo en una dirección firmada falla la firma: la de uno no sirve para el otro', () => {
+    for (const slide of [{ type: 'portada', set: POPULAR }, { type: 'cierre', set: POPULAR }] as CarouselSlide[]) {
+      const { ids, file } = split(carouselPath(slide, KEY)!);
+      expect(checkCarouselPath(ids, file.replace('-populares-', '-bajas-'), KEY, NOW)).toEqual({ ok: false, reason: 'firma' });
+    }
+    const bajas = split(carouselPath({ type: 'cierre', set: SET }, KEY)!);
+    expect(checkCarouselPath(bajas.ids, bajas.file.replace('-bajas-', '-populares-'), KEY, NOW)).toEqual({ ok: false, reason: 'firma' });
+  });
+
+  it('cubre los mismos siete días que el de bajas', () => {
+    expect(carouselRangeLabel('populares', 20261128)).toBe('del 22 al 28 de noviembre');
+    expect(carouselRangeLabel('populares', 20261202)).toBe('del 26 de noviembre al 2 de diciembre');
+  });
+});
+
 describe('las fechas del carrusel', () => {
   it('el día en Chile, también a la medianoche de verano (UTC-3)', () => {
     expect(chileDay(new Date('2026-10-18T02:59:00Z'))).toBe(20261017);

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { AlertTriangle, Check, Circle, Copy, Download, ExternalLink, Loader2, MousePointerClick, Share2 } from 'lucide-react';
-import { formatDayMonth } from '@/lib/format';
+import { formatDayMonth, weekClicksLabel } from '@/lib/format';
 import { safeMlUrl } from '@/lib/social/live-price';
 import type { NoPriceStoryItem, PostedNoPriceStory } from '@/lib/social/no-price-stories';
 import {
@@ -61,11 +61,6 @@ const BROWSER: StoryEnv = {
     setTimeout(run, ms);
   },
 };
-
-/** "12 clics esta semana". Puro. */
-export function clicksLine(clicks: number): string {
-  return `${clicks.toLocaleString('es-CL')} ${clicks === 1 ? 'clic' : 'clics'} esta semana`;
-}
 
 /** Lo marcado de una tarjeta: lo que trajo la página, con los cambios de esta visita encima. Puro. */
 export function noPriceCardMarks(item: { id: string }, base: StoryMarks, changes: Record<string, number | null>): StoryMarks {
@@ -135,7 +130,7 @@ export function NoPriceCard({ item, kind, cardKey, fileState, canShare, copied, 
           <p className="text-sm font-semibold leading-snug text-fg">{item.name}</p>
           {item.clicks !== null && (
             <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-              <MousePointerClick size={13} className="shrink-0" aria-hidden /> {clicksLine(item.clicks)}
+              <MousePointerClick size={13} className="shrink-0" aria-hidden /> {weekClicksLabel(item.clicks)}
             </p>
           )}
           {posted && (

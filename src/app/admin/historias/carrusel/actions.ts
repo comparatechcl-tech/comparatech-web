@@ -6,16 +6,22 @@ import { requireAdmin } from '@/lib/admin-auth';
 import { logAdminEvent } from '@/lib/admin-audit';
 import { formatPrice } from '@/lib/content/captions';
 import { socialProductName } from '@/lib/content/social-name';
-import { CAROUSEL_CHANNEL, CAROUSEL_MARK } from '@/lib/social/carousel-marks';
-import { CAROUSEL_MAX_ITEMS } from '@/lib/social/carousel-url';
+import { CAROUSEL_CHANNEL, carouselMarkOf } from '@/lib/social/carousel-marks';
+import { CAROUSEL_KINDS, CAROUSEL_MAX_ITEMS, NO_PRICE_CAROUSEL_KINDS, type CarouselKind } from '@/lib/social/carousel-url';
 import { isOnSale, selectSocialProducts } from '@/lib/social/telegram';
 
 /**
- * Lo que se anota cuando el carrusel de la semana se sube a mano desde
- * /admin/historias/carrusel: una fila por producto en social_posts, todas con
- * la misma hora (lib/social/carousel-marks). Con eso la página sabe que el de
- * esta semana ya salió, y /hoy (el link del perfil que nombra el texto)
- * muestra sus productos.
+ * Lo que se anota cuando un carrusel se sube a mano desde
+ * /admin/historias/carrusel (bajas) o /admin/historias/carrusel/populares (lo
+ * más popular): una fila por producto en social_posts, todas con la misma
+ * hora y con la marca de su tipo (lib/social/carousel-marks). Con eso la
+ * página sabe que el de esta semana ya salió, y /hoy (el link del perfil que
+ * nombra el texto) muestra sus productos.
+ *
+ * El de bajas anota el precio de cada lámina. El de lo más popular no lleva
+ * precio (posted_price null), y su duplicado se reconoce por los productos.
+ * Sin `kind`, bajas: una pestaña abierta con la versión anterior de la página
+ * sigue funcionando.
  *
  * Como las historias, ninguna de las dos acciones regenera páginas: /hoy se
  * regenera sola cada minuto.
@@ -39,20 +45,34 @@ interface PostRow {
   posted_at: string;
 }
 
-/** Lo que llega del teléfono, revisado: productos distintos con su precio, en orden. null si algo no sirve. */
-function parseItems(raw: unknown): { productId: string; price: number }[] | null {
+/** ¿Es un tipo de carrusel que se sube a mano? Sin tipo, bajas (una pestaña de antes). */
+function parseKind(raw: unknown): CarouselKind | null {
+  if (raw === undefined) return 'bajas';
+  return typeof raw === 'string' && (CAROUSEL_KINDS as readonly string[]).includes(raw) ? (raw as CarouselKind) : null;
+}
+
+/**
+ * Lo que llega del teléfono, revisado: productos distintos, en orden, con el
+ * precio de su lámina. En un carrusel sin precio, ninguno (null): se acepta
+ * que no venga o que venga en 0. null si algo no sirve.
+ */
+function parseItems(raw: unknown, noPrice: boolean): { productId: string; price: number | null }[] | null {
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > CAROUSEL_MAX_ITEMS) return null;
   const seen = new Set<string>();
-  const items: { productId: string; price: number }[] = [];
+  const items: { productId: string; price: number | null }[] = [];
   for (const entry of raw) {
     const productId = entry && typeof entry === 'object' ? (entry as { productId?: unknown }).productId : undefined;
     const price = entry && typeof entry === 'object' ? (entry as { price?: unknown }).price : undefined;
     if (typeof productId !== 'string' || !UUID_RE.test(productId)) return null;
-    if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0 || price > MAX_PRICE) return null;
+    if (noPrice) {
+      if (price !== undefined && price !== null && price !== 0) return null;
+    } else if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0 || price > MAX_PRICE) {
+      return null;
+    }
     const id = productId.toLowerCase();
     if (seen.has(id)) return null;
     seen.add(id);
-    items.push({ productId: id, price: Math.round(price) });
+    items.push({ productId: id, price: noPrice ? null : Math.round(price as number) });
   }
   return items;
 }
@@ -61,12 +81,19 @@ function parseItems(raw: unknown): { productId: string; price: number }[] | null
  * Anota que el carrusel se publicó, con el precio que llevaba cada lámina
  * (no el de la base en este instante: la página no se actualiza sola). Se
  * anota aunque algo haya cambiado desde que se cargó (puede que ya esté
- * arriba), y la respuesta lo avisa.
+ * arriba), y la respuesta lo avisa. El de lo más popular (`kind`
+ * 'populares') se anota sin precio.
  */
-export async function markCarouselPublished(items: { productId: string; price: number }[]): Promise<CarouselMarkResult> {
+export async function markCarouselPublished(
+  items: { productId: string; price?: number | null }[],
+  kind?: CarouselKind
+): Promise<CarouselMarkResult> {
   const actor = await requireAdmin();
-  const parsed = parseItems(items);
-  if (!parsed) return { ok: false, error: 'El carrusel no es válido. Toca Actualizar.' };
+  const carouselKind = parseKind(kind);
+  const noPrice = carouselKind !== null && NO_PRICE_CAROUSEL_KINDS.includes(carouselKind);
+  const parsed = carouselKind ? parseItems(items, noPrice) : null;
+  if (!carouselKind || !parsed) return { ok: false, error: 'El carrusel no es válido. Toca Actualizar.' };
+  const mark = carouselMarkOf(carouselKind);
 
   const admin = getSupabaseAdmin();
   if (!admin) return { ok: false, error: 'Supabase admin no configurado' };
@@ -79,12 +106,13 @@ export async function markCarouselPublished(items: { productId: string; price: n
 
   // Un segundo toque (la respuesta del primero se perdió, u otra pestaña) no lo anota dos veces:
   // con dos marcas, "Deshacer" anularía una sola y el carrusel seguiría como publicado.
+  // Sin precio, el mismo carrusel es el de los mismos productos.
   const since = new Date(Date.now() - REPEAT_WINDOW_MS).toISOString();
   const previous = await admin
     .from('social_posts')
     .select('id, product_id, posted_price, posted_at')
     .eq('channel', CAROUSEL_CHANNEL)
-    .eq('caption', CAROUSEL_MARK)
+    .eq('caption', mark)
     .eq('status', 'publicado')
     .in('product_id', ids)
     .gte('posted_at', since)
@@ -98,7 +126,7 @@ export async function markCarouselPublished(items: { productId: string; price: n
     for (const rows of batches.values()) {
       const same =
         rows.length === parsed.length &&
-        parsed.every((item) => rows.some((row) => row.product_id === item.productId && row.posted_price === item.price));
+        parsed.every((item) => rows.some((row) => row.product_id === item.productId && (noPrice || row.posted_price === item.price)));
       if (same) {
         const ordered = parsed.map((item) => rows.find((row) => row.product_id === item.productId) as PostRow);
         return { ok: true, postIds: ordered.map((row) => row.id), postedAt: ordered[0].posted_at };
@@ -115,7 +143,7 @@ export async function markCarouselPublished(items: { productId: string; price: n
         product_id: item.productId,
         channel: CAROUSEL_CHANNEL,
         posted_price: item.price,
-        caption: CAROUSEL_MARK,
+        caption: mark,
         status: 'publicado',
         posted_at: postedAt,
       }))
@@ -133,25 +161,31 @@ export async function markCarouselPublished(items: { productId: string; price: n
     actor,
     action: 'marcar_rrss',
     target: ids.join(','),
-    after: { carrusel: 'publicado', precios: parsed.map((item) => item.price) },
+    after: noPrice ? { carrusel: 'publicado', tipo: carouselKind } : { carrusel: 'publicado', precios: parsed.map((item) => item.price) },
   });
 
   // Lo que cambió desde que se cargó la página: la marca queda igual, pero conviene mirar la publicación.
+  // Sin precio, solo lo que ya no se vende: no hay precio que haya cambiado.
   const notes: string[] = [];
   parsed.forEach((item, i) => {
     const product = byId.get(item.productId);
     const name = product ? socialProductName(product, { max: 40 }) : 'un producto';
     if (!isOnSale(product)) notes.push(`el #${i + 1} (${name}) ya no está a la venta`);
-    else if (Math.round(product.price) !== item.price) notes.push(`el #${i + 1} (${name}) cambió a ${formatPrice(product.price)}`);
+    else if (item.price !== null && Math.round(product.price) !== item.price) notes.push(`el #${i + 1} (${name}) cambió a ${formatPrice(product.price)}`);
   });
   const warning = notes.length > 0 ? `Quedó marcado, pero desde que cargaste la página ${notes.join(' y ')}. Si ya lo subiste, revisa la publicación.` : undefined;
   return warning ? { ok: true, postIds, postedAt, warning } : { ok: true, postIds, postedAt };
 }
 
-/** Deshace la marca de un carrusel hecha por error: la página vuelve a ofrecerlo. */
-export async function undoCarouselPublished(postIds: number[]): Promise<CarouselUndoResult> {
+/**
+ * Deshace la marca de un carrusel hecha por error: la página vuelve a
+ * ofrecerlo. Solo las marcas de su tipo (sin `kind`, bajas).
+ */
+export async function undoCarouselPublished(postIds: number[], kind?: CarouselKind): Promise<CarouselUndoResult> {
   const actor = await requireAdmin();
+  const carouselKind = parseKind(kind);
   if (
+    !carouselKind ||
     !Array.isArray(postIds) ||
     postIds.length < 1 ||
     postIds.length > CAROUSEL_MAX_ITEMS ||
@@ -163,13 +197,13 @@ export async function undoCarouselPublished(postIds: number[]): Promise<Carousel
   const admin = getSupabaseAdmin();
   if (!admin) return { ok: false, error: 'Supabase admin no configurado' };
 
-  // Solo marcas de carrusel todavía vigentes: nunca una historia, un video ni una publicación del feed.
+  // Solo marcas de carrusel de ese tipo todavía vigentes: nunca una historia, un video, el otro carrusel ni el feed.
   const { data, error } = await admin
     .from('social_posts')
     .update({ status: 'error', error: 'Marcada por error', updated_at: new Date().toISOString() })
     .in('id', postIds)
     .eq('channel', CAROUSEL_CHANNEL)
-    .eq('caption', CAROUSEL_MARK)
+    .eq('caption', carouselMarkOf(carouselKind))
     .eq('status', 'publicado')
     .select('product_id');
   if (error) return { ok: false, error: error.message };

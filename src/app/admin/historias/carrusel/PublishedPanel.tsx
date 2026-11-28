@@ -5,6 +5,7 @@ import { Check, Undo2 } from 'lucide-react';
 import { formatPrice } from '@/lib/content/captions';
 import { formatDayMonth } from '@/lib/format';
 import type { PublishedCarousel } from '@/lib/social/carousel';
+import type { CarouselKind } from '@/lib/social/carousel-url';
 import { undoCarouselPublished } from './actions';
 
 const timeFmt = new Intl.DateTimeFormat('es-CL', {
@@ -19,9 +20,19 @@ const BUTTON =
 
 /**
  * El último carrusel marcado como publicado: qué productos llevaba, a qué
- * precio y a cuánto están ahora, y cómo deshacer la marca si fue un error.
+ * precio y a cuánto están ahora (el de lo más popular no lleva precio), y
+ * cómo deshacer la marca si fue un error.
  */
-export function PublishedPanel({ published, nextLabel }: { published: PublishedCarousel; nextLabel: string | null }) {
+export function PublishedPanel({
+  published,
+  nextLabel,
+  kind = 'bajas',
+}: {
+  published: PublishedCarousel;
+  nextLabel: string | null;
+  /** De qué carrusel es: deshacer toca solo las marcas de su tipo. */
+  kind?: CarouselKind;
+}) {
   const [state, setState] = useState<'idle' | 'busy' | 'undone'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -32,7 +43,7 @@ export function PublishedPanel({ published, nextLabel }: { published: PublishedC
     setError(null);
     startTransition(async () => {
       try {
-        const result = await undoCarouselPublished(published.postIds);
+        const result = await undoCarouselPublished(published.postIds, kind);
         if (result.ok) {
           setState('undone');
           return;

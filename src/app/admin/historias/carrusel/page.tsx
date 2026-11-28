@@ -165,7 +165,11 @@ export default async function CarruselPage({
           Esta semana no alcanza para el carrusel:{' '}
           {page.found === 0 ? 'ninguna baja cumple' : page.found === 1 ? 'solo 1 baja cumple' : `solo ${page.found} bajas cumplen`}{' '}
           todas las reglas y hacen falta al menos {CAROUSEL_RULES.minSize}. No relleno con otras: vuelve a mirar en unas
-          horas, cuando cambien los precios.
+          horas, cuando cambien los precios. Sin bajas, puedes subir el{' '}
+          <Link href="/admin/historias/carrusel/populares" className="font-medium text-accent hover:underline">
+            carrusel lo más popular
+          </Link>
+          , que no lleva precios.
         </p>
       )}
 

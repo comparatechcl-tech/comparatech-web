@@ -275,10 +275,11 @@ describe('postedOnNetworks', () => {
     expect([...(posted ?? [])].sort()).toEqual(['feed', 'video-y-feed']);
   });
 
-  it('tampoco cuenta las historias sin precio subidas a mano', async () => {
+  it('tampoco cuenta las historias sin precio ni el carrusel de lo más popular subidos a mano', async () => {
     const { admin } = fakeAdmin([
       { product_id: 'sin-precio', channel: 'instagram', caption: NO_PRICE_STORY_MARK },
       { product_id: 'sin-precio', channel: 'tiktok', caption: NO_PRICE_STORY_MARK },
+      { product_id: 'en-carrusel', channel: 'instagram', caption: 'carrusel-populares' },
       { product_id: 'feed', channel: 'instagram', caption: 'Texto del post' },
     ]);
     const posted = await postedOnNetworks(admin, NOW);

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { buildCaption, buildVideoTexts, captionDiscount, pickHook, type CaptionChannel } from '@/lib/content/captions';
+import {
+  buildCaption,
+  buildPopularCarouselCaptions,
+  buildVideoTexts,
+  captionDiscount,
+  pickHook,
+  type CaptionChannel,
+} from '@/lib/content/captions';
 import { ProductOgTemplate, type OgFormat } from '@/lib/content/og-template';
 import { hasForbiddenWord, interestScore, type InterestEvidence, type InterestProduct } from '@/lib/social/interest';
 
@@ -194,6 +201,24 @@ describe('cómo se dice un descuento en los textos de redes', () => {
         if (discount > 0) expect(text, `${label} / ${format}`).toMatch(/sin descuento \$[\d.]+/);
         else expect(text, `${label} / ${format}`).not.toContain('descuento');
       }
+    }
+  });
+
+  it('los formatos sin precio (la historia "¿A cuánto está hoy?" y el carrusel lo más popular) no dicen nada de descuentos ni precios', () => {
+    for (const { label, product } of SAMPLES) {
+      const html = [null, 'navidad' as const]
+        .map((theme) => renderToStaticMarkup(<ProductOgTemplate product={product} format="story" photo={null} theme={theme} noPrice />))
+        .join(' ');
+      const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      expect(text, label).not.toMatch(/descuento|precio de lista|\blista\b|antes \$|rebajad|precio normal|\$|%/i);
+    }
+    const captions = buildPopularCarouselCaptions(
+      SAMPLES.map(({ product }) => ({ name: product.name, category: product.category })),
+      { rangeLabel: 'del 8 al 14 de octubre', siteUrl: 'https://sitio.test' }
+    );
+    for (const [network, text] of Object.entries(captions)) {
+      expect(text, network).not.toMatch(/descuento|precio de lista|antes \$|rebajad|precio normal|ahorra|\$|bajó/i);
+      expect(hasForbiddenWord(text), network).toBe(false);
     }
   });
 

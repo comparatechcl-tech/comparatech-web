@@ -17,6 +17,8 @@ const store = vi.hoisted(() => ({
   meta: null as unknown,
   products: [] as Array<Record<string, unknown>>,
   marks: [] as unknown[],
+  /** El tipo con que se marcó cada carrusel (sin tipo, el de bajas). */
+  kinds: [] as unknown[],
   clock: 0,
 }));
 
@@ -33,8 +35,9 @@ vi.mock('@/lib/admin-audit', () => ({
   }),
 }));
 vi.mock('@/app/admin/historias/carrusel/actions', () => ({
-  markCarouselPublished: vi.fn(async (items: unknown) => {
+  markCarouselPublished: vi.fn(async (items: unknown, kind?: unknown) => {
     store.marks.push(items);
+    store.kinds.push(kind);
     return { ok: true, postIds: [1, 2], postedAt: '2026-10-24T23:05:00.000Z' };
   }),
 }));
@@ -137,6 +140,7 @@ describe('publishCarouselOnMeta', () => {
     vi.stubEnv('META_APP_SECRET', 'secreto');
     store.events = [];
     store.marks = [];
+    store.kinds = [];
     store.clock = 0;
     store.meta = { pageId: '111', pageName: 'ComparaTech Chile', pageToken: TOKEN, igUserId: '1784', igUsername: 'comparatech.cl', scopes: [] };
     store.products = [product(IDS[0], 'Audífonos Uno', 50_000), product(IDS[1], 'Parlante Dos', 80_000)];
@@ -222,5 +226,56 @@ describe('publishCarouselOnMeta', () => {
     expect(result.ok && result.results.facebook).toEqual({ ok: true, permalink: null });
     expect(store.marks).toHaveLength(1);
     expect(store.events.some((e) => (e.after as { red: string; estado: string }).red === 'instagram' && (e.after as { estado: string }).estado === 'error')).toBe(true);
+  });
+
+  /** Las láminas de un carrusel "lo más popular": sin precio, todo en 0. */
+  function popularSlides(key: Buffer): string[] {
+    const now = new Date('2026-10-24T23:00:00Z');
+    const set: CarouselSet = { kind: 'populares', day: 20261024, ids: IDS, expiresAt: carouselExpiry(now) };
+    const zero = { price: 0, dropAmount: 0, dropSince: 0, checkedAt: 0, freeShipping: false, full: false };
+    const list: CarouselSlide[] = [
+      { type: 'portada', set },
+      ...IDS.map((_, i) => ({ type: 'producto' as const, set, item: { rank: i + 1, ...zero } })),
+      { type: 'cierre', set },
+    ];
+    return list.map((slide) => carouselPath(slide, key) as string);
+  }
+
+  it('"lo más popular": publica sin comparar precios, con su texto sin precios, y lo marca con su tipo', async () => {
+    const calls = stubGraph();
+    // Los precios de la base no importan: las láminas no dicen ninguno.
+    store.products = [product(IDS[0], 'Audífonos Uno', 52_000), product(IDS[1], 'Parlante Dos', 79_990)];
+    const { publishCarouselOnMeta } = await import('@/app/admin/historias/carrusel/meta-actions');
+    const result = await publishCarouselOnMeta({ slides: popularSlides(carouselKey() as Buffer), networks: ['instagram', 'facebook'] });
+    expect(result).toMatchObject({ ok: true, results: { instagram: { ok: true }, facebook: { ok: true } } });
+
+    const caption = calls.find((c) => c.params.media_type === 'CAROUSEL')?.params.caption ?? '';
+    expect(caption).toContain('Top 2, lo más popular de la semana en ComparaTech (del 18 al 24 de octubre):');
+    expect(caption).toContain('1️⃣ Audífonos Uno');
+    expect(caption).toContain('El precio de hoy de cada uno está en Mercado Libre.');
+    expect(caption).not.toMatch(/\$|bajó|#ofertas/);
+    expect(calls.find((c) => c.path === '111/feed')?.params.message).not.toContain('$');
+    // Se marca sin precio y con su tipo; la actividad no anota precios.
+    expect(store.marks).toEqual([[{ productId: IDS[0] }, { productId: IDS[1] }]]);
+    expect(store.kinds).toEqual(['populares']);
+    expect(JSON.stringify(store.events)).not.toContain('precios');
+    expect(store.events.every((e) => e.target === `carrusel:populares:20261024:${IDS.join('.')}`)).toBe(true);
+  });
+
+  it('"lo más popular": si un producto ya no está a la venta, no publica nada', async () => {
+    const calls = stubGraph();
+    store.products = [product(IDS[0], 'Audífonos Uno', 50_000), { ...product(IDS[1], 'Parlante Dos', 80_000), is_active: false }];
+    const { publishCarouselOnMeta } = await import('@/app/admin/historias/carrusel/meta-actions');
+    const result = await publishCarouselOnMeta({ slides: popularSlides(carouselKey() as Buffer), networks: ['instagram'] });
+    expect(result).toEqual({ ok: false, error: 'Un producto del carrusel ya no está a la venta. Toca Actualizar.' });
+    expect(calls).toHaveLength(0);
+    expect(store.marks).toHaveLength(0);
+  });
+
+  it('el de bajas sigue marcándose sin tipo (con el precio de cada lámina)', async () => {
+    stubGraph();
+    const { publishCarouselOnMeta } = await import('@/app/admin/historias/carrusel/meta-actions');
+    await publishCarouselOnMeta({ slides: slides(carouselKey() as Buffer, [50_000, 80_000]), networks: ['facebook'] });
+    expect(store.kinds).toEqual([undefined]);
   });
 });

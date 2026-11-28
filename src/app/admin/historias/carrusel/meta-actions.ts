@@ -3,10 +3,10 @@
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { requireAdmin } from '@/lib/admin-auth';
 import { logAdminEvent } from '@/lib/admin-audit';
-import { buildCarouselCaptions } from '@/lib/content/captions';
+import { buildCarouselCaptions, buildPopularCarouselCaptions } from '@/lib/content/captions';
 import { socialProductName } from '@/lib/content/social-name';
 import { SITE_URL } from '@/lib/site';
-import { carouselKey, carouselRangeLabel } from '@/lib/social/carousel-url';
+import { NO_PRICE_CAROUSEL_KINDS, carouselKey, carouselRangeLabel } from '@/lib/social/carousel-url';
 import {
   carouselPublishTarget,
   parseNetworks,
@@ -29,7 +29,8 @@ import { markCarouselPublished } from './actions';
  * Lo que se publica sale de las direcciones firmadas de las láminas que el
  * dueño está viendo (lib/social/carousel-publish) y de los precios de la
  * base en este momento: si alguno cambió, no se publica. El texto lo arma el
- * servidor igual que la página.
+ * servidor igual que la página. El carrusel "lo más popular" no lleva precio:
+ * solo se exige que todo siga a la venta, y va con su texto sin precios.
  *
  * Cada intento queda en la actividad ('publicar_meta'): así un segundo toque,
  * otra pestaña o un reintento no publican dos veces el mismo carrusel en la
@@ -73,30 +74,40 @@ export async function publishCarouselOnMeta(input: { slides: string[]; networks:
   const conn = connection;
   const appCreds = creds;
 
-  // Lo que dicen las láminas tiene que seguir siendo cierto en la base.
+  // Lo que dicen las láminas tiene que seguir siendo cierto en la base. Sin precio, basta que siga a la venta:
+  // comparar el 0 de la lámina con el precio de la base lo rechazaría siempre.
+  const noPrice = NO_PRICE_CAROUSEL_KINDS.includes(set.kind);
   const read = await selectSocialProducts((columns) => admin.from('products').select(columns).in('id', set.ids));
   if (read.error) return { ok: false, error: read.error };
   const byId = new Map(read.rows.map((p) => [p.id, p]));
   const names: string[] = [];
+  const categories: string[] = [];
   for (let i = 0; i < set.ids.length; i++) {
     const product = byId.get(set.ids[i]);
     if (!isOnSale(product)) return { ok: false, error: 'Un producto del carrusel ya no está a la venta. Toca Actualizar.' };
     const name = socialProductName(product);
-    if (Math.round(product.price) !== items[i].price) {
+    if (!noPrice && Math.round(product.price) !== items[i].price) {
       return { ok: false, error: `El precio de ${name} cambió desde que se armó el carrusel. Toca Actualizar.` };
     }
     names.push(name);
+    categories.push(product.category);
   }
 
-  const captions = buildCarouselCaptions(
-    items.map((item, i) => ({
-      name: names[i],
-      price: item.price,
-      dropAmount: item.dropAmount,
-      price_checked_at: item.checkedAt > 0 ? new Date(item.checkedAt * 1000).toISOString() : null,
-    })),
-    { rangeLabel: carouselRangeLabel(set.kind, set.day), siteUrl: SITE_URL }
-  );
+  const rangeLabel = carouselRangeLabel(set.kind, set.day);
+  const captions = noPrice
+    ? buildPopularCarouselCaptions(
+        names.map((name, i) => ({ name, category: categories[i] })),
+        { rangeLabel, siteUrl: SITE_URL }
+      )
+    : buildCarouselCaptions(
+        items.map((item, i) => ({
+          name: names[i],
+          price: item.price,
+          dropAmount: item.dropAmount,
+          price_checked_at: item.checkedAt > 0 ? new Date(item.checkedAt * 1000).toISOString() : null,
+        })),
+        { rangeLabel, siteUrl: SITE_URL }
+      );
   const base = SITE_URL.replace(/\/+$/, '');
   const imageUrls = paths.map((path) => `${base}${path}`);
   const target = carouselPublishTarget(set);
@@ -138,7 +149,7 @@ export async function publishCarouselOnMeta(input: { slides: string[]; networks:
               imageUrls,
               message: captions.facebook,
             }).then((r) => ({ id: r.postId, permalink: r.permalink }));
-      await log(network, { estado: 'publicado', id: done.id, permalink: done.permalink, precios: items.map((i) => i.price) });
+      await log(network, { estado: 'publicado', id: done.id, permalink: done.permalink, ...(noPrice ? {} : { precios: items.map((i) => i.price) }) });
       return { ok: true, permalink: done.permalink };
     } catch (err) {
       const uncertain = err instanceof PublishError && err.uncertain;
@@ -156,7 +167,12 @@ export async function publishCarouselOnMeta(input: { slides: string[]; networks:
 
   // Salió en alguna red: queda marcado igual que con "Ya lo publiqué" (no repite si ya estaba).
   if (!settled.some(([, result]) => result.ok)) return { ok: true, results, mark: null };
-  const mark = await markCarouselPublished(set.ids.map((id, i) => ({ productId: id, price: items[i].price })));
+  const mark = noPrice
+    ? await markCarouselPublished(
+        set.ids.map((id) => ({ productId: id })),
+        set.kind
+      )
+    : await markCarouselPublished(set.ids.map((id, i) => ({ productId: id, price: items[i].price })));
   return mark.ok
     ? { ok: true, results, mark: { postIds: mark.postIds, postedAt: mark.postedAt } }
     : { ok: true, results, mark: null, markError: mark.error };
