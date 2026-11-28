@@ -181,6 +181,87 @@ describe('parseDealNotice', () => {
     expect(parsed.coupons).toEqual([]);
   });
 
+  // Avisos reales del 28-11-2026.
+  const AVISO_50_OFF = [
+    '[28/11, 13:46] null: *💸PRODUCTOS CON +50% OFF💸*',
+    '',
+    '*Secador Multistyler 6 En 1 Blanco Mint - 67% OFF*',
+    'Antes $129.990 - Ahora $42.491 con el cupón 💄 *PIELBF15*',
+    'Con MACHBANK Credito queda en $25.495',
+    '🔗https://www.mercadolibre.cl/p/MLC47145927',
+    '',
+    '*Cepillo modelador/secador Gama Styler Gold negro - 71% OFF*',
+    'Antes $64.990 - Ahora $18.847',
+    '🔗https://tinyurl.com/4jtdz274',
+    '',
+    '*Aspiradora Vertical Rowenta X-pert 7.60 Allergy Azul - 52% OFF*',
+    'Antes $189.990 - Ahora $89.990',
+    'Con Itaú queda en $79.990',
+    '🔗https://www.mercadolibre.cl/p/MLC57806274',
+    '',
+    '*Gama Pack Secador Bora + Alisador Elegance Coconut & Almond - 70% OFF*',
+    'Antes $49.980 - Ahora $14.994 ',
+    '🔗https://www.mercadolibre.cl/up/MLCU3381548361',
+  ].join('\n');
+
+  const AVISO_TECNOLOGIA = [
+    '🖥️ ¡OFERTAS IMPERDIBLES! ⚫🔥',
+    '',
+    '🔥 Wanbo Proyector X7 Pro Max 1500 Ansi Google Tv Negro (19% OFF)',
+    'Con cupón 🎟️ ACELERA25 queda en $362.990',
+    '🔗 https://www.mercadolibre.cl/p/MLC80355772',
+    '',
+    '🔥 Control Inalámbrico Sony DualSense para PlayStation 5 Color Blanco',
+    'Antes: $82.490 | Ahora: $55.124 (33% OFF) ',
+    '🔗 https://www.mercadolibre.cl/p/MLC33997846',
+    '',
+    '🔥 Monitor Portátil Bitbyte 15.6 Full Hd Ips Con Parlante Color Negro',
+    'Antes: $149.990 | Ahora: $64.990 (56% OFF) ⭐',
+    '🔗 https://www.mercadolibre.cl/p/MLC53155059',
+  ].join('\n');
+
+  it('el descuento pegado al nombre ("- 67% OFF", "(19% OFF)") no deja al producto sin nombre', () => {
+    expect(parseDealNotice(AVISO_50_OFF).deals.map((d) => d.name)).toEqual([
+      'Secador Multistyler 6 En 1 Blanco Mint',
+      'Cepillo modelador/secador Gama Styler Gold negro',
+      'Aspiradora Vertical Rowenta X-pert 7.60 Allergy Azul',
+      'Gama Pack Secador Bora + Alisador Elegance Coconut & Almond',
+    ]);
+    const [wanbo, dualsense, bitbyte] = parseDealNotice(AVISO_TECNOLOGIA).deals;
+    expect(wanbo).toMatchObject({
+      name: 'Wanbo Proyector X7 Pro Max 1500 Ansi Google Tv Negro',
+      coupon: 'ACELERA25',
+      conditional: true,
+      mlId: 'MLC80355772',
+    });
+    expect(dualsense).toMatchObject({
+      name: 'Control Inalámbrico Sony DualSense para PlayStation 5 Color Blanco',
+      amounts: [82_490, 55_124],
+      price: 55_124,
+      discountPct: 33,
+      conditional: false,
+      mlId: 'MLC33997846',
+    });
+    expect(bitbyte).toMatchObject({ amounts: [149_990, 64_990], discountPct: 56, conditional: false });
+  });
+
+  it('un precio extra pagando con un banco, en su propia línea, no tapa el precio para cualquiera', () => {
+    const [secador, cepillo, rowenta, gama] = parseDealNotice(AVISO_50_OFF).deals;
+    // El precio con cupón y el de MACHBANK: no hay uno sin condiciones.
+    expect(secador).toMatchObject({ coupon: 'PIELBF15', conditional: true });
+    expect(cepillo).toMatchObject({ amounts: [64_990, 18_847], discountPct: 71, conditional: false });
+    expect(rowenta).toMatchObject({ amounts: [189_990, 89_990], price: 89_990, coupon: null, conditional: false });
+    expect(gama).toMatchObject({ amounts: [49_980, 14_994], conditional: false, mlId: null });
+  });
+
+  it('un precio solo con banco tiene condiciones, aunque no diga "tarjeta"', () => {
+    const one = (extra: string) => `Aspiradora Vertical Rowenta X-pert 7.60\n${extra}\nhttps://tinyurl.com/abc123\n`;
+    expect(parseDealNotice(one('Con Itaú queda en $79.990')).deals[0]).toMatchObject({ amounts: [79_990], conditional: true });
+    expect(parseDealNotice(one('Pagando con Banco Itaú queda en $79.990')).deals[0].conditional).toBe(true);
+    // Una condición sin monto puede ser de cualquier precio del bloque.
+    expect(parseDealNotice(one('Ahora $89.990\nPagando con tarjeta de crédito')).deals[0].conditional).toBe(true);
+  });
+
   it('un precio con tarjeta o en cuotas queda marcado; "Tarjeta de video" en el nombre no', () => {
     const one = (name: string, extra: string) => `${name}\nPrecio: $99.990\n${extra}\nhttps://tinyurl.com/abc123\n`;
     expect(parseDealNotice(one('Audífonos Sony WH-1000XM5 Negro', 'Pagando con tarjeta de crédito')).deals[0].conditional).toBe(true);

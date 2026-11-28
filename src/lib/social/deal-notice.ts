@@ -110,6 +110,16 @@ const PERCENT_RE = /(\d{1,2})\s?%\s*(?:off|de\s+descuento|dcto|descuento)/i;
  */
 const CONDITION_RE =
   /\b(?:cup[oó]n(?:es)?|c[oó]digo|con\s+tarjeta|tarjeta\s+de\s+cr[eé]dito|cuotas?|pagando\s+con|mercado\s*pago|suscripci[oó]n|meli\s*\+)/i;
+/**
+ * Pagar con un banco o un medio de pago: "Con Itaú queda en $79.990", "Con MACHBANK Crédito".
+ * Termina en "ninguna letra" y no en \b: \b no ve la "ú" de Itaú como letra.
+ */
+const PAYMENT_RE =
+  /\bcon\s+(?:el\s+)?(?:banco|ita[uú]|mach\s*bank|santander|bci|scotiabank|tenpo|cmr|ripley|cencosud|bancoestado|d[eé]bito|cr[eé]dito)(?![a-z0-9áéíóúñ])/i;
+/** Una línea con un monto. */
+const HAS_MONEY_RE = /\$\s?\d/;
+/** El descuento pegado al final del nombre: "Secador Mint - 67% OFF", "Proyector X7 (19% OFF)". */
+const NAME_DISCOUNT_RE = /\s*[-–—(]*\s*\+?\d{1,2}\s?%\s*(?:off|dcto|de\s+descuento|descuento)\s*\)?\s*$/i;
 
 /** Los montos del bloque, en orden, sin las compras mínimas. */
 function amountsIn(lines: string[]): number[] {
@@ -124,10 +134,33 @@ function amountsIn(lines: string[]): number[] {
   return amounts;
 }
 
-/** El último monto del bloque que no es una compra mínima ("sobre $34.990"): el precio final del producto. */
-function priceIn(lines: string[]): number | null {
+function conditionIn(line: string): boolean {
+  return CONDITION_RE.test(line) || PAYMENT_RE.test(line);
+}
+
+/**
+ * Los montos del bloque, el precio final y si ese precio tiene condiciones.
+ *
+ * El precio final es el último monto que no es una compra mínima ("sobre
+ * $34.990"). Si además del precio para cualquiera el aviso da uno pagando
+ * con un banco, en su propia línea y sin cupón ("Antes $189.990 - Ahora
+ * $89.990" y "Con Itaú queda en $79.990"), esa línea es un extra para quien
+ * paga así: el precio es el otro, sin condiciones. Una condición en una
+ * línea sin monto ("Pagando con tarjeta de crédito"), o un cupón, puede ser
+ * de cualquier monto del bloque: ahí todo queda con condiciones.
+ */
+function pricesIn(lines: string[]): { amounts: number[]; price: number | null; conditional: boolean } {
+  const last = (amounts: number[]) => (amounts.length > 0 ? amounts[amounts.length - 1] : null);
+  const extra = (line: string) =>
+    HAS_MONEY_RE.test(line) && (PAYMENT_RE.test(line) || /\bpagando\s+con\b/i.test(line)) && couponsIn(line).length === 0;
+  const rest = lines.filter((line) => !extra(line));
+  if (rest.length < lines.length) {
+    const restAmounts = amountsIn(rest);
+    const restConditional = rest.some(conditionIn) || couponsIn(rest.join('\n')).length > 0;
+    if (!restConditional && restAmounts.length > 0) return { amounts: restAmounts, price: last(restAmounts), conditional: false };
+  }
   const amounts = amountsIn(lines);
-  return amounts.length > 0 ? amounts[amounts.length - 1] : null;
+  return { amounts, price: last(amounts), conditional: couponsIn(lines.join('\n')).length > 0 || lines.some(conditionIn) };
 }
 
 function percentIn(lines: string[]): number | null {
@@ -142,7 +175,7 @@ function percentIn(lines: string[]): number | null {
 function nameIn(lines: string[]): string | null {
   let name: string | null = null;
   for (const raw of lines) {
-    const line = clean(raw);
+    const line = clean(raw).replace(NAME_DISCOUNT_RE, '').trim();
     if (line.length < 10 || line.length > 200) continue;
     if (NOT_NAME_RE.test(line)) continue;
     if ((line.match(/\p{L}{2,}/gu) ?? []).length < 2) continue;
@@ -172,15 +205,16 @@ export function parseDealNotice(text: string): ParsedNotice {
     if (!name) return;
     if (deals.some((d) => d.name.toLowerCase() === name.toLowerCase())) return;
     const coupon = couponsIn(lines.join('\n'))[0] ?? null;
+    const { amounts, price, conditional } = pricesIn(lines);
     deals.push({
       name,
-      price: priceIn(lines),
+      price,
       coupon,
       mlId: CATALOG_RE.exec(link)?.[1]?.toUpperCase() ?? null,
       link,
-      amounts: amountsIn(lines),
+      amounts,
       discountPct: percentIn(lines),
-      conditional: coupon !== null || lines.some((raw) => CONDITION_RE.test(raw)),
+      conditional,
     });
   };
 
