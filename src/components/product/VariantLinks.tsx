@@ -33,7 +33,7 @@ export function VariantLinks({ variants }: { variants: VariantLink[] }) {
           <Link
             key={v.id}
             href={`/producto/${v.slug}`}
-            className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3 transition hover:border-accent/40"
+            className="flex min-w-0 max-w-full items-center gap-3 rounded-xl border border-border bg-surface p-3 transition hover:border-accent/40"
           >
             <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-white">
               <Image loader={mlImageLoader} src={v.image_url} alt="" fill sizes="48px" className="object-contain" />
@@ -60,5 +60,9 @@ export function VariantLinks({ variants }: { variants: VariantLink[] }) {
  */
 function variantLabel(product: VariantLink): string {
   const color = product.specs?.Color;
-  return typeof color === 'string' && color.trim() ? color : product.name;
+  if (typeof color === 'string' && color.trim()) return color;
+  // En belleza las versiones suelen ser tamaños, y el tamaño va al final del nombre, donde el rótulo se corta:
+  // va adelante. Solo ml (no "g"): "5G" en un celular no es un tamaño.
+  const ml = product.name.match(/\b\d+(?:[.,]\d+)?\s?ml\b/i)?.[0];
+  return ml ? `${ml} · ${product.name}` : product.name;
 }

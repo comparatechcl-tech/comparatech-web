@@ -20,6 +20,8 @@ export const CATEGORIES: CategoryInfo[] = [
   { slug: 'electronica', name: 'Electrónica' },
   { slug: 'hogar', name: 'Hogar' },
   { slug: 'electrodomesticos', name: 'Electrodomésticos' },
+  // Decisión del dueño, 28-11-2026: entra por los avisos del canal de afiliados (perfumes, maquillaje).
+  { slug: 'belleza', name: 'Belleza' },
 ];
 
 /**
@@ -166,8 +168,11 @@ const DOMAIN_TO_CATEGORY: Record<string, string> = {
   'MLC-HAIR_CLIPPERS_ELECTRIC_SHAVERS_AND_HAIR_TRIMMERS': 'electrodomesticos',
   // Productos con enchufe (decisión del dueño, 22-11-2026): electro chico de
   // cocina y cuidado personal eléctrico. Tienen marca, modelo y garantía, y
-  // Mercado Libre entrega su ganador. Maquillaje, suplementos, ropa y
-  // zapatillas quedan fuera: sin ganador, o con reglas sanitarias o tallas.
+  // Mercado Libre entrega su ganador. Suplementos, ropa y zapatillas quedan
+  // fuera: sin ganador, o con reglas sanitarias o tallas. El maquillaje y el
+  // cuidado personal sin enchufe entran desde el 28-11-2026 en 'belleza'
+  // (abajo); los secadores, planchas de pelo, afeitadoras y cepillos
+  // eléctricos siguen aquí, porque ya tienen páginas indexadas.
   'MLC-ELECTRIC_COFFEE_MAKERS': 'electrodomesticos',
   'MLC-TOASTERS': 'electrodomesticos',
   'MLC-BLENDERS': 'electrodomesticos',
@@ -178,12 +183,62 @@ const DOMAIN_TO_CATEGORY: Record<string, string> = {
   'MLC-HAIR_DRYERS': 'electrodomesticos',
   'MLC-HAIR_STRAIGHTENERS': 'electrodomesticos',
   'MLC-ELECTRIC_TOOTHBRUSHES': 'electrodomesticos',
+  // Belleza (decisión del dueño, 28-11-2026). Dominios comprobados ese día con
+  // /sites/MLC/domain_discovery: todos cuelgan de la raíz MLC1246 "Belleza y
+  // Cuidado Personal" (11% en lib/commission). Quedan fuera los de raíces
+  // ajenas que aparecen en las mismas búsquedas (perfumes eróticos o
+  // esotéricos, maquillaje infantil de cotillón, shampoo de mascotas).
+  'MLC-PERFUMES': 'belleza',
+  'MLC-LIPSTICKS': 'belleza',
+  'MLC-LIP_GLOSSES': 'belleza',
+  'MLC-LIP_BALMS': 'belleza',
+  'MLC-FOUNDATIONS': 'belleza',
+  'MLC-MAKEUP': 'belleza',
+  'MLC-MAKEUP_KITS': 'belleza',
+  'MLC-MASCARAS': 'belleza',
+  'MLC-EYESHADOWS': 'belleza',
+  'MLC-EYEBROW_SHADOWS': 'belleza',
+  'MLC-EYEBROW_AND_EYELASH_TREATMENTS': 'belleza',
+  'MLC-EYELASH_CURLERS': 'belleza',
+  'MLC-MAKEUP_BRUSHES': 'belleza',
+  'MLC-FACIAL_SKIN_CARE_PRODUCTS': 'belleza',
+  'MLC-BODY_SKIN_CARE_PRODUCTS': 'belleza',
+  'MLC-SKIN_CARE_KITS': 'belleza',
+  'MLC-FACE_MASKS': 'belleza',
+  'MLC-SUNSCREENS': 'belleza',
+  'MLC-AFTER_SUNS': 'belleza',
+  'MLC-HAIR_SHAMPOOS_AND_CONDITIONERS': 'belleza',
+  'MLC-HAIR_TREATMENTS': 'belleza',
+  'MLC-HAIR_AND_FACE_DYES_AND_BLEACHES': 'belleza',
+  'MLC-NAIL_POLISH': 'belleza',
+  'MLC-NAIL_POLISH_REMOVERS': 'belleza',
+  'MLC-DEODORANTS': 'belleza',
+  'MLC-BEARD_KITS': 'belleza',
 };
 
 /** Categoría del sitio para un dominio de ML, o null si no está mapeado. */
 export function categoryFromDomain(domainId: string | null | undefined): string | null {
   if (!domainId) return null;
   return DOMAIN_TO_CATEGORY[domainId] ?? null;
+}
+
+/** La raíz de Mercado Libre de todos los dominios de belleza (comprobada el 28-11-2026). */
+const BEAUTY_ROOT_CATEGORY = 'MLC1246';
+
+/**
+ * La categoría raíz de Mercado Libre de un dominio, cuando se sabe sin
+ * consultar la API: hoy, la de belleza. De ella depende la comisión
+ * (lib/commission). Lo que entra por un aviso del canal de afiliados llega
+ * sin raíz (la consulta del ganador está cerrada desde el 23-11-2026) y, sin
+ * ella, la comisión se estima con la tasa más baja. null si no se sabe.
+ */
+export function knownRootCategory(domainId: string | null | undefined): string | null {
+  return knownRootForCategory(categoryFromDomain(domainId));
+}
+
+/** Lo mismo, desde la categoría del sitio: todo lo de belleza cuelga de la misma raíz. */
+export function knownRootForCategory(category: string | null | undefined): string | null {
+  return category === 'belleza' ? BEAUTY_ROOT_CATEGORY : null;
 }
 
 /** Los dominios de ML que el sitio acepta. */

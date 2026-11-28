@@ -78,7 +78,8 @@ export default async function TermometroBlackFridayPage() {
   if (!hasPricesToday(catalog, now)) redirect('/black-friday');
   const summary = await getThermometer(now);
   const phase = summary?.phase ?? thermometerPhase(now);
-  const tracked = catalog.length.toLocaleString('es-CL');
+  // El texto dice "de tecnología y hogar": belleza entró el 28-11-2026 y no cuenta (igual que en /black-friday).
+  const tracked = catalog.filter((p) => p.category !== 'belleza').length.toLocaleString('es-CL');
   const event = summary?.event ?? null;
   const baseline = summary?.baseline ?? null;
 

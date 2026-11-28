@@ -102,7 +102,7 @@ export function CouponsView({ metaReady }: { metaReady: boolean }) {
         ? ''
         : ` ${list(productCodes)} ${productCodes.length === 1 ? 'sale' : 'salen'} solo en un aviso de producto ` +
           '("queda en $…") y ahí no dice cuánto descuenta: pega también el resumen de cupones del canal, que trae el monto. ' +
-          'El producto, si es de tecnología, va en Recomendaciones del canal.';
+          'El producto, si es de un tipo que el sitio publica, va en Recomendaciones del canal.';
     const soldOutNote =
       exhausted.length === 0
         ? ''

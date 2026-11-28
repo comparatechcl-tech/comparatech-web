@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { categoryFromDomain, getCategoryInfo } from '@/lib/categories';
+import { categoryFromDomain, getCategoryInfo, knownRootCategory } from '@/lib/categories';
 import { commissionRate, estimateCommission } from '@/lib/commission';
 import { formatCLP } from '@/lib/format';
 import { enrichFromMlProduct } from '@/lib/ml-enrichment';
@@ -155,6 +155,35 @@ const ML_PRICES_CLOSED =
   'Mercado Libre cerró la consulta de precios para el sitio (desde el 23-11-2026), así que por ahora no se pueden ' +
   'agregar productos desde acá.';
 
+/** Medicamentos que se venden como "cuidado personal" (kits de barba, anticaída, aclarantes, pestañas). */
+const MEDICINES = 'minoxidil|r[eo]gaine|finasterid[ae]?|dutasterid[ae]?|ketoconazole?|bimatoprost|hidroquinona|tretino[ií]na';
+const BEAUTY_MEDICINE_RE = new RegExp(`\\b(${MEDICINES})\\b`, 'i');
+/** "Sin hidroquinona", "libre de minoxidil": lo dicen justamente los que no lo traen. */
+const NEGATED_MEDICINE_RE = new RegExp(`\\b(sin|libre de|free)\\s+(${MEDICINES})\\b`, 'gi');
+/** Imitaciones y muestras, en cualquier producto de belleza. */
+const BEAUTY_IMITATION_RE = /\b(decants?|r[eé]plicas?|imitaci[oó]n(es)?|clon(es)?|contratipos?|t[eé]sters?|muestras?)\b/i;
+/** Frases que en un perfume quieren decir imitación ("inspirado en Sauvage", "similar al Good Girl"). */
+const PERFUME_LOOKALIKE_RE = /\b(inspirad[oa]s?|alternativ[oa]s? (al?|de)|similar(es)? al?)\b/i;
+const PERFUME_RE = /\b(perfumes?|eau de|edp|edt|parfum|fragancias?|colonia|body splash)\b/i;
+
+/**
+ * Por qué un producto de belleza no entra al sitio, o null si puede entrar.
+ * Desde el 28-11-2026 entran perfumes y cuidado personal (decisión del
+ * dueño), pero no medicamentos ni imitaciones: el sitio no muestra al
+ * vendedor y no puede responder por lo que vende. "Inspirado en" o "similar
+ * a" solo cuentan en un perfume: en una base ("similar a la piel") o un
+ * shampoo ("inspirado en la naturaleza") son publicidad. Puro.
+ */
+export function beautyBlock(name: string): string | null {
+  if (BEAUTY_MEDICINE_RE.test(name.replace(NEGATED_MEDICINE_RE, ' '))) {
+    return 'Trae un medicamento (por ejemplo minoxidil): el sitio no publica medicamentos.';
+  }
+  if (BEAUTY_IMITATION_RE.test(name) || (PERFUME_RE.test(name) && PERFUME_LOOKALIKE_RE.test(name))) {
+    return 'Parece una imitación, un decant, un tester o una muestra: el sitio no publica imitaciones ni muestras.';
+  }
+  return null;
+}
+
 function discountOf(price: number, original: number | null): number {
   if (!original || original <= price || price <= 0) return 0;
   return Math.round(((original - price) / original) * 100);
@@ -262,6 +291,9 @@ export async function inspectCatalogProduct(
     );
   }
 
+  const notForSite = category === 'belleza' ? beautyBlock(name) : null;
+  if (notForSite) return blocked(preview, notForSite);
+
   const winners = await getWinners(id, ctx.token);
   if (winners.status === 'no_winner') {
     return blocked(
@@ -275,9 +307,12 @@ export async function inspectCatalogProduct(
 
     // Mercado Libre no entrega el precio ni el vendedor, pero el aviso del
     // canal trae el precio: el producto entra con ese, sin nada del vendedor.
-    const commission = estimateCommission(known.price, null);
+    // La raíz (y con ella la comisión) se sabe sin la API solo en belleza; en
+    // lo demás se asume la tasa más baja (lib/commission).
+    const root = knownRootCategory(enrichment.domainId);
+    const commission = estimateCommission(known.price, root);
     const warnings = [FROM_NOTICE_WARNING];
-    if (!passesCommissionFloor(known.price, null, ctx.minCommission)) {
+    if (!passesCommissionFloor(known.price, root, ctx.minCommission)) {
       warnings.push(`Puede dejar poca comisión: ~${formatCLP(commission)} por venta.`);
     }
     if (site.familyName) warnings.push(`Ya publicas otro color de este modelo (${site.familyName}).`);
@@ -297,7 +332,7 @@ export async function inspectCatalogProduct(
         originalPrice: known.listPrice,
         discountPct: discountOf(known.price, known.listPrice),
         commission,
-        commissionAssumed: true,
+        commissionAssumed: root === null,
         state: site.candidate?.status === 'pending_review' ? 'en_cola' : 'listo',
         warnings,
       },
@@ -328,7 +363,7 @@ export async function inspectCatalogProduct(
         reviewed_by: null,
         highlight_position: null,
         highlight_category_id: null,
-        ml_root_category: null,
+        ml_root_category: root,
         is_full: false,
         official_store: false,
         // Con esta fecha entra el precio al sitio (candidatos/actions: priceSeenAt).

@@ -57,7 +57,7 @@ export const metadata: Metadata = {
     template: '%s | ComparaTech',
   },
   description:
-    'Compara precios de celulares, notebooks, electrónica y hogar en Chile antes de comprar en Mercado Libre.',
+    'Compara precios de celulares, notebooks, electrónica, hogar y belleza en Chile antes de comprar en Mercado Libre.',
   openGraph: {
     type: 'website',
     locale: 'es_CL',

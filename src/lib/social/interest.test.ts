@@ -700,6 +700,107 @@ describe('interestType: qué es el producto', () => {
   });
 });
 
+describe('interestType en belleza (categoría sumada el 28-11-2026)', () => {
+  it.each([
+    ['Perfume Idôle Now Eau De Parfum 100 Ml Lancôme', 'Perfume'],
+    ['Body Splash Victoria Secret Bare Vanilla 250ml', 'Perfume'],
+    ['Set Perfume Carolina Herrera Good Girl Edp 80ml + Body Lotion', 'Perfume'],
+    ['Protector Solar Facial La Roche-posay Anthelios Fps 50 50ml', 'Protector solar'],
+    ['Bloqueador Solar Isdin Fusion Water Magic Spf 50 50ml', 'Protector solar'],
+    ['After Sun Hawaiian Tropic Gel Aloe 200ml', 'After sun'],
+    ['Base De Maquillaje Fit Me Matte Poreless Maybelline Tono 120', 'Base de maquillaje'],
+    ['Máscara De Pestañas Lash Sensational Sky High Maybelline', 'Máscara de pestañas'],
+    ['Labial Maybelline Color Sensational Cremoso Rojo', 'Labial'],
+    ['Brillo Labial Fenty Beauty Gloss Bomb 9ml', 'Brillo labial'],
+    ['Bálsamo Labial Nivea Original Care Stick 4.8g', 'Bálsamo labial'],
+    ['Protector Labial Nivea Sun Fps 30', 'Bálsamo labial'],
+    ['Paleta De Sombras Naked Urban Decay 12 Tonos', 'Sombra de ojos'],
+    ['Estuche De Maquillaje Completo Kit 24 Piezas', 'Kit de maquillaje'],
+    ['Set De Brochas Para Maquillaje 12 Piezas Estuche', 'Brochas de maquillaje'],
+    ['Encrespador De Pestañas Profesional Acero', 'Encrespador de pestañas'],
+    ['Tinta Para Cejas Y Pestañas Refectocil Negro', 'Cejas y pestañas'],
+    ['Corrector En Stick Maybelline Fit Me', 'Maquillaje'],
+    ['Mascarilla Facial Hidratante Garnier Skin Active', 'Mascarilla facial'],
+    ['Kit Skincare Cerave Limpiador + Crema Hidratante', 'Kit de cuidado facial'],
+    ['Tónico Facial Cosrx Aha/bha Clarifying Treatment Toner 150ml', 'Cuidado facial'],
+    ['Agua Micelar Garnier 400ml', 'Cuidado facial'],
+    ['Crema Corporal Nivea Soft 300ml', 'Cuidado corporal'],
+    ['Tónico Capilar Anticaída Kaminomoto', 'Tratamiento capilar'],
+    ['Tratamiento Capilar Olaplex N°3 Hair Perfector 100ml', 'Tratamiento capilar'],
+    ['Shampoo Elvive Color Vive Loreal Paris 680ml', 'Shampoo o acondicionador'],
+    ['Polvo Decolorante Igora Vario Blond', 'Tinte para el pelo'],
+    ['Esmalte De Uñas Essie Gel Couture 13.5ml', 'Esmalte de uñas'],
+    ['Removedor De Esmalte Cutex 200ml', 'Removedor de esmalte'],
+    ['Desodorante Stick Rexona Clinical Women 48g', 'Desodorante'],
+    ['Kit De Barba Completo Aceite Bálsamo Peine Cepillo Tijera', 'Cuidado de la barba'],
+    // Casos de la revisión del 28-11: lo facial no se come al pelo, al cuerpo ni a las pestañas.
+    ['Serum Capilar Reparador Elvive Loreal 100ml', 'Tratamiento capilar'],
+    ['Crema Hidratante Corporal Nivea Milk Nutritiva 400ml', 'Cuidado corporal'],
+    ['Crema Hidratante Para Manos Neutrogena Fórmula Noruega 56g', 'Cuidado corporal'],
+    ['Exfoliante Corporal St Ives Albaricoque 283g', 'Cuidado corporal'],
+    ['Sérum Para Pestañas Y Cejas Revitalash 2ml', 'Cejas y pestañas'],
+    ['Removedor De Maquillaje Bifásico Garnier 150ml', 'Cuidado facial'],
+    ['Tinte De Labios Y Mejillas Peripera 4g', 'Labial'],
+    ['Set Para Hombre Perfume Hugo Boss Bottled Edt 100ml + Desodorante', 'Perfume'],
+    ['Estuche Para Mujer Perfume Lancome Idole + Body Lotion', 'Perfume'],
+    ['Mi Primer Perfume Infantil 50ml', 'Perfume'],
+    ['Cerave Crema Hidratante Facial 52ml', 'Cuidado facial'],
+  ])('%s es %s', (name, label) => {
+    const type = interestType({ name, category: 'belleza' });
+    expect(type.label).toBe(label);
+    expect(type.recognised).toBe(true);
+  });
+
+  it('las reglas de tecnología no corren en belleza, ni las de belleza fuera de ella', () => {
+    // Con las reglas de siempre: "stick" era streaming para la TV y "toner", tinta de impresora.
+    expect(interestType({ name: 'Desodorante Stick Rexona Clinical Women 48g', category: 'belleza' }).label).toBe('Desodorante');
+    expect(interestType({ name: 'Fire Tv Stick 4k Amazon', category: 'electronica' }).label).toBe('Streaming para la TV');
+    expect(interestType({ name: 'Toner HP 85A Negro Original', category: 'computacion' }).label).not.toBe('Cuidado facial');
+    expect(interestType({ name: 'Perfume Idôle Now Eau De Parfum 100 Ml Lancôme', category: 'hogar' }).label).not.toBe('Perfume');
+  });
+
+  it('lo que nombra un perfume después de "para" no se vuelve perfume', () => {
+    const type = interestType({ name: 'Atomizador Para Perfume Recargable 5ml', category: 'belleza' });
+    expect(type.label).toBe('Producto de belleza');
+    expect(type.recognised).toBe(false);
+  });
+
+  it('las casas de perfume y las marcas de cuidado personal se reconocen', () => {
+    expect(interestBrand({ name: 'Perfume Good Girl Carolina Herrera Eau De Parfum 80 Ml', brand: 'Carolina Herrera' })).toMatchObject({
+      label: 'Carolina Herrera',
+    });
+    expect(interestBrand({ name: 'Crema Hidratante Facial Cerave 52ml', brand: 'CeraVe' })).toMatchObject({ label: 'CeraVe' });
+    // "natura" no es marca en las tablas: no se confunde con "natural".
+    expect(interestBrand({ name: 'Jabón Natural De Avena', brand: '' }).label).not.toBe('Natura');
+    // Sin el campo de marca, en belleza el tipo sale de sus reglas: un protector labial no es un accesorio.
+    expect(interestBrand({ name: 'Protector Labial Nivea Sun Fps 30', brand: '', category: 'belleza' })).toMatchObject({
+      label: 'Nivea',
+    });
+    expect(interestBrand({ name: 'Estuche Perfume Hugo Boss Bottled 100ml', brand: '', category: 'belleza' })).toMatchObject({
+      label: 'Hugo Boss',
+    });
+  });
+
+  it('un precio del canal o revisado a mano no castiga por "pocas ventas" del vendedor de relleno', () => {
+    const base = {
+      name: 'Perfume Idôle Now Eau De Parfum 100 Ml Lancôme',
+      brand: 'Lancôme',
+      category: 'belleza',
+      price: 89_990,
+      original_price: 149_990,
+      seller_sales_count: 0,
+      ml_root_category: 'MLC1246',
+    };
+    const fromChannel = interestScore(product({ ...base, offer_info: { source: 'canal' } }), evidence());
+    expect(fromChannel.warning ?? '').not.toContain('pocas ventas');
+    const byHand = interestScore(product({ ...base, offer_info: { source: 'manual' } }), evidence());
+    expect(byHand.warning ?? '').not.toContain('pocas ventas');
+    // Con un vendedor de verdad, 0 ventas sí se avisa (como siempre).
+    const real = interestScore(product({ ...base, offer_info: { free_shipping: false } }), evidence());
+    expect(real.warning ?? '').toContain('pocas ventas');
+  });
+});
+
 describe('interestBrand: de quién es', () => {
   it('distingue marcas deseadas, conocidas, desconocidas y sin marca', () => {
     expect(interestBrand({ name: 'Parlante JBL Flip 7 Negro', brand: 'JBL' })).toEqual({ level: 2, label: 'JBL', key: 'jbl' });

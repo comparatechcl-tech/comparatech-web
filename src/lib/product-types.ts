@@ -126,6 +126,35 @@ const DOMAIN_LABELS: Record<string, string> = {
   'MLC-HAIR_DRYERS': 'Secadores de pelo',
   'MLC-HAIR_STRAIGHTENERS': 'Planchas de pelo',
   'MLC-ELECTRIC_TOOTHBRUSHES': 'Cepillos de dientes eléctricos',
+  // Belleza (28-11-2026). Cada nombre es el título de su página por tipo
+  // (/categoria/belleza/{tipo}): una vez indexada no se cambia. Los tipos
+  // chicos van juntos para no armar páginas casi vacías.
+  'MLC-PERFUMES': 'Perfumes',
+  'MLC-LIPSTICKS': 'Labiales',
+  'MLC-LIP_GLOSSES': 'Brillos labiales',
+  'MLC-LIP_BALMS': 'Bálsamos labiales',
+  'MLC-FOUNDATIONS': 'Bases de maquillaje',
+  'MLC-MAKEUP': 'Maquillaje',
+  'MLC-MAKEUP_KITS': 'Sets de maquillaje',
+  'MLC-MASCARAS': 'Máscaras de pestañas',
+  'MLC-EYESHADOWS': 'Sombras de ojos',
+  'MLC-EYEBROW_SHADOWS': 'Cejas y pestañas',
+  'MLC-EYEBROW_AND_EYELASH_TREATMENTS': 'Cejas y pestañas',
+  'MLC-EYELASH_CURLERS': 'Accesorios de maquillaje',
+  'MLC-MAKEUP_BRUSHES': 'Accesorios de maquillaje',
+  'MLC-FACIAL_SKIN_CARE_PRODUCTS': 'Cuidado facial',
+  'MLC-BODY_SKIN_CARE_PRODUCTS': 'Cuidado corporal',
+  'MLC-SKIN_CARE_KITS': 'Sets de cuidado de la piel',
+  'MLC-FACE_MASKS': 'Mascarillas faciales',
+  'MLC-SUNSCREENS': 'Protectores solares',
+  'MLC-AFTER_SUNS': 'After sun',
+  'MLC-HAIR_SHAMPOOS_AND_CONDITIONERS': 'Shampoo y acondicionador',
+  'MLC-HAIR_TREATMENTS': 'Tratamientos para el pelo',
+  'MLC-HAIR_AND_FACE_DYES_AND_BLEACHES': 'Tinturas y decolorantes',
+  'MLC-NAIL_POLISH': 'Esmaltes de uñas',
+  'MLC-NAIL_POLISH_REMOVERS': 'Quitaesmaltes',
+  'MLC-DEODORANTS': 'Desodorantes',
+  'MLC-BEARD_KITS': 'Kits para barba',
 };
 
 export const OTHER_TYPE_LABEL = 'Otros';

@@ -1,7 +1,7 @@
 import { notFound, permanentRedirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getProductsByCategory } from '@/lib/queries/products';
-import { getSiteCategoriesWithCounts } from '@/lib/queries/site-categories';
+import { MIN_PRODUCTS_PER_CATEGORY, getSiteCategoriesWithCounts } from '@/lib/queries/site-categories';
 import {
   CATEGORY_PAGE,
   categoryIntro,
@@ -62,6 +62,9 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     // orden o más larga, no páginas distintas.
     alternates: { canonical: `/categoria/${categoria}` },
     description: categoryMetaDescription(info.name, summarizeCategory(products)),
+    // Con menos productos que los que pide el menú (una categoría recién sumada, como belleza el
+    // 28-11-2026), la página existe pero no se ofrece a Google: sería una página casi vacía.
+    ...(info.count < MIN_PRODUCTS_PER_CATEGORY ? { robots: { index: false, follow: true } } : {}),
   };
 }
 

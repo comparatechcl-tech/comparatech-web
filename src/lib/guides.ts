@@ -139,7 +139,7 @@ export const GUIDES: readonly GuideDef[] = [
     // Sin tope por categoría salían 4 de gaming de 8 (dos juegos y dos controles).
     variety: { perType: 2, perBrand: 2, perCategory: 3 },
     method: [
-      'Salen de nuestro catálogo, que se arma solo con lo más vendido y lo más buscado en Mercado Libre, de vendedores con reputación verde.',
+      'Salen de nuestro catálogo: de lo más vendido y lo más buscado en Mercado Libre, de vendedores que tenían reputación verde cuando los agregamos.',
       'Solo entran tipos de producto que se suelen regalar: audífonos, parlantes, relojes inteligentes, controles, juegos, cámaras y otros.',
       'Quedan fuera los de precio que cambia seguido, los que hoy cuestan 10% o más sobre su precio más bajo del último mes, los reacondicionados, los sin marca y los de vendedores con pocas ventas.',
       'En cada presupuesto, hasta dos del mismo tipo y dos de la misma marca, repartidos entre categorías. El orden lo pone un puntaje automático: tipo de producto, marca, descuento y envío, entre otras cosas.',
@@ -175,7 +175,7 @@ export const GUIDES: readonly GuideDef[] = [
       ],
     },
     method: [
-      'Salen de nuestro catálogo, que se arma solo con lo más vendido y lo más buscado en Mercado Libre, de vendedores con reputación verde.',
+      'Salen de nuestro catálogo: de lo más vendido y lo más buscado en Mercado Libre, de vendedores que tenían reputación verde cuando los agregamos.',
       'Solo notebooks nuevos con 8 GB de RAM o más y 256 GB de disco o más, según la ficha de Mercado Libre. Los que tienen tarjeta de video van aparte.',
       'Quedan fuera los de precio que cambia seguido, los que hoy cuestan 10% o más sobre su precio más bajo del último mes, los que tienen un nombre que es un código y los de vendedores con pocas ventas.',
       'Hasta dos de la misma marca en cada sección. El orden lo pone un puntaje automático: marca, descuento y envío, entre otras cosas.',

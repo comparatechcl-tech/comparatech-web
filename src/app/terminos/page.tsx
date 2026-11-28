@@ -18,7 +18,7 @@ export default function TerminosPage() {
       <div className="mt-6 space-y-4 text-sm leading-relaxed text-muted">
         <h2 className="pt-2 font-heading text-lg font-semibold text-fg">Qué es ComparaTech</h2>
         <p>
-          ComparaTech es un comparador de precios de tecnología y hogar en Chile. No vendemos productos, no
+          ComparaTech es un comparador de precios de tecnología, hogar y belleza en Chile. No vendemos productos, no
           despachamos ni cobramos nada: la compra la haces directamente en Mercado Libre, con el vendedor que
           elijas, y se rige por sus condiciones.
         </p>

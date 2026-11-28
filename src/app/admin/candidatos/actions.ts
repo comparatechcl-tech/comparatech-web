@@ -26,6 +26,9 @@ import { directAffiliateUrl, isAllowedAffiliateUrl, isMeliLaUrl } from '@/lib/ou
 import { assignSlugs, baseSlug, suffixedSlug } from '@/lib/candidate-slugs';
 import { MAX_BATCH, extractAffiliateLinks, matchLinksToTargets } from '@/lib/link-batch';
 import { isRejectReason } from '@/lib/candidate-sort';
+import { knownRootForCategory } from '@/lib/categories';
+import { CHANNEL_OFFER_INFO } from '@/lib/channel-price';
+import { CHANNEL_CANDIDATE_SOURCE } from '@/lib/manual-add';
 import type { ApproveResult, BatchItemResult, BatchResult } from '@/lib/batch-result';
 
 const DIRECT_NOT_CONFIRMED =
@@ -207,7 +210,7 @@ async function priceSeenAt(admin: SupabaseAdmin, candidateId: string): Promise<s
  */
 async function promote(
   admin: SupabaseAdmin,
-  candidate: { id: string; name: string; ml_product_id: string },
+  candidate: { id: string; name: string; ml_product_id: string; category?: string | null; source?: string | null },
   url: string,
   itemId: string | null,
   linkVerified: boolean,
@@ -235,6 +238,13 @@ async function promote(
 
   if (newProductId) {
     const seenAt = await priceSeenAt(admin, candidate.id);
+    // La función de la base no copia la raíz al producto: en belleza se sabe sin la API, y de ella depende
+    // la comisión que se estima (11% y no 7%).
+    const root = knownRootForCategory(candidate.category);
+    // Lo que entró por un aviso del canal no tiene vendedor conocido (el candidato lleva uno de relleno): con
+    // la marca del canal el sitio no muestra vendedor, envío ni garantía, también si se aprueba desde la cola.
+    // Si Mercado Libre volviera a dar precios, la revisión de la aprobación deja después los datos de verdad.
+    const fromChannel = candidate.source === CHANNEL_CANDIDATE_SOURCE;
     await admin
       .from('products')
       .update({
@@ -242,6 +252,8 @@ async function promote(
         link_target_product_id: linkVerified ? candidate.ml_product_id : null,
         link_checked_at: linkVerified ? new Date().toISOString() : null,
         ...(seenAt ? { price_checked_at: seenAt } : {}),
+        ...(root ? { ml_root_category: root } : {}),
+        ...(fromChannel ? { offer_info: CHANNEL_OFFER_INFO } : {}),
       })
       .eq('id', newProductId);
   }
@@ -322,7 +334,7 @@ export async function approveCandidate(candidateId: string, affiliateUrl: string
 
   const { data: candidate, error: readError } = await admin
     .from('product_candidates')
-    .select('id, name, ml_product_id, category, status')
+    .select('id, name, ml_product_id, category, source, status')
     .eq('id', candidateId)
     .maybeSingle();
   if (readError) return { ok: false, error: readError.message };
@@ -433,7 +445,7 @@ export async function approveBatch(candidateIds: string[], pasted: string): Prom
 
   const { data, error } = await admin
     .from('product_candidates')
-    .select('id, name, ml_product_id, ml_family_id, category, price, status')
+    .select('id, name, ml_product_id, ml_family_id, category, source, price, status')
     .in('id', candidateIds);
   if (error) return { ok: false, error: error.message };
 
@@ -443,6 +455,7 @@ export async function approveBatch(candidateIds: string[], pasted: string): Prom
     ml_product_id: string;
     ml_family_id: string | null;
     category: string;
+    source: string | null;
     price: number;
     status: string;
   };

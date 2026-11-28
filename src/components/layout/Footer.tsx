@@ -38,8 +38,10 @@ export function Footer({ categories }: { categories: CategoryInfo[] }) {
               Compara · Elige · Ahorra
             </p>
             <p className="mt-3 max-w-xs">
-              Comparamos precios de tecnología y hogar en Chile para que elijas
-              mejor, sin vueltas.
+              {/* Belleza se nombra cuando ya está en el menú (3 productos o más), igual que la lista de abajo. */}
+              Comparamos precios de{' '}
+              {categories.some((c) => c.slug === 'belleza') ? 'tecnología, hogar y belleza' : 'tecnología y hogar'} en
+              Chile para que elijas mejor, sin vueltas.
             </p>
             <SocialLinks className="mt-4" />
             {telegram && (

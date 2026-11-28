@@ -37,7 +37,7 @@ export type DealResult =
 const MAX_INSPECT = 2;
 
 const NOT_FOUND =
-  'No encontré su ficha en Mercado Libre. Si es de tecnología, búscala allá y pega el link de la ficha (con /p/MLC…) en Agregar.';
+  'No encontré su ficha en Mercado Libre. Si es de tecnología, hogar o belleza, búscala allá, copia el link de la ficha (con /p/MLC…), ponlo en el aviso en lugar del link corto y toca Revisar aviso de nuevo: así entra con el precio del aviso.';
 const ML_DOWN = 'Mercado Libre no respondió. Toca Revisar de nuevo en un rato.';
 const NO_PRICE_TODAY =
   'El aviso no trae el precio de este producto y el sitio no tiene el de hoy: no se puede armar su historia.';

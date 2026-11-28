@@ -17,7 +17,7 @@ export const dynamic = 'force-static';
 const MANIFEST = {
   name: 'ComparaTech — Compara precios de tecnología en Chile',
   short_name: 'ComparaTech',
-  description: 'Precios de tecnología y hogar de Mercado Libre Chile, con historial de precios.',
+  description: 'Precios de tecnología, hogar y belleza de Mercado Libre Chile, con historial de precios.',
   start_url: '/',
   display: 'standalone',
   background_color: '#070B14',

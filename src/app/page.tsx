@@ -85,6 +85,7 @@ const CATEGORY_DESC: Record<string, string> = {
   gaming: 'Consolas, controles y accesorios',
   hogar: 'Sillas, escritorios e iluminación',
   electrodomesticos: 'Línea blanca y cocina',
+  belleza: 'Perfumes, maquillaje y cuidado personal',
 };
 
 /** Hex de 6 dígitos a rgba, para el resplandor de cada tarjeta. */

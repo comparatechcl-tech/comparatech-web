@@ -154,10 +154,11 @@ export async function generateMetadata({
   // comparación entre vendedores. Con un nombre largo la frase completa no
   // cabe en lo que muestra Google: ahí va la versión corta, en vez de dejar
   // que se corte a la mitad ("… la reputación…").
+  // Un precio revisado a mano o del canal de afiliados no dice quién vende: la ficha no muestra al vendedor.
   const [long, brief] =
-    state === 'hoy'
+    state === 'hoy' && !priceOnlyKnown(product)
       ? ['Mira sus specs y la reputación del vendedor.', 'Specs y reputación del vendedor.']
-      : state === 'referencia'
+      : state === 'referencia' || state === 'hoy'
         ? ['Mira sus specs y su historial de precios.', 'Specs e historial de precios.']
         : ['', ''];
   const full = long ? `${lead} ${long}` : lead;

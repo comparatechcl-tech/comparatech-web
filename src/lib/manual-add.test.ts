@@ -43,6 +43,7 @@ import {
   NOT_ML_MESSAGE,
   SHORT_LINK_MESSAGE,
   UNKNOWN_SELLER_ID,
+  beautyBlock,
   inspectCatalogProduct,
   reviewInput,
   saveManualCandidate,
@@ -546,6 +547,64 @@ describe('inspectCatalogProduct con el precio de un aviso del canal', () => {
       // Con esta fecha el producto muestra el precio en el sitio.
       checked_at: known.seenAt,
     });
+  });
+
+  it('un perfume del canal entra en belleza con la comisión de su raíz (11%), sin consultar la API', async () => {
+    const perfume = {
+      ...PRODUCT,
+      name: 'Perfume Idôle Now Eau De Parfum 100 Ml Lancôme',
+      domain_id: 'MLC-PERFUMES',
+      parent_id: null,
+      attributes: [{ id: 'BRAND', name: 'Marca', value_name: 'Lancôme' }],
+    };
+    stubMl({ winnersClosed: true, product: perfume });
+    const res = await inspectCatalogProduct(ID, ID, context(), { ...known, price: 89_990 });
+    if ('notFound' in res) throw new Error('la ficha existe');
+    expect(res.preview).toMatchObject({ state: 'listo', category: 'belleza', commission: 9_899, commissionAssumed: false });
+    expect(res.candidate).toMatchObject({ category: 'belleza', ml_root_category: 'MLC1246' });
+  });
+
+  it('en belleza no entran medicamentos ni imitaciones de perfume', async () => {
+    for (const name of [
+      'Kit Crecimiento De Barba Minoxidil 5% + Roller',
+      'Perfume Inspirado En Good Girl 100ml',
+      'Decant Sauvage Dior 10ml',
+      'Perfume Tester Carolina Herrera 212 Vip 100ml',
+    ]) {
+      stubMl({ winnersClosed: true, product: { ...PRODUCT, name, domain_id: name.startsWith('Kit') ? 'MLC-BEARD_KITS' : 'MLC-PERFUMES' } });
+      const res = await inspectCatalogProduct(ID, ID, context(), known);
+      if ('notFound' in res) throw new Error('la ficha existe');
+      expect(res.preview.state, name).toBe('no_se_puede');
+      expect(res.candidate, name).toBeNull();
+    }
+    expect(beautyBlock('Perfume Idôle Now Eau De Parfum 100 Ml Lancôme')).toBeNull();
+    // Más formas de decir imitación, muestra o medicamento (revisión del 28-11).
+    for (const name of [
+      'Perfume Similar Al Sauvage De Dior 100ml',
+      'Perfume Alternativo Al Good Girl 80ml',
+      'Perfume Imitación Sauvage Dior 100ml',
+      'Muestra Perfume Dior Sauvage 2ml',
+      'Perfume Téster Dior Sauvage 100ml',
+      'Perfume Inspirado Sauvage 100ml',
+      'Serum Pestañas Bimatoprost 0.03%',
+      'Regaine Espuma Anticaída 60g',
+    ]) {
+      expect(beautyBlock(name), name).not.toBeNull();
+    }
+    // Y lo que no es: la negación de un medicamento y la publicidad fuera de un perfume.
+    for (const name of [
+      'Crema Despigmentante Facial Sin Hidroquinona 30g',
+      'Base De Maquillaje Líquida Acabado Similar A La Piel 30ml',
+      'Shampoo Natural Inspirado En La Naturaleza 400ml',
+      'Paleta De Sombras Inspirada En Los 90 Edición Limitada',
+    ]) {
+      expect(beautyBlock(name), name).toBeNull();
+    }
+    // Fuera de belleza no se mira: un "tester" de red es un producto de computación.
+    stubMl({ winnersClosed: true, product: { ...PRODUCT, name: 'Tester De Red Rj45 Cable Utp', domain_id: 'MLC-NETWORK_CABLES' } });
+    const tech = await inspectCatalogProduct(ID, ID, context(), known);
+    if ('notFound' in tech) throw new Error('la ficha existe');
+    expect(tech.preview.state).toBe('listo');
   });
 
   it('lleva el descuento que da el aviso', async () => {

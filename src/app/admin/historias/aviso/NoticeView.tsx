@@ -37,7 +37,10 @@ function dealLine(deal: NoticeDeal): string {
 
 /** Por qué se salta, en una frase. */
 function skipText(result: DealResult): string {
-  if (result.kind === 'fuera') return 'No es de tecnología: el sitio no publica este tipo de producto.';
+  if (result.kind === 'fuera') {
+    // El tipo de Mercado Libre, para saber qué sumar si el dueño quiere publicar ese tipo de producto.
+    return `El sitio no publica este tipo de producto${result.domain ? ` (${result.domain})` : ''}.`;
+  }
   if (result.kind === 'no_a_la_venta') return 'Está en el sitio, pero oculto o en pausa. Si quieres subirlo, revísalo en Productos.';
   if (result.kind === 'sin_ficha') return result.message;
   return '';

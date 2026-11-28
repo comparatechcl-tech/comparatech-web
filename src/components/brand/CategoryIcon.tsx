@@ -8,6 +8,7 @@ import {
   Package,
   Scale,
   Smartphone,
+  SprayCan,
   Tv,
   WashingMachine,
   type LucideIcon,
@@ -43,6 +44,8 @@ const CATEGORY_ICONS: Record<string, IconStyle> = {
   electronica: { icon: Tv, from: '#818cf8', to: '#3730a3' },
   hogar: { icon: Armchair, from: '#fdba74', to: '#ea580c' },
   electrodomesticos: { icon: WashingMachine, from: '#94a3b8', to: '#475569' },
+  // Rosa: distinto del rosado de Gaming y del naranjo de Ofertas.
+  belleza: { icon: SprayCan, from: '#fda4af', to: '#be123c' },
 };
 
 /** Categoría sin icono propio todavía: gris neutro, nunca un hueco. */

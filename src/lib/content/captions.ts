@@ -258,12 +258,17 @@ function categoryTag(category: string | null | undefined): string | null {
   return clean ? `#${clean}` : null;
 }
 
+/** El rubro: #tecnologia, salvo en belleza (categoría sumada el 28-11-2026). */
+function sectorTag(category: string | null | undefined): string {
+  return category === 'belleza' ? '#belleza' : '#tecnologia';
+}
+
 function hashtags(p: CaptionProduct, channel: CaptionChannel): string | null {
   if (channel === 'whatsapp' || channel === 'telegram') return null;
   // #ofertas solo si hay descuento: en un producto sin descuento sería falso.
   const tags = [
     captionDiscount(p) > 0 ? '#ofertas' : null,
-    '#tecnologia',
+    sectorTag(p.category),
     '#chile',
     '#mercadolibre',
     categoryTag(p.category),
@@ -407,11 +412,38 @@ const REEL_TYPE_TAGS: Readonly<Record<string, readonly string[]>> = {
   Lavadoras: ['#lavadora', '#electrodomesticos', '#hogar'],
   Hornos: ['#cocina', '#electrodomesticos', '#hogar'],
   Ventiladores: ['#ventilador', '#verano', '#hogar'],
+  // Belleza (28-11-2026), con los nombres de tipo de lib/product-types.
+  Perfumes: ['#perfumes', '#perfume', '#fragancias'],
+  Labiales: ['#labial', '#maquillaje', '#makeup'],
+  'Brillos labiales': ['#labial', '#maquillaje', '#makeup'],
+  'Bálsamos labiales': ['#labios', '#skincare', '#belleza'],
+  'Bases de maquillaje': ['#maquillaje', '#makeup', '#belleza'],
+  Maquillaje: ['#maquillaje', '#makeup', '#belleza'],
+  'Sets de maquillaje': ['#maquillaje', '#makeup', '#belleza'],
+  'Máscaras de pestañas': ['#maquillaje', '#makeup', '#belleza'],
+  'Sombras de ojos': ['#maquillaje', '#makeup', '#belleza'],
+  'Cejas y pestañas': ['#cejas', '#maquillaje', '#belleza'],
+  'Accesorios de maquillaje': ['#maquillaje', '#makeup', '#belleza'],
+  'Cuidado facial': ['#skincare', '#cuidadofacial', '#rutinafacial'],
+  'Sets de cuidado de la piel': ['#skincare', '#cuidadofacial', '#rutinafacial'],
+  'Mascarillas faciales': ['#skincare', '#cuidadofacial', '#rutinafacial'],
+  'Protectores solares': ['#protectorsolar', '#verano', '#skincare'],
+  'After sun': ['#protectorsolar', '#verano', '#skincare'],
+  'Cuidado corporal': ['#cuidadocorporal', '#skincare', '#belleza'],
+  'Shampoo y acondicionador': ['#cabello', '#cuidadocapilar', '#belleza'],
+  'Tratamientos para el pelo': ['#cabello', '#cuidadocapilar', '#belleza'],
+  'Tinturas y decolorantes': ['#cabello', '#cuidadocapilar', '#belleza'],
+  'Esmaltes de uñas': ['#esmalte', '#manicure', '#nails'],
+  Quitaesmaltes: ['#esmalte', '#manicure', '#nails'],
+  Desodorantes: ['#cuidadopersonal', '#desodorante', '#belleza'],
+  'Kits para barba': ['#barba', '#cuidadomasculino', '#barberia'],
 };
 
 /** Los hashtags de un reel: el de ofertas en Chile (o #chile, sin descuento) y 3 del tipo. Instagram admite 5. */
 export function reelHashtags(p: CaptionProduct): string {
-  const typeTags = REEL_TYPE_TAGS[domainLabel(p.ml_domain_id)] ?? ['#tecnologia', categoryTag(p.category)];
+  // Un tipo sin hashtags propios usa los del rubro: en belleza, nunca #tecnologia.
+  const fallback = p.category === 'belleza' ? ['#belleza', '#cuidadopersonal'] : ['#tecnologia', categoryTag(p.category)];
+  const typeTags = REEL_TYPE_TAGS[domainLabel(p.ml_domain_id)] ?? fallback;
   const tags = [captionDiscount(p) > 0 ? '#ofertaschile' : '#chile', ...typeTags].filter((t): t is string => Boolean(t));
   return [...new Set(tags)].slice(0, 4).join(' ');
 }

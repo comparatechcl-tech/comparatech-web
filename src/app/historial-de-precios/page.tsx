@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   // Lo aprueba el dueño. Entero: con "| ComparaTech" cabe en los 60 caracteres que muestra Google.
   title: { absolute: 'Historial de precios de Mercado Libre Chile | ComparaTech' },
   description:
-    'Busca un producto de tecnología o del hogar y mira cómo cambió su precio en Mercado Libre: gráfico, promedio de 30 días y el más bajo registrado.',
+    'Busca un producto de tecnología, del hogar o de belleza y mira cómo cambió su precio en Mercado Libre: gráfico, promedio de 30 días y el más bajo registrado.',
   alternates: { canonical: '/historial-de-precios' },
 };
 
@@ -55,7 +55,7 @@ export default async function HistorialDePreciosPage() {
       <h1 className="font-heading text-2xl font-bold sm:text-3xl">Historial de precios de Mercado Libre</h1>
       <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted">
         Para saber si un descuento es real, sirve ver cómo cambió el precio en el tiempo. Guardamos cada cambio de
-        precio que vimos en {catalog.length.toLocaleString('es-CL')} productos de tecnología y hogar en Mercado Libre:
+        precio que vimos en {catalog.length.toLocaleString('es-CL')} productos de tecnología, hogar y belleza en Mercado Libre:
         en la ficha de cada uno está su gráfico, el promedio y el precio más bajo registrado, hasta la fecha de su
         última revisión.
       </p>
@@ -146,16 +146,17 @@ export default async function HistorialDePreciosPage() {
             2026, y cada ficha dice hasta qué fecha llega su historial.
           </li>
           <li>
-            El precio que guardamos es el que aparecía en la ficha de Mercado Libre, del vendedor con reputación verde
-            que la ganaba en ese momento.
+            El precio que guardamos es el que aparecía en la ficha de Mercado Libre (hasta el 23-11-2026, el del
+            vendedor con reputación verde que la ganaba en ese momento) o el que Mercado Libre informó en su canal para
+            afiliados.
           </li>
           <li>
             &quot;Bajó $X&quot; sale solo junto a un precio revisado hoy, cuando es {MIN_DROP_PCT}% o más menor que el
             que registramos antes, ese precio anterior duró al menos un día y no es un precio que va y vuelve.
           </li>
           <li>
-            Solo hay historial de los productos de nuestro catálogo, que se arma solo con lo más vendido y lo más
-            buscado en Mercado Libre.{' '}
+            Solo hay historial de los productos de nuestro catálogo, que salen de lo más vendido y lo más buscado en
+            Mercado Libre, y de lo que Mercado Libre recomienda en su canal para afiliados.{' '}
             <Link href="/como-funciona" className="text-accent hover:underline">
               Cómo funciona ComparaTech
             </Link>

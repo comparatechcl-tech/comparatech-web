@@ -306,7 +306,7 @@ export function dealOutcomeText(deal: Pick<DealOutcome, 'status' | 'price' | 'ch
     case 'link_sin_resolver':
       return 'No se guardó: no pude saber a qué producto apunta el link. Intenta de nuevo en un rato.';
     case 'no_esta_en_el_sitio':
-      return 'No está en el sitio. Si es de tecnología, agrégalo más abajo.';
+      return 'No está en el sitio. Si es de tecnología, hogar o belleza, agrégalo más abajo.';
     case 'no_se_guardo':
       return 'No se pudo guardar en la base. Intenta de nuevo.';
   }

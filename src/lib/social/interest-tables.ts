@@ -286,6 +286,67 @@ export const TYPE_RULES_BY_CATEGORY: Record<string, TypeRule[]> = {
 };
 
 /**
+ * Reglas que REEMPLAZAN a TYPE_RULES y TYPE_OVERRIDES dentro de una
+ * categoría. Belleza (sumada el 28-11-2026): sus nombres no se parecen a los
+ * de tecnología, y con las reglas de siempre "Desodorante… Stick" salía
+ * streaming para la TV, "Toner facial" tinta de impresora y "Protector
+ * solar" un accesorio. Probadas con 48 nombres reales de Mercado Libre. Los
+ * deseos son criterio editorial (un celular es 28, unos audífonos 24, una
+ * freidora 22): el dueño los puede corregir. Solo lookahead, nunca
+ * lookbehind (Safari).
+ */
+export const EXCLUSIVE_TYPE_RULES: Record<string, TypeRule[]> = {
+  belleza: [
+    [/\b(perfumes?|eau de (parfum|toilette|cologne)|edp|edt|parfum|fragancias?|colonia|body (splash|mist))\b/, 'Perfume', 22],
+    [/\b(protector|bloqueador|filtro|pantalla) solar\b|\b(fps|spf) ?\d{2}\b|\bsunscreen\b/, 'Protector solar', 16],
+    [/\bafter ?sun\b|\bpost ?solar\b/, 'After sun', 8],
+    [/\b(autobronceante|bronceador)\b/, 'Bronceador', 10],
+    [/\bbase (de maquillaje|liquida|en polvo|compacta|en barra|fluida)\b|\bfoundation\b|\b(bb|cc) cream\b|\bcushion\b/, 'Base de maquillaje', 16],
+    [/\b(mascaras? (de|para) pestanas|rimel|pestanina)\b/, 'Máscara de pestañas', 15],
+    [/\bbalsamo labial\b|\blip ?balm\b|\bprotector labial\b/, 'Bálsamo labial', 9],
+    [/\b(brillo labial|lip ?gloss|gloss)\b/, 'Brillo labial', 13],
+    [/\b(labial(es)?|lipstick|tint[ae]s? (de )?(labios|labial(es)?)|lip ?tint|delineador de labios)\b/, 'Labial', 15],
+    [/\b(paleta de sombras|sombras? (de|para) ojos|eyeshadow)\b/, 'Sombra de ojos', 13],
+    [/\b(kit|set|estuche|paleta|maletin) de maquillaje\b|\bcalendario de adviento\b/, 'Kit de maquillaje', 12],
+    [/\b(brochas?|pinceles? de maquillaje|esponjas? (de|para) maquillaje|beauty blender)\b/, 'Brochas de maquillaje', 9],
+    [/\b(encrespador|rizador) de pestanas\b/, 'Encrespador de pestañas', 7],
+    [/\b(cejas?|brow|serum (de|para) pestanas|pestanas postizas)\b/, 'Cejas y pestañas', 9],
+    [
+      /\b(delineador|eyeliner|corrector|polvos? (compacto|suelto|traslucido)s?|rubor|iluminador|contorno(?! de ojos)|primer(?! perfume)|prebase|fijador de maquillaje|maquillaje)\b/,
+      'Maquillaje',
+      12,
+    ],
+    [
+      /\b(mascarillas?|mascaras?) (facial(es)?|de (tela|arcilla|carbon|hidrogel))\b|\bsheet mask\b|\bparches (de|para) (ojos|ojeras)\b/,
+      'Mascarilla facial',
+      9,
+    ],
+    [/\b(kit|set|rutina) (de )?(skin ?care|cuidado facial|cuidado de la piel)\b/, 'Kit de cuidado facial', 12],
+    [
+      /\b(serum(?! capilar| (de|para) pestanas)|crema (facial|hidratante(?! (corporal|de cuerpo|para el cuerpo|de manos|para manos|de pies))|antiarrugas|de ojos|de noche|de dia)|contorno de ojos|tonico(?! capilar)|toner|limpiador|gel limpiador|agua micelar|desmaquillante|removedor(es)? de maquillaje|exfoliante(?! corporal)|acido hialuronico|retinol|niacinamid[ae]|vitamina c|skin ?care)\b/,
+      'Cuidado facial',
+      14,
+    ],
+    [
+      /\b(crema|locion|aceite|mantequilla|gel|exfoliante)( hidratante)? (corporal|de cuerpo|para el cuerpo|de manos|para manos|de pies)\b|\bbody (lotion|butter|cream)\b/,
+      'Cuidado corporal',
+      9,
+    ],
+    [
+      /\b(tratamiento capilar|mascarilla capilar|mascara capilar|aceite capilar|serum capilar|tonico capilar|ampollas? capilar(es)?|termoprotector|keratina|leave in|hair perfector)\b/,
+      'Tratamiento capilar',
+      10,
+    ],
+    [/\b(shampoo|champu|acondicionador|co ?wash)\b/, 'Shampoo o acondicionador', 9],
+    [/\b(tintes?|tintura|coloracion|decolorante|matizador|oxidante)\b/, 'Tinte para el pelo', 8],
+    [/\b(removedor(es)? de esmalte|quitaesmaltes?|acetona)\b/, 'Removedor de esmalte', 4],
+    [/\b(esmaltes?|nail polish|top coat|base coat|gel polish)\b/, 'Esmalte de uñas', 9],
+    [/\b(desodorante|antitranspirante)s?\b/, 'Desodorante', 8],
+    [/\bbarba\b/, 'Cuidado de la barba', 9],
+  ],
+};
+
+/**
  * Precio mínimo creíble de los tipos caros. Un "Consola Ps5 Base Vertical" de
  * $19.990 no es una consola por mucho que el nombre parta así: bajo este
  * precio el nombre no alcanza y el producto se trata como no reconocido.
@@ -327,6 +388,7 @@ export const CATEGORY_FALLBACK: Record<string, [string, number]> = {
   computacion: ['Producto de computación', 7],
   electrodomesticos: ['Electrodoméstico', 8],
   hogar: ['Producto para la casa', 7],
+  belleza: ['Producto de belleza', 8],
 };
 export const DEFAULT_FALLBACK: [string, number] = ['Producto', 7];
 
@@ -343,6 +405,13 @@ export const TYPE_GROUPS: Record<string, string> = {
   'Horno empotrable': 'Horno',
   Encimera: 'Cocina',
   'Consola retro': 'Consola',
+  'Brillo labial': 'Labial',
+  'Bálsamo labial': 'Labial',
+  'Mascarilla facial': 'Cuidado facial',
+  'Kit de cuidado facial': 'Cuidado facial',
+  'After sun': 'Protector solar',
+  Bronceador: 'Protector solar',
+  'Removedor de esmalte': 'Esmalte de uñas',
 };
 
 /** Tipos con pulgadas que vale la pena decir. */
@@ -365,6 +434,11 @@ export const STAR_BRANDS: Record<string, string> = {
   nikon: 'Nikon', epson: 'Epson', beats: 'Beats', marshall: 'Marshall', dyson: 'Dyson',
   oster: 'Oster', philips: 'Philips', sennheiser: 'Sennheiser', nespresso: 'Nespresso',
   'ea sports': 'EA Sports', mojang: 'Minecraft', 'rockstar games': 'Rockstar Games', panasonic: 'Panasonic',
+  // Belleza (28-11-2026): las casas de perfume que la gente reconoce y desea.
+  dior: 'Dior', chanel: 'Chanel', 'carolina herrera': 'Carolina Herrera', lancome: 'Lancôme',
+  'paco rabanne': 'Paco Rabanne', rabanne: 'Rabanne', 'calvin klein': 'Calvin Klein',
+  'yves saint laurent': 'Yves Saint Laurent', 'hugo boss': 'Hugo Boss', 'jean paul gaultier': 'Jean Paul Gaultier',
+  versace: 'Versace', armani: 'Armani', 'victoria s secret': "Victoria's Secret",
 };
 
 /**
@@ -393,6 +467,14 @@ export const KNOWN_BRANDS: Record<string, string> = {
   genius: 'Genius', ugreen: 'Ugreen', adata: 'Adata', instax: 'Instax', fujifilm: 'Fujifilm',
   starlink: 'Starlink', apc: 'APC', babylisspro: 'BaBylissPRO', babyliss: 'BaByliss', gigabyte: 'Gigabyte',
   teka: 'Teka', junkers: 'Junkers', intel: 'Intel', alcatel: 'Alcatel', movistar: 'Movistar',
+  // Belleza (28-11-2026). Sin claves que choquen con palabras comunes ("natura" en "natural", "mac" sola).
+  maybelline: 'Maybelline', 'l oreal': "L'Oréal", loreal: "L'Oréal", nivea: 'Nivea', dove: 'Dove',
+  garnier: 'Garnier', pantene: 'Pantene', rexona: 'Rexona', neutrogena: 'Neutrogena', cerave: 'CeraVe',
+  'la roche posay': 'La Roche-Posay', vichy: 'Vichy', eucerin: 'Eucerin', isdin: 'Isdin', bioderma: 'Bioderma',
+  'the ordinary': 'The Ordinary', cosrx: 'COSRX', revlon: 'Revlon', essie: 'Essie', clinique: 'Clinique',
+  'estee lauder': 'Estée Lauder', lattafa: 'Lattafa', 'antonio banderas': 'Antonio Banderas',
+  schwarzkopf: 'Schwarzkopf', wella: 'Wella', kerastase: 'Kérastase', olaplex: 'Olaplex', tresemme: 'TRESemmé',
+  'hawaiian tropic': 'Hawaiian Tropic', 'mac cosmetics': 'MAC Cosmetics',
 };
 
 /**

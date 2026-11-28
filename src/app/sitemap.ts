@@ -2,6 +2,7 @@ import { MetadataRoute } from 'next';
 import { collapseVariants, getAllProducts, getDeals } from '@/lib/queries/products';
 import { getLastPriceChanges } from '@/lib/queries/price-history';
 import { getPopulatedCategories } from '@/lib/categories';
+import { MIN_PRODUCTS_PER_CATEGORY } from '@/lib/queries/site-categories';
 import { indexableTypes, productsOfType, typePath } from '@/lib/category-listing';
 import { latestDate, productLastModified } from '@/lib/sitemap-dates';
 import { MODELS, getModel, modelPath, versionsOf } from '@/lib/models';
@@ -34,6 +35,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const modified = (p: Product) => productLastModified(p, lastChanges);
   const latestOf = (list: Product[]) => latestDate(list.map(modified));
   const withDate = (date: Date | undefined) => (date ? { lastModified: date } : {});
+  // Las categorías del menú: con menos productos (sin variantes repetidas) la página es noindex
+  // (categoria/[categoria]/page.tsx) y no se ofrece a Google.
+  const listedCategories = getPopulatedCategories(products).filter(
+    (c) => collapseVariants(products.filter((p) => p.category === c.slug)).length >= MIN_PRODUCTS_PER_CATEGORY
+  );
 
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: SITE_URL, changeFrequency: 'daily', priority: 1, ...withDate(latestOf(products)) },
@@ -75,7 +81,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/contacto`, changeFrequency: 'yearly', priority: 0.3 },
     { url: `${SITE_URL}/privacidad`, changeFrequency: 'yearly', priority: 0.2 },
     { url: `${SITE_URL}/terminos`, changeFrequency: 'yearly', priority: 0.2 },
-    ...getPopulatedCategories(products).map((c) => ({
+    ...listedCategories.map((c) => ({
       url: `${SITE_URL}/categoria/${c.slug}`,
       changeFrequency: 'daily' as const,
       priority: 0.8,
@@ -83,7 +89,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
     // Las páginas por tipo que se indexan (lib/category-listing). Se cuentan
     // sin variantes repetidas, igual que en la página.
-    ...getPopulatedCategories(products).flatMap((c) => {
+    ...listedCategories.flatMap((c) => {
       const inCategory = products.filter((p) => p.category === c.slug);
       return indexableTypes(collapseVariants(inCategory), c).map((t) => ({
         url: `${SITE_URL}${typePath(c.slug, t.slug)}`,

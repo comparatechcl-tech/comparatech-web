@@ -77,7 +77,8 @@ export default async function BlackFridayPage() {
   const days = daysUntilBlackFriday(now);
   const thermometer = thermometerPhase(now);
 
-  const tracked = catalog.length.toLocaleString('es-CL');
+  // Los textos dicen "de tecnología y hogar … desde octubre": belleza entró el 28-11-2026 y no cuenta.
+  const tracked = catalog.filter((p) => p.category !== 'belleza').length.toLocaleString('es-CL');
   const upTo = lastCheckDate ? ` hasta el ${lastCheckDate}` : '';
   const lead = today
     ? phase === 'antes'

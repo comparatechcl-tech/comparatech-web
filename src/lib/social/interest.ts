@@ -43,6 +43,7 @@
  */
 
 import { estimateCommission } from '@/lib/commission';
+import { priceOnlyKnown } from '@/lib/price-freshness';
 import { captionDiscount, discountPhrase, formatPrice } from '@/lib/content/captions';
 import { MIN_DROP_PCT } from '@/lib/deal-rank';
 import { normalizeName } from '@/lib/text';
@@ -53,6 +54,7 @@ import {
   COMPATIBLE_BRAND,
   CONSOLE_NAMES,
   DEFAULT_FALLBACK,
+  EXCLUSIVE_TYPE_RULES,
   FIELD_ONLY_BRANDS,
   FORBIDDEN_WORDS,
   GAMER_HEADSET,
@@ -101,6 +103,8 @@ export interface InterestProduct {
     warranty?: string | null;
     /** Cuántos vendedores compiten en la misma ficha. */
     offers_count?: number | null;
+    /** 'manual' o 'canal': el precio lo revisó una persona o lo informó el canal (lib/price-freshness). */
+    source?: string | null;
   } | null;
 }
 
@@ -240,6 +244,14 @@ function headOf(name: string): string {
   return name.split(/ (?:para|compatibles?) /)[0];
 }
 
+/** Lo mismo en belleza: "para" seguido de una parte del cuerpo dice para qué sirve, no para qué otro producto es. */
+function beautyHeadOf(name: string): string {
+  if (/^(para|compatibles?) /.test(name)) return '';
+  return name.split(
+    / (?:para|compatibles?) (?!(?:el |la |los |las )?(?:manos|pies|cuerpo|pestanas|cejas|cabello|pelo|rostro|cara|ojos|labios|unas)\b)/
+  )[0];
+}
+
 // ---------------------------------------------------------------------------
 // Qué es: el tipo de producto
 
@@ -261,8 +273,11 @@ export interface InterestType {
 function firstRule(text: string, maxDesire: number, category: string): TypeRule | null {
   let best: TypeRule | null = null;
   let bestAt = Infinity;
+  // Una categoría con reglas propias exclusivas (belleza) no usa las de tecnología.
+  const exclusive = own(EXCLUSIVE_TYPE_RULES, category);
   const ofCategory = own(TYPE_RULES_BY_CATEGORY, category);
-  for (const rule of ofCategory ? TYPE_RULES.concat(ofCategory) : TYPE_RULES) {
+  const rules = exclusive ?? (ofCategory ? TYPE_RULES.concat(ofCategory) : TYPE_RULES);
+  for (const rule of rules) {
     if (rule[2] > maxDesire) continue;
     const at = text.search(rule[0]);
     if (at >= 0 && at < bestAt) {
@@ -283,11 +298,18 @@ function recognisedType(label: string, desire: number): InterestType {
  * pero entonces ya no puede salir uno de los tipos más deseados (un hub "para
  * Macbook" no es un notebook).
  */
-function namedType(name: string, category: string): InterestType | null {
-  const head = headOf(name);
+function namedType(fullName: string, category: string): InterestType | null {
+  const exclusive = own(EXCLUSIVE_TYPE_RULES, category) !== undefined;
+  // En belleza "para mujer" no nombra otro producto: se saca antes de cortar en "para", y el corte no se
+  // hace cuando lo que sigue es una parte del cuerpo ("crema para manos", "sérum para pestañas").
+  const name = exclusive ? fullName.replace(/ para (hombres?|mujer(es)?|ella|dama|caballero|nin[oa]s?|unisex)\b/g, '') : fullName;
+  const head = exclusive ? beautyHeadOf(name) : headOf(name);
 
-  for (const rule of TYPE_OVERRIDES) {
-    if (rule[0].test(head)) return recognisedType(rule[1], rule[2]);
+  // Las excepciones de tecnología ("tv box", "juegos retro") no corren donde hay reglas exclusivas.
+  if (!exclusive) {
+    for (const rule of TYPE_OVERRIDES) {
+      if (rule[0].test(head)) return recognisedType(rule[1], rule[2]);
+    }
   }
 
   const rule = firstRule(head, 30, category) ?? firstRule(name, HIGH_DESIRE - 1, category);
@@ -433,7 +455,9 @@ function namedOnlyAsTarget(name: string, label: string): boolean {
  * nombre, y ni así en un soporte, un cable o un cargador, que nombran las
  * marcas con las que sirven.
  */
-export function interestBrand(product: Pick<InterestProduct, 'name' | 'brand'>): InterestBrand {
+export function interestBrand(
+  product: Pick<InterestProduct, 'name' | 'brand'> & { category?: string | null }
+): InterestBrand {
   const field = normalize(product.brand);
   if (field && (GENERIC_BRAND.test(field) || COMPATIBLE_BRAND.test(field))) return NO_BRAND;
 
@@ -449,8 +473,11 @@ export function interestBrand(product: Pick<InterestProduct, 'name' | 'brand'>):
     return { level: 0, label: typed && typed.length <= BRAND_LABEL_MAX ? typed : null, key: field };
   }
 
-  const head = headOf(name);
-  const rule = firstRule(head, 30, '');
+  // En belleza, el tipo sale de sus propias reglas: con las de tecnología un "Protector Labial Nivea" era un
+  // accesorio, que nombra marcas ajenas, y se quedaba sin marca.
+  const category = typeof product.category === 'string' && own(EXCLUSIVE_TYPE_RULES, product.category) ? product.category : '';
+  const head = category ? beautyHeadOf(name) : headOf(name);
+  const rule = firstRule(head, 30, category);
   if (rule && TYPES_NAMING_OTHER_BRANDS[rule[1]]) return NO_BRAND;
   return lookupBrand(head.split(' ').slice(0, 4).join(' '), true) ?? NO_BRAND;
 }
@@ -629,7 +656,9 @@ export function interestScore(product: InterestProduct, evidence: InterestEviden
   const official = info.official_store === true;
   const soldByMl = info.sold_by_ml === true;
   // Las ventas del vendedor, solo cuando el número se conoce: un dato que falta no se castiga ni se afirma.
-  const rawSales = product.seller_sales_count;
+  // Un precio revisado a mano o informado por el canal no dice quién vende: lo que entra por el canal trae
+  // 0 ventas de relleno, y un contador viejo no es del vendedor de hoy. Las ventas quedan como desconocidas.
+  const rawSales = priceOnlyKnown(product) ? null : product.seller_sales_count;
   const sales = typeof rawSales === 'number' && Number.isFinite(rawSales) && rawSales >= 0 ? rawSales : null;
   // A una tienda oficial o a Mercado Libre no se les mira el contador: null también para ellos.
   const ownSales = official || soldByMl ? null : sales;

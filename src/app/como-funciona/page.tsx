@@ -28,7 +28,7 @@ export default async function ComoFuncionaPage() {
       <Breadcrumbs items={[{ name: 'Inicio', href: '/' }, { name: 'Cómo funciona' }]} />
       <h1 className="font-heading text-2xl font-bold sm:text-3xl">Cómo funciona ComparaTech</h1>
       <p className="mt-3 text-sm leading-relaxed text-muted">
-        Mostramos precios de tecnología y hogar de Mercado Libre Chile y cómo se han movido en el tiempo. La compra se
+        Mostramos precios de tecnología, hogar y belleza de Mercado Libre Chile y cómo se han movido en el tiempo. La compra se
         hace en Mercado Libre.
       </p>
 

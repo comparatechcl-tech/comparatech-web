@@ -12,7 +12,7 @@ export const maxDuration = 60;
  * pregunta al acortador, sin llegar a Mercado Libre) o, si no se puede, por
  * su nombre (lib/social/deal-notice y deal-notice-review). Lo que está en el
  * sitio sale con su historia lista; lo que falta se agrega con un toque; lo
- * que no es de tecnología se salta. Con un toque más, los precios del aviso
+ * que no es de un tipo que el sitio publica se salta. Con un toque más, los precios del aviso
  * quedan en el sitio (lib/channel-sync).
  * Los links del aviso no se abren: cuentan como clic de afiliado.
  */
@@ -25,7 +25,7 @@ export default function AvisoPage() {
       <h1 className="mt-2 font-heading text-2xl font-bold text-fg">Recomendaciones del canal</h1>
       <p className="mt-1 text-sm text-muted">
         Pega el aviso de recomendaciones del canal de afiliados. Busco cada producto: si está en el sitio, te dejo su
-        historia lista; si falta, lo agregas con un toque; si no es de tecnología, lo salto.
+        historia lista; si falta, lo agregas con un toque; si el sitio no publica ese tipo de producto, lo salto.
       </p>
 
       <ol className="mt-5 list-decimal space-y-1.5 rounded-xl border border-border bg-surface py-4 pl-9 pr-4 text-sm text-fg">

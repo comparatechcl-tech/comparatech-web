@@ -116,7 +116,8 @@ export const SORT_OPTIONS: { value: CandidateSort; label: string }[] = [
 
 /** Motivos de rechazo en un toque. Se guardan en product_candidates.reject_reason. */
 export const REJECT_REASONS = [
-  { value: 'no_es_tecnologia', label: 'No es tecnología' },
+  // El valor queda como está (guardado en la base); la etiqueta, desde que entró belleza (28-11-2026), no.
+  { value: 'no_es_tecnologia', label: 'No es del rubro del sitio' },
   { value: 'muy_barato', label: 'Muy barato' },
   { value: 'accesorio', label: 'Accesorio o repuesto' },
   { value: 'duplicado', label: 'Duplicado' },
