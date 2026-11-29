@@ -49,8 +49,11 @@ const HOUR_MS = 3_600_000;
  * Así el precio guardado nunca tiene mucho más de medio día.
  */
 export const READ_EVERY_MS = 11 * HOUR_MS;
-/** Una lectura que falló se reintenta antes, pero no en la pasada siguiente. */
-export const RETRY_FAILED_MS = 3.5 * HOUR_MS;
+/**
+ * Una lectura que falló se reintenta con el mismo ritmo: a lo más dos veces
+ * al día, como cualquier ficha. Nunca antes.
+ */
+export const RETRY_FAILED_MS = READ_EVERY_MS;
 /** Una ficha que ya quedó en 'error' se prueba una vez al día, por si volvió. */
 export const RETRY_ERROR_MS = 22 * HOUR_MS;
 /** Fallas seguidas con las que una ficha deja de mostrarse (tres días a dos lecturas diarias). */
@@ -115,22 +118,53 @@ export function dueForRead(offer: Pick<StoreOfferRow, 'status' | 'fail_count' | 
   return now - tried >= every;
 }
 
-const BLOCK_RE = /^(bloqueada|robots):/;
+const BLOCK_RE = /^(bloqueada|robots|tienda_bloqueada):/;
+
+/** Lo que se anota en las fichas de una tienda que bloqueó la lectura (lib/store-sync: markStoreBlocked). */
+export const STORE_BLOCK_PREFIX = 'tienda_bloqueada:';
 
 /**
- * Las tiendas que están bloqueando la lectura: todas sus fichas llevan el
- * tope de fallas seguidas y la última fue un bloqueo. A esas no se les pide
- * nada más hasta que una persona lo decida ("Leer de nuevo" en el admin):
- * no se insiste contra un bloqueo. Puro.
+ * Cuánto se espera después de un bloqueo de la tienda (un 403, un 429, una
+ * redirección a una verificación, su robots.txt que no deja o no se pudo
+ * leer) antes de volver a pedirle algo. Antes, solo si una persona lo decide:
+ * "Leer de nuevo" en el admin.
  */
-export function blockingStores(offers: Pick<StoreOfferRow, 'store' | 'status' | 'fail_count' | 'last_error'>[]): Set<string> {
-  const byStore = new Map<string, boolean>();
+export const STORE_BLOCK_HOLD_MS = 7 * 24 * HOUR_MS;
+
+type BlockRow = Pick<StoreOfferRow, 'store' | 'status' | 'fail_count' | 'last_error' | 'tried_at'>;
+
+/**
+ * Las tiendas a las que no se les pide nada. Puro.
+ *
+ * - Si el último intento con la tienda (la ficha intentada más tarde) fue un
+ *   bloqueo, no se le pide nada hasta que pase STORE_BLOCK_HOLD_MS. Una
+ *   lectura buena desde el admin ("Leer de nuevo") pasa a ser el último
+ *   intento y la libera.
+ * - Si todas sus fichas llevan el tope de fallas seguidas y la última fue un
+ *   bloqueo, no se le pide nada hasta que una persona lo decida.
+ *
+ * No se insiste contra un bloqueo.
+ */
+export function blockingStores(offers: BlockRow[], now: number = Date.now()): Set<string> {
+  const allBlocked = new Map<string, boolean>();
+  const latest = new Map<string, { at: number; error: string | null }>();
   for (const offer of offers) {
     if (offer.status === 'pausado') continue;
     const blocked = offer.fail_count >= MAX_FAILS && BLOCK_RE.test(offer.last_error ?? '');
-    byStore.set(offer.store, (byStore.get(offer.store) ?? true) && blocked);
+    allBlocked.set(offer.store, (allBlocked.get(offer.store) ?? true) && blocked);
+    const tried = offer.tried_at ? Date.parse(offer.tried_at) : NaN;
+    if (!Number.isFinite(tried)) continue;
+    const known = latest.get(offer.store);
+    // A igual hora, gana el bloqueo: ante la duda, no se pide.
+    if (!known || tried > known.at || (tried === known.at && BLOCK_RE.test(offer.last_error ?? ''))) {
+      latest.set(offer.store, { at: tried, error: offer.last_error });
+    }
   }
-  return new Set([...byStore].filter(([, blocked]) => blocked).map(([store]) => store));
+  const result = new Set([...allBlocked].filter(([, blocked]) => blocked).map(([store]) => store));
+  for (const [store, last] of latest) {
+    if (BLOCK_RE.test(last.error ?? '') && now - last.at < STORE_BLOCK_HOLD_MS) result.add(store);
+  }
+  return result;
 }
 
 /** Lo que la ficha del sitio muestra de otra tienda. Solo datos que ya son públicos. */
@@ -261,8 +295,34 @@ export async function saveOffer(admin: SupabaseClient, offer: NewOffer): Promise
   return writeResult(error);
 }
 
-export async function patchOffer(admin: SupabaseClient, id: number, patch: Partial<OfferPatch>): Promise<OfferWrite> {
-  const { error } = await admin.from('store_offers').update(patch).eq('id', id);
+/**
+ * Guarda lo leído en una ficha. Con `expected`, solo si la ficha sigue como
+ * estaba cuando se leyó (mismo estado y mismo link): una pausa o un cambio de
+ * link hecho en el admin mientras corría la pasada no se pisa.
+ */
+export async function patchOffer(
+  admin: SupabaseClient,
+  id: number,
+  patch: Partial<OfferPatch>,
+  expected?: Pick<StoreOfferRow, 'status' | 'url'>
+): Promise<OfferWrite> {
+  let query = admin.from('store_offers').update(patch).eq('id', id);
+  if (expected) query = query.eq('status', expected.status).eq('url', expected.url);
+  const { error } = await query;
+  return writeResult(error);
+}
+
+/**
+ * Anota en todas las fichas de una tienda (menos las pausadas) que la tienda
+ * bloqueó la lectura: desde ahí blockingStores no le pide nada hasta que pase
+ * el plazo o una persona lo decida. No suma fallas a cada ficha.
+ */
+export async function markStoreBlocked(admin: SupabaseClient, store: string, detail: string, now: Date): Promise<OfferWrite> {
+  const { error } = await admin
+    .from('store_offers')
+    .update({ tried_at: now.toISOString(), last_error: `${STORE_BLOCK_PREFIX} ${detail}`.slice(0, 300) })
+    .eq('store', store)
+    .neq('status', 'pausado');
   return writeResult(error);
 }
 

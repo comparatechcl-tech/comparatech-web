@@ -4,8 +4,11 @@
  *
  * Lee de a una, con una pausa entre pedidos a la misma tienda, y solo lo que
  * toca (lib/store-offers: dueForRead). No insiste: si una tienda responde con
- * un bloqueo, no se le pide nada más en esa pasada; y si todas sus fichas ya
- * acumularon bloqueos, no se le pide nada hasta que una persona lo decida.
+ * un bloqueo (o no se pudo leer su robots.txt), no se le pide nada más y queda
+ * anotado en sus fichas: no se le vuelve a pedir nada hasta que pase un plazo
+ * largo (STORE_BLOCK_HOLD_MS) o una persona lo decida en el admin.
+ *
+ * Las fichas de productos ocultos o eliminados del sitio no se leen.
  *
  * La llama /api/cron/tiendas. `deps` existe para las pruebas: ahí no hay red.
  */
@@ -16,6 +19,7 @@ import { readRobots, readStorePrice, type RobotsRead, type StoreRead } from '@/l
 import {
   blockingStores,
   dueForRead,
+  markStoreBlocked,
   offerPatchAfterRead,
   patchOffer,
   readAllOffers,
@@ -75,6 +79,8 @@ export interface SyncSummary {
   fallaron: number;
   /** Quedaron para la pasada siguiente (por el tope de cantidad o de tiempo). */
   pendientes: number;
+  /** Fichas de productos ocultos o eliminados del sitio: no se leen. */
+  ocultas: number;
   /** Tiendas a las que no se les pidió nada, o se les dejó de pedir, y por qué. */
   detenidas: Record<string, string>;
   detalle: SyncDetail[];
@@ -87,10 +93,35 @@ export interface SyncResult {
 }
 
 function emptySummary(write: boolean): SyncSummary {
-  return { ok: true, prueba: !write, enlazadas: 0, tocaba: 0, leidas: 0, cambiaron: 0, fallaron: 0, pendientes: 0, detenidas: {}, detalle: [] };
+  return { ok: true, prueba: !write, enlazadas: 0, tocaba: 0, leidas: 0, cambiaron: 0, fallaron: 0, pendientes: 0, ocultas: 0, detenidas: {}, detalle: [] };
 }
 
 const visible = (status: string, price: number | null) => status === 'activo' && price !== null;
+
+type DbError = { message: string } | null;
+
+/**
+ * Los productos de esos ids que el sitio no muestra: ocultos, eliminados o
+ * que ya no existen. null si no se pudo saber (ante la duda, no se lee nada).
+ */
+export async function unlistedProducts(admin: SupabaseClient, productIds: string[]): Promise<Set<string> | null> {
+  const listed = new Set<string>();
+  try {
+    for (let i = 0; i < productIds.length; i += 100) {
+      const { data, error } = (await admin
+        .from('products')
+        .select('id, is_hidden, deleted_at')
+        .in('id', productIds.slice(i, i + 100))) as { data: unknown; error: DbError };
+      if (error) return null;
+      for (const row of (data ?? []) as { id: string; is_hidden: boolean | null; deleted_at: string | null }[]) {
+        if (!row.is_hidden && !row.deleted_at) listed.add(row.id);
+      }
+    }
+  } catch {
+    return null;
+  }
+  return new Set(productIds.filter((id) => !listed.has(id)));
+}
 
 export async function syncStoreOffers(admin: SupabaseClient, options: SyncOptions, deps: SyncDeps = REAL_DEPS): Promise<SyncResult> {
   const summary = emptySummary(options.write);
@@ -106,9 +137,15 @@ export async function syncStoreOffers(admin: SupabaseClient, options: SyncOption
   }
   summary.enlazadas = all.rows.length;
 
-  const blocking = blockingStores(all.rows);
-  const due = all.rows
-    .filter((offer) => dueForRead(offer, nowMs))
+  const blocking = blockingStores(all.rows, nowMs);
+  const dueAll = all.rows.filter((offer) => dueForRead(offer, nowMs));
+  const unlisted = dueAll.length > 0 ? await unlistedProducts(admin, [...new Set(dueAll.map((o) => o.product_id))]) : new Set<string>();
+  if (!unlisted) {
+    return { summary: { ...summary, ok: false, error: 'No se pudo saber qué productos están ocultos: no se lee nada en esta pasada.' }, changedProductIds: [] };
+  }
+  summary.ocultas = dueAll.filter((offer) => unlisted.has(offer.product_id)).length;
+  const due = dueAll
+    .filter((offer) => !unlisted.has(offer.product_id))
     // Primero lo que lleva más tiempo sin intentarse; lo nunca intentado, antes que todo.
     .sort((a, b) => (a.tried_at ? Date.parse(a.tried_at) : 0) - (b.tried_at ? Date.parse(b.tried_at) : 0));
   summary.tocaba = due.length;
@@ -116,6 +153,15 @@ export async function syncStoreOffers(admin: SupabaseClient, options: SyncOption
   const robots = new Map<string, string>();
   const lastRequest = new Map<string, number>();
   let taken = 0;
+
+  /** Anota el bloqueo en las fichas de la tienda. false si no se pudo guardar (la pasada se corta). */
+  const blockStore = async (storeKey: string, detail: string): Promise<boolean> => {
+    const saved = await markStoreBlocked(admin, storeKey, detail, options.now);
+    if (saved.ok) return true;
+    summary.ok = false;
+    summary.error = saved.error;
+    return false;
+  };
 
   for (const offer of due) {
     const store = getStore(offer.store);
@@ -125,7 +171,7 @@ export async function syncStoreOffers(admin: SupabaseClient, options: SyncOption
     }
     if (summary.detenidas[store.key]) continue;
     if (blocking.has(store.key)) {
-      summary.detenidas[store.key] = 'Viene bloqueando la lectura: no se le pide nada hasta que se decida en el admin.';
+      summary.detenidas[store.key] = 'Viene bloqueando la lectura: no se le pide nada hasta que pase el plazo o se decida en el admin (Leer de nuevo).';
       continue;
     }
     if (taken >= limit || deps.clock() >= deadline) {
@@ -136,7 +182,9 @@ export async function syncStoreOffers(admin: SupabaseClient, options: SyncOption
     if (!robots.has(store.key)) {
       const read = await deps.readRobots(store);
       if (!read.ok) {
-        summary.detenidas[store.key] = `No se pudo leer su robots.txt (${read.detail}): no se le pide nada en esta pasada.`;
+        // Sin saber qué permite, no se le pide ninguna ficha; y cuenta como un bloqueo de la tienda.
+        summary.detenidas[store.key] = `No se pudo leer su robots.txt (${read.detail}): no se le pide nada hasta que pase el plazo o se decida en el admin.`;
+        if (options.write && !(await blockStore(store.key, `robots.txt: ${read.detail}`))) break;
         continue;
       }
       robots.set(store.key, read.txt);
@@ -166,7 +214,8 @@ export async function syncStoreOffers(admin: SupabaseClient, options: SyncOption
     });
 
     if (options.write) {
-      const saved = await patchOffer(admin, offer.id, patch);
+      // Solo si la ficha sigue como se leyó: una pausa o un link nuevo del admin no se pisa.
+      const saved = await patchOffer(admin, offer.id, patch, { status: offer.status, url: offer.url });
       if (!saved.ok) {
         summary.ok = false;
         summary.error = saved.error;
@@ -174,9 +223,10 @@ export async function syncStoreOffers(admin: SupabaseClient, options: SyncOption
       }
     }
 
-    // Un bloqueo es de la tienda entera: no se sigue probando con sus otras fichas.
+    // Un bloqueo es de la tienda entera: no se sigue probando con sus otras fichas, y queda anotado.
     if (!read.ok && (read.reason === 'bloqueada' || read.reason === 'robots')) {
-      summary.detenidas[store.key] = `Respondió con un bloqueo (${read.detail}): no se le pide nada más en esta pasada.`;
+      summary.detenidas[store.key] = `Respondió con un bloqueo (${read.detail}): no se le pide nada hasta que pase el plazo o se decida en el admin.`;
+      if (options.write && !(await blockStore(store.key, `${read.reason}: ${read.detail}`))) break;
     }
   }
 

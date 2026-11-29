@@ -7,6 +7,8 @@ import {
   READ_EVERY_MS,
   RETRY_ERROR_MS,
   RETRY_FAILED_MS,
+  STORE_BLOCK_HOLD_MS,
+  STORE_BLOCK_PREFIX,
   blockingStores,
   dueForRead,
   offerPatchAfterRead,
@@ -113,31 +115,60 @@ describe('dueForRead', () => {
     expect(dueForRead(row({ tried_at: ago(READ_EVERY_MS) }), now)).toBe(true);
   });
 
-  it('una que falló se reintenta antes; una en error, una vez al día', () => {
-    expect(dueForRead(row({ fail_count: 1, tried_at: ago(RETRY_FAILED_MS - 60_000) }), now)).toBe(false);
-    expect(dueForRead(row({ fail_count: 1, tried_at: ago(RETRY_FAILED_MS) }), now)).toBe(true);
-    expect(dueForRead(row({ status: 'error', fail_count: 6, tried_at: ago(RETRY_FAILED_MS) }), now)).toBe(false);
+  it('una que falló no se reintenta antes: a lo más dos veces al día; una en error, una vez al día', () => {
+    expect(RETRY_FAILED_MS).toBeGreaterThanOrEqual(READ_EVERY_MS);
+    expect(dueForRead(row({ fail_count: 1, tried_at: ago(3.5 * 3_600_000) }), now)).toBe(false);
+    expect(dueForRead(row({ fail_count: 1, tried_at: ago(READ_EVERY_MS - 60_000) }), now)).toBe(false);
+    expect(dueForRead(row({ fail_count: 1, tried_at: ago(READ_EVERY_MS) }), now)).toBe(true);
+    expect(dueForRead(row({ status: 'error', fail_count: 6, tried_at: ago(READ_EVERY_MS) }), now)).toBe(false);
     expect(dueForRead(row({ status: 'error', fail_count: 6, tried_at: ago(RETRY_ERROR_MS) }), now)).toBe(true);
+  });
+
+  it('en un día, una ficha que falla siempre se pide a lo más dos veces (pasadas cada 2 horas)', () => {
+    let state = row({ tried_at: null });
+    let reads = 0;
+    for (let t = now; t < now + 24 * 3_600_000; t += 2 * 3_600_000) {
+      if (!dueForRead(state, t)) continue;
+      reads += 1;
+      state = { ...state, ...offerPatchAfterRead(state, fail('error'), new Date(t)) };
+    }
+    expect(reads).toBeLessThanOrEqual(2);
   });
 });
 
 describe('blockingStores', () => {
-  it('una tienda está bloqueando solo si todas sus fichas acumulan bloqueos', () => {
-    const blocked = { status: 'error' as const, fail_count: MAX_FAILS, last_error: 'bloqueada: la tienda respondió 403' };
-    expect([...blockingStores([row(blocked), row({ id: 2, ...blocked })])]).toEqual(['paris']);
-    // Una sola ficha que se lee bien basta para seguir.
-    expect(blockingStores([row(blocked), row({ id: 2 })]).size).toBe(0);
+  const now = NOW.getTime();
+  const ago = (ms: number) => new Date(now - ms).toISOString();
+
+  it('una tienda está bloqueando si todas sus fichas acumulan bloqueos, aunque haya pasado el plazo', () => {
+    const blocked = { status: 'error' as const, fail_count: MAX_FAILS, last_error: 'bloqueada: la tienda respondió 403', tried_at: ago(30 * 86_400_000) };
+    expect([...blockingStores([row(blocked), row({ id: 2, ...blocked })], now)]).toEqual(['paris']);
+    // Una ficha que se leyó bien después del último bloqueo basta para seguir.
+    expect(blockingStores([row(blocked), row({ id: 2, tried_at: ago(3_600_000) })], now).size).toBe(0);
     // Fallas que no son un bloqueo (la ficha cambió de forma) no detienen la tienda.
-    expect(blockingStores([row({ ...blocked, last_error: 'sin_precio: no trae precio' })]).size).toBe(0);
-    // Pocas fallas todavía no.
-    expect(blockingStores([row({ ...blocked, fail_count: MAX_FAILS - 1 })]).size).toBe(0);
+    expect(blockingStores([row({ ...blocked, last_error: 'sin_precio: no trae precio' })], now).size).toBe(0);
+    // Pocas fallas, y hace más del plazo, todavía no.
+    expect(blockingStores([row({ ...blocked, fail_count: MAX_FAILS - 1 })], now).size).toBe(0);
+  });
+
+  it('si el último intento con la tienda fue un bloqueo, no se le pide nada hasta que pase el plazo', () => {
+    const marked = { last_error: `${STORE_BLOCK_PREFIX} bloqueada: la tienda respondió 429`, tried_at: ago(2 * 86_400_000) };
+    expect([...blockingStores([row(marked), row({ id: 2, ...marked })], now)]).toEqual(['paris']);
+    // Con una sola falla de bloqueo ya basta: no hace falta llegar al tope.
+    expect([...blockingStores([row({ last_error: 'bloqueada: 403', fail_count: 1, tried_at: ago(3_600_000) }), row({ id: 2, tried_at: ago(5 * 3_600_000) })], now)]).toEqual(['paris']);
+    // Pasado el plazo se vuelve a probar.
+    expect(blockingStores([row({ ...marked, tried_at: ago(STORE_BLOCK_HOLD_MS) })], now).size).toBe(0);
+    // Una lectura buena posterior ("Leer de nuevo" en el admin) la libera.
+    expect(blockingStores([row(marked), row({ id: 2, ...marked, last_error: null, tried_at: ago(60_000) })], now).size).toBe(0);
+    // A igual hora, gana el bloqueo.
+    expect([...blockingStores([row({ id: 2, tried_at: marked.tried_at }), row(marked)], now)]).toEqual(['paris']);
   });
 
   it('mira cada tienda por separado y no cuenta las fichas en pausa', () => {
     const blocked = { status: 'error' as const, fail_count: MAX_FAILS, last_error: 'robots: no deja' };
-    const offers = [row(blocked), row({ id: 2, store: 'maconline' }), row({ id: 3, status: 'pausado', fail_count: 0 })];
-    expect([...blockingStores(offers)]).toEqual(['paris']);
-    expect(blockingStores([row({ status: 'pausado' })]).size).toBe(0);
+    const offers = [row(blocked), row({ id: 2, store: 'maconline' }), row({ id: 3, status: 'pausado', fail_count: 0, tried_at: ago(60_000) })];
+    expect([...blockingStores(offers, now)]).toEqual(['paris']);
+    expect(blockingStores([row({ status: 'pausado', last_error: 'bloqueada: 403' })], now).size).toBe(0);
   });
 });
 

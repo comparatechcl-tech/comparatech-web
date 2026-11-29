@@ -35,10 +35,35 @@ function offer(id: number, over: Partial<StoreOfferRow> = {}): StoreOfferRow {
   };
 }
 
-function fakeAdmin(rows: StoreOfferRow[], opts: { readError?: { code?: string; message: string }; writeError?: string } = {}) {
+interface FakeOpts {
+  readError?: { code?: string; message: string };
+  writeError?: string;
+  /** Productos ocultos o eliminados, por id. */
+  hidden?: Record<string, 'is_hidden' | 'deleted_at' | 'gone'>;
+  productsError?: string;
+  /** Cambios hechos en el admin mientras corre la pasada (ya están en la base cuando la pasada escribe). */
+  meanwhile?: Record<number, Partial<StoreOfferRow>>;
+}
+
+function fakeAdmin(rows: StoreOfferRow[], opts: FakeOpts = {}) {
   const updates: Array<{ id: number; patch: Record<string, unknown> }> = [];
+  const storeMarks: Array<{ store: string; patch: Record<string, unknown>; filters: Array<[string, string, unknown]> }> = [];
+  const db = new Map(rows.map((r) => [r.id, { ...r, ...(opts.meanwhile?.[r.id] ?? {}) }]));
   const admin = {
     from(table: string) {
+      if (table === 'products') {
+        return {
+          select: () => ({
+            in: async (_column: string, ids: string[]) => {
+              if (opts.productsError) return { data: null, error: { message: opts.productsError } };
+              const data = ids
+                .filter((id) => opts.hidden?.[id] !== 'gone')
+                .map((id) => ({ id, is_hidden: opts.hidden?.[id] === 'is_hidden', deleted_at: opts.hidden?.[id] === 'deleted_at' ? OLD : null }));
+              return { data, error: null };
+            },
+          }),
+        };
+      }
       if (table !== 'store_offers') throw new Error(`tabla inesperada: ${table}`);
       return {
         select: () => ({
@@ -47,17 +72,38 @@ function fakeAdmin(rows: StoreOfferRow[], opts: { readError?: { code?: string; m
               opts.readError ? { data: null, error: opts.readError } : { data: rows.slice(from, to + 1), error: null },
           }),
         }),
-        update: (patch: Record<string, unknown>) => ({
-          eq: async (_column: string, id: number) => {
-            if (opts.writeError) return { error: { message: opts.writeError } };
-            updates.push({ id, patch });
-            return { error: null };
-          },
-        }),
+        update: (patch: Record<string, unknown>) => {
+          const filters: Array<[string, string, unknown]> = [];
+          const query = {
+            eq: (column: string, value: unknown) => {
+              filters.push(['eq', column, value]);
+              return query;
+            },
+            neq: (column: string, value: unknown) => {
+              filters.push(['neq', column, value]);
+              return query;
+            },
+            then: (resolve: (r: unknown) => unknown) => {
+              if (opts.writeError) return Promise.resolve({ error: { message: opts.writeError } }).then(resolve);
+              const byId = filters.find(([op, c]) => op === 'eq' && c === 'id');
+              if (byId) {
+                const current = db.get(byId[2] as number) as unknown as Record<string, unknown> | undefined;
+                // Como la base: la escritura solo toca la fila si calzan todos los filtros.
+                const matches = current && filters.every(([op, c, v]) => op !== 'eq' || current[c] === v);
+                if (matches) updates.push({ id: byId[2] as number, patch });
+              } else {
+                const store = filters.find(([op, c]) => op === 'eq' && c === 'store');
+                storeMarks.push({ store: String(store?.[2]), patch, filters });
+              }
+              return Promise.resolve({ error: null }).then(resolve);
+            },
+          };
+          return query;
+        },
       };
     },
   } as unknown as SupabaseClient;
-  return { admin, updates };
+  return { admin, updates, storeMarks };
 }
 
 function ok(price: number, available = true): StoreRead {
@@ -122,7 +168,7 @@ describe('syncStoreOffers', () => {
 
   it('un bloqueo corta la pasada para esa tienda: no se prueba con sus otras fichas', async () => {
     const rows = [offer(1), offer(2), offer(3), offer(4, { store: 'maconline', url: 'https://www.maconline.com/products/airpods-pro-3' })];
-    const { admin, updates } = fakeAdmin(rows);
+    const { admin, updates, storeMarks } = fakeAdmin(rows);
     const { deps } = fakeDeps((url) =>
       url.includes('paris.cl') ? { ok: false, reason: 'bloqueada', detail: 'la tienda respondió 403' } : ok(249_990)
     );
@@ -134,9 +180,49 @@ describe('syncStoreOffers', () => {
     expect(summary.fallaron).toBe(1);
     expect(summary.detenidas.paris).toContain('bloqueo');
     expect(summary.detenidas.maconline).toBeUndefined();
-    // La falla quedó anotada en esa ficha; las otras dos de Paris no se tocaron.
+    // La falla quedó anotada en esa ficha; las otras dos de Paris no se leyeron.
     expect(updates.map((u) => u.id).sort()).toEqual([1, 4]);
     expect(updates.find((u) => u.id === 1)?.patch).toMatchObject({ fail_count: 1, status: 'activo' });
+    // Y el bloqueo quedó anotado en las fichas de la tienda (menos las pausadas), no solo en esta pasada.
+    expect(storeMarks).toHaveLength(1);
+    expect(storeMarks[0].store).toBe('paris');
+    expect(storeMarks[0].filters).toContainEqual(['neq', 'status', 'pausado']);
+    expect(storeMarks[0].patch).toMatchObject({ tried_at: NOW.toISOString() });
+    expect(String(storeMarks[0].patch.last_error)).toMatch(/^tienda_bloqueada: bloqueada: la tienda respondió 403/);
+  });
+
+  it('después de un bloqueo, la pasada siguiente no le pide nada a esa tienda (ni el robots.txt)', async () => {
+    const rows = [offer(1), offer(2)];
+    const first = fakeAdmin(rows);
+    const { deps } = fakeDeps(() => ({ ok: false, reason: 'bloqueada', detail: 'la tienda respondió 429' }));
+    await syncStoreOffers(first.admin, { now: NOW, write: true }, deps);
+    // Lo que quedó en la base después de la pasada.
+    const saved = rows.map((row) => ({
+      ...row,
+      ...(first.updates.find((u) => u.id === row.id)?.patch ?? {}),
+      ...first.storeMarks[0].patch,
+    })) as StoreOfferRow[];
+
+    const later = new Date(NOW.getTime() + 24 * 3_600_000);
+    const next = fakeDeps(() => ok(100_000));
+    const { summary } = await syncStoreOffers(fakeAdmin(saved).admin, { now: later, write: true }, next.deps);
+    expect(next.deps.readRobots).not.toHaveBeenCalled();
+    expect(next.deps.readStorePrice).not.toHaveBeenCalled();
+    expect(summary.detenidas.paris).toContain('bloqueando');
+
+    // Pasado el plazo largo, se vuelve a probar.
+    const muchLater = new Date(NOW.getTime() + 8 * 24 * 3_600_000);
+    const third = fakeDeps(() => ok(100_000));
+    await syncStoreOffers(fakeAdmin(saved).admin, { now: muchLater, write: true }, third.deps);
+    expect(third.deps.readStorePrice).toHaveBeenCalled();
+  });
+
+  it('en modo prueba un bloqueo no se anota en la base', async () => {
+    const { admin, storeMarks, updates } = fakeAdmin([offer(1)]);
+    const { deps } = fakeDeps(() => ({ ok: false, reason: 'bloqueada', detail: '403' }));
+    await syncStoreOffers(admin, { now: NOW, write: false }, deps);
+    expect(storeMarks).toEqual([]);
+    expect(updates).toEqual([]);
   });
 
   it('a una tienda que viene bloqueando no se le pide nada, ni el robots.txt', async () => {
@@ -151,13 +237,47 @@ describe('syncStoreOffers', () => {
     expect(updates).toEqual([]);
   });
 
-  it('si no se pudo leer el robots.txt de una tienda, no se le pide ninguna ficha', async () => {
-    const { admin } = fakeAdmin([offer(1), offer(2)]);
+  it('si no se pudo leer el robots.txt de una tienda, no se le pide ninguna ficha y cuenta como un bloqueo', async () => {
+    const { admin, storeMarks } = fakeAdmin([offer(1), offer(2)]);
     const { deps } = fakeDeps(() => ok(1), false);
     const { summary } = await syncStoreOffers(admin, { now: NOW, write: true }, deps);
     expect(deps.readRobots).toHaveBeenCalledTimes(1);
     expect(deps.readStorePrice).not.toHaveBeenCalled();
     expect(summary.detenidas.paris).toContain('robots.txt');
+    expect(storeMarks).toHaveLength(1);
+    expect(String(storeMarks[0].patch.last_error)).toContain('robots.txt');
+  });
+
+  it('no lee las fichas de productos ocultos, eliminados o que ya no existen', async () => {
+    const rows = [offer(1), offer(2), offer(3), offer(4)];
+    const { admin } = fakeAdmin(rows, {
+      hidden: { [rows[0].product_id]: 'is_hidden', [rows[1].product_id]: 'deleted_at', [rows[2].product_id]: 'gone' },
+    });
+    const { deps } = fakeDeps(() => ok(100_000));
+    const { summary } = await syncStoreOffers(admin, { now: NOW, write: true }, deps);
+    expect(deps.readStorePrice).toHaveBeenCalledTimes(1);
+    expect(deps.readStorePrice.mock.calls[0][0]).toBe(rows[3].url);
+    expect(summary).toMatchObject({ tocaba: 1, leidas: 1, ocultas: 3 });
+  });
+
+  it('si no se puede saber qué productos están ocultos, no lee nada', async () => {
+    const { admin } = fakeAdmin([offer(1)], { productsError: 'caída' });
+    const { deps } = fakeDeps(() => ok(1));
+    const { summary } = await syncStoreOffers(admin, { now: NOW, write: true }, deps);
+    expect(summary.ok).toBe(false);
+    expect(deps.readRobots).not.toHaveBeenCalled();
+    expect(deps.readStorePrice).not.toHaveBeenCalled();
+  });
+
+  it('no pisa una pausa ni un link nuevo hechos en el admin mientras corría la pasada', async () => {
+    const rows = [offer(1), offer(2), offer(3)];
+    const { admin, updates } = fakeAdmin(rows, {
+      meanwhile: { 1: { status: 'pausado' }, 2: { url: 'https://www.paris.cl/otra-ficha-MK9.html' } },
+    });
+    const { deps } = fakeDeps(() => ok(90_000));
+    const { summary } = await syncStoreOffers(admin, { now: NOW, write: true }, deps);
+    expect(summary.leidas).toBe(3);
+    expect(updates.map((u) => u.id)).toEqual([3]);
   });
 
   it('respeta el tope de la pasada y deja el resto para la siguiente, partiendo por lo más atrasado', async () => {
