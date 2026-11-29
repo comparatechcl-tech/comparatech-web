@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ExternalLink, EyeOff, Eye, Trash2, RefreshCw, Pencil, Pin, Loader2, Tag, Clapperboard } from 'lucide-react';
 import { Product, RrssStatus } from '@/lib/types';
 import { formatCLP, formatDayMonth, formatTimeAgo } from '@/lib/format';
-import { priceState } from '@/lib/price-freshness';
+import { priceCheckedWithin, priceState } from '@/lib/price-freshness';
 import { commissionText } from '@/lib/commission';
 import { mlProductUrl } from '@/lib/ml-urls';
 import { buyUrl } from '@/lib/outbound';
@@ -22,7 +22,7 @@ import { deleteProduct, setProductHidden, setRrssStatus, type SocialChannel } fr
 import { SocialKit } from './SocialKit';
 import { EditProductDrawer } from './EditProductDrawer';
 import { ManualPriceForm, PRICE_BUTTON, type SavedPrice } from '../precios/ManualPriceForm';
-import { buildVideosNow } from '../videos/build';
+import { requestProductVideo } from '../videos/build';
 
 /**
  * Lo que el admin lee de cada producto. Sin description ni specs: son lo
@@ -111,6 +111,8 @@ export function ProductAdminCard({
   const [justPriced, setJustPriced] = useState(false);
   const [videoNotice, setVideoNotice] = useState<string | null>(null);
   const freshness = priceState(product.price_checked_at);
+  /** Historias y videos piden menos de 6 horas (lib/social: maxPriceAgeMs), no las 12 de "precio de hoy". */
+  const freshForSocial = priceCheckedWithin(product.price_checked_at, 6 * 3600_000);
   const commission = commissionText(product.price, product.ml_root_category ?? null);
 
   const discount = discountPercent(product);
@@ -249,18 +251,22 @@ export function ProductAdminCard({
     setVideoNotice(null);
   }
 
-  /** Le pide a GitHub que arme ya los videos del día (los que el sitio propone, este incluido si califica). */
+  /**
+   * Anota que el dueño quiere el video de ESTE producto (va primero en el plan,
+   * sin mirar su puntaje) y le pide a GitHub que arme ya.
+   */
   function handleRequestVideo() {
     setVideoNotice(null);
     run('video', async () => {
-      const result = await buildVideosNow();
+      const result = await requestProductVideo(product.id);
       if (!result.ok) {
         setVideoNotice(result.error);
         return;
       }
-      if (result.test) setVideoNotice(`Copia de prueba: habría ${result.pending} por armar; no se pidió nada.`);
-      else if (result.requested) setVideoNotice('Pedido. En unos minutos aparece en la pestaña Videos para subirlo.');
-      else setVideoNotice('No hay videos nuevos por armar ahora: el de este producto ya existe o salió hace poco.');
+      if (result.test) setVideoNotice('Copia de prueba: quedó anotado, pero acá no se le pide nada a GitHub.');
+      else if (result.requested) setVideoNotice('Pedido. En unos minutos aparece primero en la pestaña Videos, para subirlo.');
+      else if (result.already) setVideoNotice('Ya estaba pedido hoy: sale en la próxima pasada de videos.');
+      else setVideoNotice('Quedó pedido. GitHub ya estaba armando: sale en esa pasada o en la siguiente.');
     });
   }
 
@@ -513,11 +519,11 @@ export function ProductAdminCard({
               }}
             />
           )}
-          {justPriced && (
+          {(justPriced || freshForSocial) && (
             <div className="rounded-lg border border-accent/40 bg-accent/5 px-3 py-2.5 text-xs text-fg">
               <p>
-                Con el precio de hoy guardado, este producto entra solo a <strong>Historias de hoy</strong> y al próximo
-                reel automático (12:30 o 15:30), salvo que ya se haya publicado en los últimos días.
+                Con el precio revisado hace menos de 6 horas, este producto está en <strong>Historias de hoy</strong>.
+                Para el video, pídelo acá: va primero en la próxima pasada, sin esperar a que el plan lo elija.
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Link
@@ -533,7 +539,7 @@ export function ProductAdminCard({
                   className={`${PRICE_BUTTON} min-h-9 border border-border bg-surface text-fg hover:border-accent`}
                 >
                   <Clapperboard size={14} aria-hidden />
-                  {pending === 'video' ? 'Pidiendo…' : 'Armar el video ahora'}
+                  {pending === 'video' ? 'Pidiendo…' : 'Pedir el video de este producto'}
                 </button>
               </div>
               {videoNotice && <p className="mt-2 text-muted">{videoNotice}</p>}

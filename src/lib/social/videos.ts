@@ -15,6 +15,12 @@ import { mlCheckUrl, postedPriceShift } from '@/lib/social/live-price';
 import { priceOnlyKnown } from '@/lib/price-freshness';
 import { NETWORK_RULES, VIDEO_MARK } from '@/lib/social/networks';
 import {
+  VIDEO_REQUEST_CHANNEL,
+  VIDEO_REQUEST_HOURS,
+  VIDEO_REQUEST_MARK,
+  VIDEO_REQUEST_STATUS,
+} from '@/lib/social/video-request';
+import {
   GAMING_EMPHASIS,
   evidenceDrop,
   isOnSale,
@@ -549,6 +555,29 @@ async function readVideoMarkRows(admin: SupabaseClient, since: Date): Promise<Ma
   return (data ?? []) as MarkRow[];
 }
 
+/**
+ * Los productos con un video pedido desde Productos desde `since`
+ * (VIDEO_REQUEST_MARK). Sin la tabla, ninguno. Un error de lectura no voltea
+ * el plan: se arma sin pedidos y queda en el log.
+ */
+export async function readVideoRequests(admin: SupabaseClient, since: Date): Promise<Set<string>> {
+  const { data, error } = await admin
+    .from('social_posts')
+    .select('product_id')
+    .eq('channel', VIDEO_REQUEST_CHANNEL)
+    .eq('caption', VIDEO_REQUEST_MARK)
+    .eq('status', VIDEO_REQUEST_STATUS)
+    .gte('posted_at', since.toISOString())
+    .limit(200);
+  if (error) {
+    if (!isMissingSchemaError(error)) console.error(`[videos] no se pudieron leer los videos pedidos: ${error.message}`);
+    return new Set();
+  }
+  const ids = new Set<string>();
+  for (const row of (data ?? []) as { product_id: string | null }[]) if (row.product_id) ids.add(row.product_id);
+  return ids;
+}
+
 function isVideoNetwork(channel: string): channel is VideoNetwork {
   return (VIDEO_NETWORKS as readonly string[]).includes(channel);
 }
@@ -698,8 +727,22 @@ export async function readVideoPicks(admin: SupabaseClient, now: Date, n: number
   const published = await readPublishedAnyFormat(admin, new Date(now.getTime() - ANY_FORMAT_REPEAT_DAYS * DAY_MS));
   for (const id of stillPublished(published, read.rows)) skip.add(id);
 
+  // Lo que el dueño pidió desde Productos va primero, sin mirar su puntaje ni
+  // si salió hace poco en otro formato: es su elección. Igual tiene que tener
+  // el precio de hoy revisado a mano (pickByRules lo exige) y una foto; y lo
+  // ya subido como video no se vuelve a armar.
+  const requested = await readVideoRequests(admin, new Date(now.getTime() - VIDEO_REQUEST_HOURS * 3600_000));
+  const wanted = read.rows.filter((p) => requested.has(p.id) && !marks.has(p.id) && videoPhoto(p.image_url));
   const evidence = await readSocialEvidence(admin, read.rows, now, skip);
-  const picked = pickByRules(read.rows, { now, recentlyPosted: skip, evidence }, { ...VIDEO_RULES, maxPosts: max });
+  const first = pickByRules(wanted, { now, recentlyPosted: new Set(), evidence }, { ...VIDEO_RULES, maxPosts: max }).filter(
+    (pick) => priceOnlyKnown(pick.product)
+  );
+  for (const pick of first) skip.add(pick.product.id);
+  const rest =
+    first.length < max
+      ? pickByRules(read.rows, { now, recentlyPosted: skip, evidence }, { ...VIDEO_RULES, maxPosts: max - first.length })
+      : [];
+  const picked = [...first, ...rest];
 
   const date = chileDateKey(now);
   const stored = picked.length > 0 ? await listVideoFolder(admin, date) : [];

@@ -855,6 +855,45 @@ describe('readVideoPicks', () => {
     expect(Math.max(...perCategory.values())).toBeLessThanOrEqual(2);
   });
 
+  it('un video pedido desde Productos va primero, aunque su puntaje sea bajo, y no se repite si ya se subió', async () => {
+    // Una consola sin descuento ni baja, con el precio revisado a mano: por
+    // puntaje no entraría entre diez ofertas fuertes.
+    const wanted = strong({
+      name: 'Consola Nintendo Switch 2',
+      brand: 'Nintendo',
+      category: 'gaming',
+      price: 589_990,
+      original_price: null,
+      offer_info: { free_shipping: false, is_full: false, source: 'manual' } as SocialProduct['offer_info'],
+    });
+    const uploaded = strong({ offer_info: { free_shipping: false, is_full: false, source: 'manual' } as SocialProduct['offer_info'] });
+    // Las demás también revisadas a mano (como todo desde el 23-11-2026): entre ellas gana el puntaje.
+    const byHand = many().map((p) => ({ ...p, offer_info: { ...p.offer_info, source: 'manual' } as SocialProduct['offer_info'] }));
+    const rows = [...byHand, wanted, uploaded];
+    catalog(rows);
+    const request = (productId: string) => ({
+      product_id: productId,
+      channel: 'instagram',
+      caption: 'video-pedido',
+      status: 'borrador',
+      posted_price: 589_990,
+      posted_at: hoursAgo(1),
+    });
+    const { admin } = fakeSite({
+      posts: [request(wanted.id), request(uploaded.id), videoMark(uploaded.id, 'tiktok', hoursAgo(2))],
+    });
+
+    const plan = await readVideoPicks(admin, NOW);
+    expect(plan.picks).toHaveLength(4);
+    expect(plan.picks[0].product.id).toBe(wanted.id);
+    expect(plan.picks[0].discount).toBe(0);
+    // Lo ya subido como video no se vuelve a armar, pedido o no.
+    expect(plan.picks.map((pick) => pick.product.id)).not.toContain(uploaded.id);
+    // Un pedido de ayer ya no cuenta.
+    const { admin: stale } = fakeSite({ posts: [{ ...request(wanted.id), posted_at: hoursAgo(25) }] });
+    expect((await readVideoPicks(stale, NOW)).picks.map((pick) => pick.product.id)).not.toContain(wanted.id);
+  });
+
   it('acepta pedir entre uno y seis', async () => {
     catalog(many());
     const { admin } = fakeSite();

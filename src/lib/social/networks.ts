@@ -9,6 +9,7 @@ import { socialProductName } from '@/lib/content/social-name';
 import { MIN_INTEREST_POINTS, floorPoints, meetsInterestFloor, type InterestScore } from '@/lib/social/interest';
 import { piecePath, snapshotOf } from '@/lib/social/piece-url';
 import { CAROUSEL_MARK, POPULAR_CAROUSEL_MARK } from '@/lib/social/carousel-marks';
+import { VIDEO_REQUEST_MARK } from '@/lib/social/video-request';
 import {
   TELEGRAM_RULES,
   isOnSale,
@@ -80,6 +81,8 @@ export const NO_PRICE_STORY_MARK = 'historia-sin-precio';
  */
 export const VIDEO_MARK = 'video';
 
+/** La marca de un video pedido desde Productos (lib/social/video-request): también es una marca a mano. */
+
 /**
  * Marcas (en `caption`) de los carruseles subidos a mano desde el admin, una
  * fila por producto (lib/social/carousel-marks): el de bajas y el de "lo más
@@ -87,7 +90,14 @@ export const VIDEO_MARK = 'video';
  */
 export { CAROUSEL_MARK, POPULAR_CAROUSEL_MARK };
 
-const HAND_MARKS: ReadonlySet<string> = new Set([STORY_MARK, NO_PRICE_STORY_MARK, VIDEO_MARK, CAROUSEL_MARK, POPULAR_CAROUSEL_MARK]);
+const HAND_MARKS: ReadonlySet<string> = new Set([
+  STORY_MARK,
+  NO_PRICE_STORY_MARK,
+  VIDEO_MARK,
+  VIDEO_REQUEST_MARK,
+  CAROUSEL_MARK,
+  POPULAR_CAROUSEL_MARK,
+]);
 
 /**
  * ¿La fila es una marca hecha a mano (historia con o sin precio, video o
