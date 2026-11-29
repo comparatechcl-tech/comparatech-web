@@ -17,8 +17,10 @@ import { dispatchVideoBuild, videoDispatchToken, type DispatchFailure, type Disp
 export interface BuildRequest {
   /** false solo si se quiso pedir y GitHub no lo aceptó (o falló leer el plan). */
   ok: boolean;
-  /** Se le pidió a GitHub que arme los videos. */
+  /** Se le pidió a GitHub que arme los videos (y lo aceptó). */
   pedido: boolean;
+  /** Se le hizo el pedido a GitHub, lo haya aceptado o no: cuenta para el tope de pedidos. */
+  intento?: true;
   /** Videos que el sitio propone ahora y todavía no están armados. */
   porArmar: number;
   /** Por qué no se pidió, o por qué falló. */
@@ -37,8 +39,9 @@ export const REQUESTS_WINDOW_MS = 3 * 3_600_000;
 
 /**
  * ¿La pasada automática está corriendo (pg_cron, migración 0023)? Se sabe por
- * la bitácora: cada pasada del sitio publicado queda anotada. Ante cualquier
- * duda, false. Nunca lanza.
+ * la bitácora: cada pasada del sitio publicado queda anotada. Solo cuentan
+ * las que terminaron bien: una pasada que falla no está armando nada. Ante
+ * cualquier duda, false. Nunca lanza.
  */
 export async function videoCronActive(admin: SupabaseClient, now: Date): Promise<boolean> {
   try {
@@ -46,6 +49,7 @@ export async function videoCronActive(admin: SupabaseClient, now: Date): Promise
       .from('cron_runs')
       .select('id')
       .eq('job', VIDEOS_JOB)
+      .eq('ok', true)
       .gte('started_at', new Date(now.getTime() - ACTIVE_WINDOW_MS).toISOString())
       .limit(1);
     return !error && Array.isArray(data) && data.length > 0;
@@ -54,14 +58,18 @@ export async function videoCronActive(admin: SupabaseClient, now: Date): Promise
   }
 }
 
-/** Cuántas veces se le pidió a GitHub armar videos en las últimas horas; 0 si no se pudo contar. Nunca lanza. */
+/**
+ * Cuántas veces se le pidió a GitHub armar videos en las últimas horas, haya
+ * aceptado o no (un pedido que falla también cuenta: si no, una llave mala
+ * se reintentaría cada media hora). 0 si no se pudo contar. Nunca lanza.
+ */
 export async function recentBuildRequests(admin: SupabaseClient, now: Date): Promise<number> {
   try {
     const { count, error } = await admin
       .from('cron_runs')
       .select('id', { count: 'exact', head: true })
       .eq('job', VIDEOS_JOB)
-      .eq('summary->>pedido', 'true')
+      .or('summary->>pedido.eq.true,summary->>intento.eq.true')
       .gte('started_at', new Date(now.getTime() - REQUESTS_WINDOW_MS).toISOString());
     return error ? 0 : (count ?? 0);
   } catch {
@@ -120,6 +128,6 @@ export async function requestVideoBuild(
   if (!options.write) return { ok: true, pedido: false, porArmar, motivo: 'prueba' };
 
   const result = await deps.dispatch();
-  if (result.ok) return { ok: true, pedido: true, porArmar };
-  return { ok: false, pedido: false, porArmar, motivo: result.reason, detalle: result.detail };
+  if (result.ok) return { ok: true, pedido: true, intento: true, porArmar };
+  return { ok: false, pedido: false, intento: true, porArmar, motivo: result.reason, detalle: result.detail };
 }

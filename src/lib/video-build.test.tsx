@@ -39,7 +39,7 @@ function deps(over: Partial<BuildDeps> = {}): BuildDeps & { dispatch: ReturnType
 describe('requestVideoBuild', () => {
   it('con videos por armar, le pide a GitHub que los arme', async () => {
     const d = deps();
-    await expect(requestVideoBuild(admin, NOW, { write: true }, d)).resolves.toEqual({ ok: true, pedido: true, porArmar: 4 });
+    await expect(requestVideoBuild(admin, NOW, { write: true }, d)).resolves.toEqual({ ok: true, pedido: true, intento: true, porArmar: 4 });
     expect(d.dispatch).toHaveBeenCalledTimes(1);
   });
 
@@ -68,11 +68,12 @@ describe('requestVideoBuild', () => {
     expect(d.dispatch).not.toHaveBeenCalled();
   });
 
-  it('si GitHub no acepta el pedido, lo dice con el motivo', async () => {
+  it('si GitHub no acepta el pedido, lo dice con el motivo y anota que se intentó (cuenta para el tope)', async () => {
     const d = deps({ dispatch: vi.fn(async () => ({ ok: false as const, reason: 'rechazada' as const, detail: 'GitHub no aceptó la llave' })) });
     await expect(requestVideoBuild(admin, NOW, { write: true }, d)).resolves.toEqual({
       ok: false,
       pedido: false,
+      intento: true,
       porArmar: 4,
       motivo: 'rechazada',
       detalle: 'GitHub no aceptó la llave',
@@ -104,7 +105,7 @@ describe('pendingVideos', () => {
 function runsAdmin(result: { data?: unknown; count?: number | null; error?: { message: string } | null }) {
   const filters: Array<[string, string, unknown]> = [];
   const query: Record<string, unknown> = {};
-  for (const method of ['select', 'eq', 'gte']) {
+  for (const method of ['select', 'eq', 'gte', 'or']) {
     query[method] = (column: string, value: unknown) => {
       filters.push([method, column, value]);
       return query;
@@ -116,10 +117,12 @@ function runsAdmin(result: { data?: unknown; count?: number | null; error?: { me
 }
 
 describe('videoCronActive', () => {
-  it('está corriendo si hay una pasada anotada en los últimos 45 minutos', async () => {
+  it('está corriendo si hay una pasada que terminó bien en los últimos 45 minutos', async () => {
     const { client, filters } = runsAdmin({ data: [{ id: 1 }] });
     await expect(videoCronActive(client, NOW)).resolves.toBe(true);
     expect(filters).toContainEqual(['eq', 'job', 'videos']);
+    // Una pasada fallida no cuenta como activa.
+    expect(filters).toContainEqual(['eq', 'ok', true]);
     expect(filters).toContainEqual(['gte', 'started_at', '2026-11-26T16:27:00.000Z']);
   });
 
@@ -131,10 +134,10 @@ describe('videoCronActive', () => {
 });
 
 describe('recentBuildRequests', () => {
-  it('cuenta los pedidos hechos a GitHub en las últimas 3 horas', async () => {
+  it('cuenta los pedidos hechos a GitHub en las últimas 3 horas, también los que fallaron', async () => {
     const { client, filters } = runsAdmin({ count: MAX_REQUESTS });
     await expect(recentBuildRequests(client, NOW)).resolves.toBe(MAX_REQUESTS);
-    expect(filters).toContainEqual(['eq', 'summary->>pedido', 'true']);
+    expect(filters).toContainEqual(['or', 'summary->>pedido.eq.true,summary->>intento.eq.true', undefined]);
     expect(filters).toContainEqual(['gte', 'started_at', '2026-11-26T14:12:00.000Z']);
   });
 
