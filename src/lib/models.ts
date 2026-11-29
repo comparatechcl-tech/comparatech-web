@@ -28,7 +28,7 @@ export interface ModelDef {
   /**
    * Otras formas en que los nombres de las fichas escriben el modelo ("GTA
    * VI"), además del nombre y el alias. No distinguen una versión de otra:
-   * se sacan de su etiqueta (label 'nombre').
+   * se sacan de su etiqueta (labels 'nombre' y 'modelo-color').
    */
   otherNames?: string[];
   brand: string;
@@ -236,6 +236,79 @@ export const MODELS: ModelDef[] = [
     include: [/\bjbl\b/, /\bcharge 6\b/],
     label: 'color',
   },
+  // Aprobadas por el dueño el 29-11-2026 ("sí a todas"), mirando las fichas
+  // del catálogo de ese día. MacBook quedó fuera: había una sola ficha de
+  // verdad (las otras eran un disco externo y un hub "compatibles con MacBook").
+  {
+    slug: 'roku',
+    name: 'Roku',
+    brand: 'Roku',
+    // Solo los reproductores: los televisores "Roku TV" de otras marcas son
+    // otro tipo de producto (y otros aparatos).
+    domains: ['MLC-STREAMING_MEDIA_DEVICES'],
+    include: [/\broku\b/],
+    exclude: [/^(control|cable|soporte|funda|adaptador|cargador)\b/],
+    label: 'modelo-color',
+  },
+  {
+    slug: 'gopro',
+    name: 'GoPro',
+    brand: 'GoPro',
+    domains: ['MLC-VIDEO_CAMERAS'],
+    include: [/\bgopro\b/],
+    // Los soportes, baterías y estuches de GoPro están en el mismo tipo de producto.
+    exclude: [
+      /^(soporte|bateria|baterias|cargador|estuche|funda|montura|mount|case|correa|arnes|palo|tripode|filtro|lente)\b/,
+      /\b(ventosa|soporte de|mount for)\b/,
+    ],
+    label: 'nombre',
+  },
+  {
+    slug: 'galaxy-tab',
+    name: 'Samsung Galaxy Tab',
+    otherNames: ['Galaxy Tab'],
+    brand: 'Samsung',
+    domains: ['MLC-TABLETS'],
+    include: [/\bgalaxy tab\b/],
+    // Una funda o un teclado "para Galaxy Tab" empieza por el accesorio; la
+    // tablet que viene con funda o S Pen ("+ Cover + S Pen") es una versión.
+    exclude: [/^(funda|estuche|carcasa|protector|lamina|mica|teclado|cargador|lapiz|case|cover)\b/],
+    label: 'modelo-color',
+  },
+  {
+    slug: 'fire-tv-stick',
+    name: 'Fire TV Stick',
+    brand: 'Amazon',
+    domains: ['MLC-STREAMING_MEDIA_DEVICES'],
+    // El Fire TV Cube no es un Stick: queda fuera solo.
+    include: [/\bfire tv stick\b/],
+    exclude: [/^(control|cable|soporte|funda|adaptador|cargador)\b/],
+    label: 'modelo-color',
+  },
+  {
+    slug: 'nintendo-switch-oled',
+    name: 'Nintendo Switch OLED',
+    otherNames: ['Switch OLED'],
+    brand: 'Nintendo',
+    domains: ['MLC-GAME_CONSOLES'],
+    include: [/\bswitch oled\b/],
+    // Los mismos accesorios que con la Switch 2 ("Slim Case For Nintendo Switch Oled Model").
+    exclude: [
+      /^(ssd|soporte|estuche|funda|skin|base|dock|cargador|protector|mica|lamina|grip)\b/,
+      /\b(case|estuche|funda|joy con|joycon|volante|wheel)\b/,
+    ],
+    label: 'nombre',
+  },
+  {
+    slug: 'echo-dot',
+    name: 'Amazon Echo Dot',
+    otherNames: ['Echo Dot'],
+    brand: 'Amazon',
+    domains: ['MLC-SMART_SPEAKERS'],
+    include: [/\becho dot\b/],
+    exclude: [/^(soporte|base|funda|cable|cargador|adaptador)\b/],
+    label: 'modelo-color',
+  },
 ];
 
 /** La dirección de la página de un modelo. */
@@ -332,7 +405,9 @@ function without(text: string, words: string[]): string {
     .replace(/\s+/g, ' ')
     // "Consola Xbox Microsoft, Series S" sin la marca: "Xbox, Series S", no "Xbox , Series S".
     .replace(/ ([,;:])/g, '$1')
-    .replace(/^[\s\-–—,:;|•/+·]+|[\s\-–—,:;|•/+·]+$/g, '')
+    .replace(/^[\s\-–—,:;|•/+·]+|[\s\-–—,:;|•/·]+$/g, '')
+    // Un "+" suelto al final sobra; pegado al modelo ("A11+") es parte del nombre.
+    .replace(/\s\+$/, '')
     .trim();
 }
 
@@ -349,8 +424,11 @@ export function versionLabel(model: ModelDef, product: { name: string; specs: Sp
       parts = [versionCapacity(product.specs), color];
       break;
     case 'modelo-color': {
+      // "Galaxy Tab A11+" sin "Galaxy Tab": el Modelo de la ficha escribe el
+      // modelo con o sin la marca (otherNames).
       const sub = spec(product.specs, 'Modelo');
-      parts = [sub ? without(sub, [model.name, model.brand]) || null : null, color];
+      const rest = sub ? without(sub, [model.name, model.brand, ...(model.otherNames ?? [])]) : '';
+      parts = [rest ? capitalize(rest) : null, color];
       break;
     }
     case 'color':
@@ -359,6 +437,8 @@ export function versionLabel(model: ModelDef, product: { name: string; specs: Sp
     case 'nombre': {
       const rest = without(product.name.replace(/distribuidor autorizado/gi, ' '), [
         'Consola',
+        'Cámara',
+        'Camara',
         model.brand,
         model.name,
         model.alias ?? '',

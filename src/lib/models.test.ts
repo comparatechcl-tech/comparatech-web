@@ -66,8 +66,33 @@ const CATALOG: [name: string, domain: string, model: string | null][] = [
   ['Control Dualsense PS5 Playstation 5 Blanco', 'MLC-GAMEPADS_AND_JOYSTICKS', null],
   ['Consola Nintendo Switch 2', 'MLC-GAME_CONSOLES', 'nintendo-switch-2'],
   ['Consola Nintendo Switch 2 + Nintendo Switch Sports Resort Bundle', 'MLC-GAME_CONSOLES', 'nintendo-switch-2'],
-  // La generación anterior, los accesorios y los juegos no son una Switch 2.
-  ['Consola Nintendo Switch Oled Color Blanco', 'MLC-GAME_CONSOLES', null],
+  // La generación anterior tiene su propia página; los accesorios y los juegos no son una Switch 2.
+  ['Consola Nintendo Switch Oled Color Blanco', 'MLC-GAME_CONSOLES', 'nintendo-switch-oled'],
+  ['Nintendo Switch OLED Neon', 'MLC-GAME_CONSOLES', 'nintendo-switch-oled'],
+  ['Consola Nintendo Switch OLED Nintendo Bundle Super Mario Bros Wonder, 3 meses, Nintendo Switch Online de 64 GB, blanca', 'MLC-GAME_CONSOLES', 'nintendo-switch-oled'],
+  ['Powera Slim Case For Nintendo Switch Oled Model, Nintendo', 'MLC-GAME_CONSOLES', null],
+  // Las páginas aprobadas el 29-11-2026, con nombres del catálogo de ese día.
+  ['Roku 3840s2 Streaming Stick Hd Con Control Remoto Por Voz Negro De Voz', 'MLC-STREAMING_MEDIA_DEVICES', 'roku'],
+  ['Roku Express 3960 HD producto I Tv Streamer I Tv Box I Convertidor de TV a Smart TV', 'MLC-STREAMING_MEDIA_DEVICES', 'roku'],
+  ['Dispositivo de Streaming Roku Streaming Stick 4K con Control por Voz', 'MLC-STREAMING_MEDIA_DEVICES', 'roku'],
+  ['Control Remoto Para Roku Por Voz', 'MLC-STREAMING_MEDIA_DEVICES', null],
+  // Un televisor con sistema Roku no es un Roku.
+  ['Smart TV LED Caixun Roku TV 43" Full HD C43V1FR', 'MLC-TELEVISIONS', null],
+  ['Amazon Fire Tv Stick 4k Select 8gb Control Con Alexa Negro De Voz', 'MLC-STREAMING_MEDIA_DEVICES', 'fire-tv-stick'],
+  ['Amazon Fire Tv Stick Lite Full Hd Negro De Voz', 'MLC-STREAMING_MEDIA_DEVICES', 'fire-tv-stick'],
+  ['Fire Tv Cube Completamente , Dispositivo De Transmisio', 'MLC-STREAMING_MEDIA_DEVICES', null],
+  ['Gopro Hero Color Negro Negro', 'MLC-VIDEO_CAMERAS', 'gopro'],
+  ['Cámara Gopro Max 360', 'MLC-VIDEO_CAMERAS', 'gopro'],
+  ['Camara Gopro Max2 + Accessories Bundle Negro', 'MLC-VIDEO_CAMERAS', 'gopro'],
+  ['Gopro Soporte De Ventosa Color Negro', 'MLC-VIDEO_CAMERAS', null],
+  ['Soporte Para Gopro Hero 13', 'MLC-VIDEO_CAMERAS', null],
+  ['Galaxy Tab A11 Gris 64GB', 'MLC-TABLETS', 'galaxy-tab'],
+  ['Samsung Galaxy Tab A11 Ee', 'MLC-TABLETS', 'galaxy-tab'],
+  ['Galaxy Tab S10 Lite Plata 128GB + Cover + S Pen', 'MLC-TABLETS', 'galaxy-tab'],
+  ['Funda Para Samsung Galaxy Tab A11 Con Teclado', 'MLC-TABLETS', null],
+  ['Amazon Echo Dot Alexa 5ª Generación Negro Asistente Control Voz Casa', 'MLC-SMART_SPEAKERS', 'echo-dot'],
+  ['Amazon Echo Dot Max 5ta Gen: Parlante Inteligente con Alexa y Sonido Envolvente Grafito', 'MLC-SMART_SPEAKERS', 'echo-dot'],
+  ['Soporte De Pared Para Echo Dot', 'MLC-SMART_SPEAKERS', null],
   ['Powera Slim Case For Nintendo Switch 2', 'MLC-GAME_CONSOLES', null],
   ['Estuche Rigido Consola Nintendo Switch 2', 'MLC-GAME_CONSOLES', null],
   ['Mando Inalámbrico Nintendo Switch 2 Pro Controller Negro', 'MLC-GAMEPADS_AND_JOYSTICKS', null],
@@ -257,6 +282,45 @@ describe('versionLabel', () => {
         specs: specs({ Modelo: 'Kindle Paperwhite 12va Gen', Color: 'Verde' }),
       }),
     ).toBe('Paperwhite 12va Gen · Verde');
+  });
+
+  it('la Galaxy Tab: el modelo de la ficha sin "Galaxy Tab" (con o sin la marca), con mayúscula, y el color', () => {
+    const model = getModel('galaxy-tab')!;
+    expect(
+      versionLabel(model, { name: 'Galaxy Tab A11+ 128GB Gris', specs: specs({ Modelo: 'Galaxy Tab A11+', Color: 'Gris' }) }),
+    ).toBe('A11+ · Gris');
+    expect(
+      versionLabel(model, {
+        name: 'Galaxy Tab S10 Lite 128gb Gris + Bookcover',
+        specs: specs({ Modelo: 'Galaxy s10 lite', Color: 'Gris' }),
+      }),
+    ).toBe('Galaxy s10 lite · Gris');
+    expect(
+      versionLabel(model, { name: 'Samsung Galaxy Tab A11 Ee', specs: specs({ Modelo: 'Samsung Galaxy Tab A11', Color: 'gris' }) }),
+    ).toBe('A11 · Gris');
+  });
+
+  it('el Echo Dot y el Fire TV Stick: el modelo sin repetir el nombre', () => {
+    expect(
+      versionLabel(getModel('echo-dot')!, {
+        name: 'Amazon Echo Dot Kids - Gen 5 - Rainbow',
+        specs: specs({ Modelo: 'Echo Dot 5th Gen Kids', Color: 'Rainbow' }),
+      }),
+    ).toBe('5th Gen Kids · Rainbow');
+    expect(
+      versionLabel(getModel('fire-tv-stick')!, {
+        name: 'Amazon Fire Tv Stick Lite Full Hd Negro De Voz',
+        specs: specs({ Modelo: 'Fire TV Stick Lite', Color: 'Negro' }),
+      }),
+    ).toBe('Lite · Negro');
+  });
+
+  it('una GoPro: el nombre sin "Cámara" ni la marca', () => {
+    expect(versionLabel(getModel('gopro')!, { name: 'Cámara Gopro Max 360', specs: null })).toBe('Max 360');
+    // El color repetido lo quita el nombre corto.
+    expect(versionLabel(getModel('gopro')!, { name: 'Camara Gopro Hero 13 Black Color Negro', specs: null })).toBe(
+      'Hero 13 Black',
+    );
   });
 
   it('sin datos en la ficha, el nombre corto', () => {

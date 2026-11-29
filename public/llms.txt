@@ -26,6 +26,12 @@ Cómo leer los precios:
 - [iPhone 17](https://www.comparatech.cl/modelo/iphone-17)
 - [iPhone 17 Pro](https://www.comparatech.cl/modelo/iphone-17-pro)
 - [iPad 11](https://www.comparatech.cl/modelo/ipad-11)
+- [Nintendo Switch OLED](https://www.comparatech.cl/modelo/nintendo-switch-oled)
+- [Samsung Galaxy Tab](https://www.comparatech.cl/modelo/galaxy-tab)
+- [Roku](https://www.comparatech.cl/modelo/roku)
+- [Fire TV Stick](https://www.comparatech.cl/modelo/fire-tv-stick)
+- [Amazon Echo Dot](https://www.comparatech.cl/modelo/echo-dot)
+- [GoPro](https://www.comparatech.cl/modelo/gopro)
 
 ## Más
 
