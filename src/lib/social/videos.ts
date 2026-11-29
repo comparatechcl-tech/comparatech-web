@@ -2,6 +2,7 @@ import { estimateCommission } from '@/lib/commission';
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { readClickCounts } from '@/lib/click-counts';
 import { chileDateKey, shiftDateKey } from '@/lib/clicks';
 import { buildVideoTexts, captionDiscount, mlPhotoJpg, type VideoTexts } from '@/lib/content/captions';
 import { resolveOutboundUrl } from '@/lib/outbound';
@@ -733,14 +734,21 @@ export async function readVideoPicks(admin: SupabaseClient, now: Date, n: number
   // ya subido como video no se vuelve a armar.
   const requested = await readVideoRequests(admin, new Date(now.getTime() - VIDEO_REQUEST_HOURS * 3600_000));
   const wanted = read.rows.filter((p) => requested.has(p.id) && !marks.has(p.id) && videoPhoto(p.image_url));
-  const evidence = await readSocialEvidence(admin, read.rows, now, skip);
-  const first = pickByRules(wanted, { now, recentlyPosted: new Set(), evidence }, { ...VIDEO_RULES, maxPosts: max }).filter(
-    (pick) => priceOnlyKnown(pick.product)
-  );
+  // Los clics de 30 días ordenan lo revisado a mano (como en Precios de hoy).
+  const [evidence, clicks] = await Promise.all([readSocialEvidence(admin, read.rows, now, skip), readClickCounts(admin, now)]);
+  const first = pickByRules(
+    wanted,
+    { now, recentlyPosted: new Set(), evidence, clicks: clicks.counts },
+    { ...VIDEO_RULES, maxPosts: max }
+  ).filter((pick) => priceOnlyKnown(pick.product));
   for (const pick of first) skip.add(pick.product.id);
   const rest =
     first.length < max
-      ? pickByRules(read.rows, { now, recentlyPosted: skip, evidence }, { ...VIDEO_RULES, maxPosts: max - first.length })
+      ? pickByRules(
+          read.rows,
+          { now, recentlyPosted: skip, evidence, clicks: clicks.counts },
+          { ...VIDEO_RULES, maxPosts: max - first.length }
+        )
       : [];
   const picked = [...first, ...rest];
 

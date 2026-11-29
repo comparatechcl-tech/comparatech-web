@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
+import { readClickCounts } from '@/lib/click-counts';
 import { isCronAuthorized } from '@/lib/cron-auth';
 import { startCronRun, type CronRun } from '@/lib/cron-runs';
 import { resolveOutboundUrl } from '@/lib/outbound';
@@ -113,8 +114,12 @@ export async function GET(req: NextRequest) {
     // El historial de precios de todo lo que puede salir: el puntaje de
     // interés lo necesita también para lo que trae un buen descuento de lista.
     // Con él vienen las señales de más vendidos y de clics en el sitio.
-    const evidence = await readSocialEvidence(admin, read.rows, now, posted ?? undefined);
-    const picks = pickForTelegram(read.rows, { now, recentlyPosted: posted ?? new Set(), evidence });
+    // Los clics de 30 días ordenan lo revisado a mano (como en Precios de hoy).
+    const [evidence, clicks] = await Promise.all([
+      readSocialEvidence(admin, read.rows, now, posted ?? undefined),
+      readClickCounts(admin, now),
+    ]);
+    const picks = pickForTelegram(read.rows, { now, recentlyPosted: posted ?? new Set(), evidence, clicks: clicks.counts });
 
     if (dry) {
       return NextResponse.json({

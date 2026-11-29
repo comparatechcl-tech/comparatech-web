@@ -658,6 +658,41 @@ describe('lo que revisó el dueño (o informó el canal) entra aunque no traiga 
     expect([black.id, white.id]).toContain(picked[0]);
   });
 
+  describe('entre ellos, el orden es el de Precios de hoy, no el puntaje de interés (pedido del dueño, 29-11-2026)', () => {
+    const at = (minutesAgo: number) => new Date(NOW.getTime() - minutesAgo * 60_000).toISOString();
+
+    it('primero el que más se abre y más comisión deja (clics de 30 días, la última semana doble), aunque su puntaje sea el peor', () => {
+      // Mismo precio: misma comisión. El puntaje de interés diría lo contrario.
+      const popular = scored(1, { offer_info: MANUAL, original_price: null });
+      const quiet = scored(90, { offer_info: MANUAL, original_price: null });
+      const lastWeek = scored(50, { offer_info: MANUAL, original_price: null });
+      const clicks = new Map([
+        [popular.id, { month: 10, week: 0 }],
+        [lastWeek.id, { month: 6, week: 6 }], // 6 + 6 = 12 > 10: lo de esta semana pesa doble
+      ]);
+      expect(ids(pickByRules([quiet, popular, lastWeek], opts({ clicks }), STORY_RULES))).toEqual([lastWeek.id, popular.id, quiet.id]);
+    });
+
+    it('a igual interés, el que trae precio tachado va antes que el que no', () => {
+      const plainPrice = scored(90, { offer_info: MANUAL, original_price: null });
+      const withDiscount = scored(1, { offer_info: MANUAL, original_price: 100_000 });
+      expect(ids(pickByRules([plainPrice, withDiscount], opts(), STORY_RULES))).toEqual([withDiscount.id, plainPrice.id]);
+    });
+
+    it('a igual interés y tachado, el revisado más recientemente va antes', () => {
+      const morning = scored(90, { offer_info: MANUAL, original_price: null, price_checked_at: at(5 * 60) });
+      const justNow = scored(1, { offer_info: MANUAL, original_price: null, price_checked_at: at(3) });
+      expect(ids(pickByRules([morning, justNow], opts(), STORY_RULES))).toEqual([justNow.id, morning.id]);
+    });
+
+    it('los clics no cambian el orden de lo que no se revisó a mano: ahí sigue mandando el interés', () => {
+      const liked = scored(HIGH - 10);
+      const better = scored(HIGH);
+      const clicks = new Map([[liked.id, { month: 500, week: 500 }]]);
+      expect(ids(pickByRules([liked, better], opts({ clicks }), WIDE))).toEqual([better.id, liked.id]);
+    });
+  });
+
   it('el pick lleva su puntaje y su aviso tal cual, para que el dueño lo vea en la tarjeta', () => {
     const manual = plain({ offer_info: MANUAL });
     const [pick] = pickByRules([manual], opts(), STORY_RULES);

@@ -1850,14 +1850,18 @@ describe('readVideoBoard', () => {
     expect(fake.asked.map((query) => query.table).sort()).toEqual(['outbound_clicks', 'product_candidates', 'products', 'social_posts']);
 
     // La selección completa sigue leyendo la semana entera, de a mil: necesita casi todo el catálogo.
+    // Y además los clics de 30 días (lib/click-counts), que ordenan lo revisado a mano: otra lectura de a mil.
     catalog(shown);
     const from = fake.asked.length;
     const plan = await readVideoPicks(fake.admin, NOW);
     expect(plan.picks.find((pick) => pick.product.id === shown[0].id)!.reason).toContain('lleva 6 clics recientes en el sitio');
     const full = fake.asked.slice(from).filter((query) => query.table === 'outbound_clicks');
-    expect(full.map((query) => query.range)).toEqual([
+    expect(full.map((query) => query.range ?? [-1, -1]).sort((a, b) => a[0] - b[0])).toEqual([
+      [0, 999],
       [0, 999],
       [1000, 1999],
+      [1000, 1999],
+      [2000, 2999],
       [2000, 2999],
     ]);
     expect(full.every((query) => query.in.product_id === undefined)).toBe(true);

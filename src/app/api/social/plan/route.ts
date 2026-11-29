@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { isCronAuthorized } from '@/lib/cron-auth';
+import { readClickCounts } from '@/lib/click-counts';
 import { chileDateKey, chileDayStart } from '@/lib/clicks';
 import { readAffiliateSettings } from '@/lib/settings';
 import { SITE_URL } from '@/lib/site';
@@ -94,17 +95,21 @@ export async function GET(req: NextRequest) {
     // sitio) se leen solo de lo que puede salir: el producto pedido, o todo lo
     // que no se publicó hace poco.
     const wanted = wantedId ? rows.filter((p) => p.id === wantedId) : null;
-    const evidence = await readSocialEvidence(admin, wanted ?? rows, now, wanted ? undefined : posted ?? undefined);
+    // Los clics de 30 días ordenan lo revisado a mano (como en Precios de hoy).
+    const [evidence, clicks] = await Promise.all([
+      readSocialEvidence(admin, wanted ?? rows, now, wanted ? undefined : posted ?? undefined),
+      readClickCounts(admin, now),
+    ]);
 
     const picks = wanted
       ? pickByRules(
           wanted,
-          { now, recentlyPosted: new Set(), evidence },
+          { now, recentlyPosted: new Set(), evidence, clicks: clicks.counts },
           { ...NETWORK_RULES, maxPosts: 1, minDiscount: 0, minDrop: 0, anyScore: true }
         )
       : pickByRules(
           rows,
-          { now, recentlyPosted: posted ?? new Set(), evidence },
+          { now, recentlyPosted: posted ?? new Set(), evidence, clicks: clicks.counts },
           { ...NETWORK_RULES, maxPosts: count }
         );
     const seleccion = picks

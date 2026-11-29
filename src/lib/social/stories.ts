@@ -6,6 +6,7 @@ import { resolveOutboundUrl } from '@/lib/outbound';
 import { readAffiliateSettings, type AffiliateSettings } from '@/lib/settings';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { socialProductName } from '@/lib/content/social-name';
+import { readClickCounts } from '@/lib/click-counts';
 import { readSocialEvidence } from '@/lib/social/drops';
 import type { InterestScore } from '@/lib/social/interest';
 import { mlCheckUrl } from '@/lib/social/live-price';
@@ -258,9 +259,13 @@ export async function readStoryPicks(admin: SupabaseClient, now: Date, key: Buff
   const published = await readPublishedAnyFormat(admin, new Date(now.getTime() - ANY_FORMAT_REPEAT_DAYS * 86_400_000));
   for (const id of stillPublished(published, read.rows)) if (!history.has(id)) alreadyPosted.add(id);
   // Después de saber qué se subió: el historial de precios de eso no hace falta leerlo.
-  const evidence = await readSocialEvidence(admin, read.rows, now, alreadyPosted);
+  // Los clics de 30 días ordenan lo revisado a mano (como en Precios de hoy).
+  const [evidence, clicks] = await Promise.all([
+    readSocialEvidence(admin, read.rows, now, alreadyPosted),
+    readClickCounts(admin, now),
+  ]);
 
-  const options = { now, recentlyPosted: alreadyPosted, evidence };
+  const options = { now, recentlyPosted: alreadyPosted, evidence, clicks: clicks.counts };
   const picks = pickByRules(read.rows, options, STORY_RULES);
   const items = picks
     .map((pick) => buildStoryItem(pick, { now, settings, key, history: history.get(pick.product.id) }))

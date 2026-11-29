@@ -10,6 +10,8 @@ vi.mock('@/lib/queries/price-history', () => {
 });
 // lib/settings usa cache() de React, que solo existe dentro de Next.
 vi.mock('@/lib/settings', () => ({ readAffiliateSettings: vi.fn() }));
+// Los clics de 30 días que ordenan lo revisado a mano se leen de Supabase: acá no hay ninguno.
+vi.mock('@/lib/click-counts', () => ({ readClickCounts: vi.fn(async () => ({ counts: new Map(), error: null })) }));
 // El catálogo se entrega ya leído; la selección es la de verdad.
 vi.mock('@/lib/social/telegram', async (original) => ({
   ...(await original<typeof import('@/lib/social/telegram')>()),

@@ -11,6 +11,7 @@ import {
   type CaptionProduct,
 } from '@/lib/content/captions';
 import { estimateCommission } from '@/lib/commission';
+import { validationValue, type ClickCounts } from '@/lib/manual-price';
 import { resolveOutboundUrl } from '@/lib/outbound';
 import { priceOnlyKnown } from '@/lib/price-freshness';
 import { readAffiliateSettings, type AffiliateSettings } from '@/lib/settings';
@@ -374,6 +375,40 @@ export interface PickOptions {
   recentlyPosted: Set<string>;
   /** Lo que el historial dice de cada candidato (lib/social/drops). Sin entrada: sin historial. */
   evidence?: Map<string, InterestEvidence>;
+  /**
+   * Clics de salida de 30 días por producto (lib/click-counts): ordenan lo
+   * revisado a mano, igual que en Precios de hoy. Sin entrada, como si nadie
+   * hubiera abierto nada.
+   */
+  clicks?: ReadonlyMap<string, ClickCounts>;
+}
+
+const NO_CLICKS: ClickCounts = { month: 0, week: 0 };
+
+/**
+ * El orden de lo que revisó el dueño (pedido suyo, 29-11-2026: "darle
+ * prioridad a esos precios"). No va por el puntaje de interés, que castiga
+ * con el historial un precio que él acaba de ver en la ficha: va como en
+ * Precios de hoy, por lo que más se abre y más comisión deja
+ * (validationValue); a igual valor, el que trae precio tachado (descuento
+ * real) antes que el que no; después el revisado más recientemente, para
+ * que lo que acaba de validar salga en la pasada siguiente; y al final la
+ * comisión y el id, para que el orden sea siempre el mismo.
+ */
+function chosenOrder<C extends { id: string; commission: number; pick: { product: SocialProduct; discount: number } }>(
+  clicks: ReadonlyMap<string, ClickCounts>
+): (a: C, b: C) => number {
+  const value = (c: C) => validationValue(clicks.get(c.id) ?? NO_CLICKS, c.commission);
+  const checked = (c: C) => {
+    const ms = c.pick.product.price_checked_at ? Date.parse(c.pick.product.price_checked_at) : NaN;
+    return Number.isFinite(ms) ? ms : -Infinity;
+  };
+  return (a, b) =>
+    value(b) - value(a) ||
+    Number(b.pick.discount > 0) - Number(a.pick.discount > 0) ||
+    checked(b) - checked(a) ||
+    b.commission - a.commission ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 const DEFAULT_PER_TYPE = 1;
@@ -511,8 +546,9 @@ export function pickByRules<T extends SocialProduct>(
     : undefined;
 
   // Primero lo que eligió el dueño, sin piso de interés ni cupos por
-  // categoría, tipo o marca (igual va uno solo por modelo). Lo demás completa
-  // lo que quede, con las reglas de siempre.
+  // categoría, tipo o marca (igual va uno solo por modelo), en el orden de
+  // Precios de hoy (chosenOrder). Lo demás completa lo que quede, con las
+  // reglas y el orden de interés de siempre.
   const first = pickVaried(
     candidates.filter((c) => c.chosen),
     {
@@ -521,7 +557,7 @@ export function pickByRules<T extends SocialProduct>(
       perType: rules.maxPosts,
       perBrand: rules.maxPosts,
       minPoints: -Infinity,
-      order,
+      order: chosenOrder(opts.clicks ?? new Map()),
     }
   );
   const families = new Set(first.map((c) => c.familyId).filter((f): f is string => f !== null));
