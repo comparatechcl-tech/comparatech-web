@@ -722,22 +722,11 @@ describe('/admin/videos: lo que la página le explica al dueño', () => {
 });
 
 describe('la pestaña Videos', () => {
-  it('va después de Historias y antes de Problemas, y se marca como la página actual', () => {
+  it('está dentro de "Publicar", después de Historias, y se marca como la página actual (menú en dos filas desde el 29-11-2026)', () => {
     const html = renderToStaticMarkup(<AdminTabs pending={0} problems={0} />);
     const labels = (html.match(/<a[^>]*>[^<]+/g) ?? []).map((a) => a.replace(/<a[^>]*>/, ''));
-    expect(labels).toEqual([
-      'Resumen',
-      'Candidatos',
-      'Productos',
-      'Precios',
-      'Tiendas',
-      'Historias',
-      'Videos',
-      'Problemas',
-      'Métricas',
-      'Actividad',
-      'Configuración',
-    ]);
+    // La primera fila son los grupos; la segunda, las secciones del grupo abierto.
+    expect(labels).toEqual(['Resumen', 'Precios', 'Catálogo', 'Publicar', 'Revisar', 'Configuración', 'Historias', 'Videos']);
     expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/admin\/videos"[^>]*>Videos|<a[^>]*href="\/admin\/videos"[^>]*aria-current="page"[^>]*>Videos/);
     expect(html.split('aria-current="page"')).toHaveLength(2);
   });
