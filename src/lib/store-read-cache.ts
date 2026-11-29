@@ -42,19 +42,39 @@ export async function robotsFor(store: StoreInfo): Promise<RobotsFor> {
 
 /**
  * Lee la ficha, o entrega lo leído hace menos de cinco minutos. `fresh` pide
- * siempre a la tienda ("Leer de nuevo"). Solo se guardan las lecturas buenas.
+ * siempre a la tienda ("Leer de nuevo"). Solo se guardan las lecturas buenas:
+ * si una lectura nueva falla, se borra la que había (ya no vale).
+ *
+ * A una tienda cuyo precio no se lee de la ficha (Samsung, Xiaomi,
+ * AliExpress) no se le pide nada, ni su robots.txt.
  */
 export async function readFicha(url: string, store: StoreInfo, sku: string | null, fresh = false): Promise<StoreRead> {
+  if (store.price !== 'ficha') {
+    return {
+      ok: false,
+      reason: 'no_se_lee',
+      detail:
+        store.price === 'api'
+          ? `El precio de ${store.name} llega por su conexión oficial, no leyendo la ficha.`
+          : `Los términos de ${store.name} no permiten leer sus páginas con programas.`,
+    };
+  }
   const key = `${url}|${sku ?? ''}`;
   const known = readCache.get(key);
   if (!fresh && known && Date.now() - known.at < READ_TTL_MS) return known.read;
   const robots = await robotsFor(store);
   // Sin saber qué permite la tienda, no se le pide la ficha.
-  if (!robots.ok) return { ok: false, reason: 'robots', detail: robots.error };
+  if (!robots.ok) {
+    readCache.delete(key);
+    return { ok: false, reason: 'robots', detail: robots.error };
+  }
   const read = await readStorePrice(url, robots.txt, { sku });
   if (read.ok) {
     if (readCache.size >= MAX_READS) readCache.clear();
     readCache.set(key, { at: Date.now(), read });
+  } else {
+    // "Revisar" y "Guardar" no pueden guardar un precio que la tienda ya no confirma.
+    readCache.delete(key);
   }
   return read;
 }

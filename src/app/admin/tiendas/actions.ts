@@ -277,13 +277,17 @@ export async function rereadOffer(offerId: number): Promise<RereadResult> {
       : `${store.name} dice que no tiene stock.`
     : readError(result, store);
 
-  if (!isProductionRuntime()) return { ok: true, test: true, price: result.ok ? result.value.price : row.price, message };
+  if (!isProductionRuntime()) {
+    return result.ok ? { ok: true, test: true, price: result.value.price, message } : { ok: false, error: message };
+  }
 
+  // La falla también se anota (cuenta para el tope de fallas), pero se responde como falla.
   const saved = await patchOffer(admin, row.id, patch);
   if (!saved.ok) return { ok: false, error: `No se pudo guardar: ${saved.error}` };
   const product = await readProduct(admin, row.product_id);
   if (product) refreshProduct(product.slug);
-  return { ok: true, test: false, price: result.ok ? result.value.price : row.price, message };
+  if (!result.ok) return { ok: false, error: message };
+  return { ok: true, test: false, price: result.value.price, message };
 }
 
 export type SimpleResult = { ok: true; test: boolean } | Fail;
@@ -298,9 +302,14 @@ export async function setOfferPaused(offerId: number, paused: boolean): Promise<
   if (!isProductionRuntime()) return { ok: true, test: true };
 
   // Al reanudar parte de cero: sin fallas anotadas y lista para leerse en la pasada siguiente.
+  // El precio de antes de la pausa no se vuelve a mostrar: queda pendiente hasta la próxima lectura.
   const { error } = await admin
     .from('store_offers')
-    .update(paused ? { status: 'pausado' } : { status: 'activo', fail_count: 0, last_error: null, tried_at: null })
+    .update(
+      paused
+        ? { status: 'pausado' }
+        : { status: 'activo', price: null, checked_at: null, fail_count: 0, last_error: null, tried_at: null }
+    )
     .eq('id', row.id);
   if (error) return { ok: false, error: `No se pudo guardar: ${error.message}` };
 

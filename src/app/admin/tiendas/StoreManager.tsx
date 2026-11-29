@@ -4,6 +4,7 @@ import { useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, ExternalLink, Loader2, Search } from 'lucide-react';
 import { formatCLP, formatDayMonth } from '@/lib/format';
+import { STORE_BLOCK_PREFIX } from '@/lib/store-offers';
 import type { SearchHit, StoreVariant } from '@/lib/store-reader';
 import {
   linkStoreOffer,
@@ -53,6 +54,8 @@ export interface ProductItem {
   offers: OfferItem[];
   /** Con qué buscar el producto en la tienda (se puede corregir). */
   query: string;
+  /** Oculto o eliminado en el sitio: sus tiendas no se leen ni se muestran. */
+  hidden?: boolean;
 }
 
 export interface SearchableStore {
@@ -132,6 +135,8 @@ function OfferRow({ offer }: { offer: OfferItem }) {
       const result = await action();
       if (!result.ok) {
         setNote({ text: result.error, bad: true });
+        // Una lectura que falló igual queda anotada: la tarjeta muestra el intento.
+        router.refresh();
         return;
       }
       const text = result.message ?? done;
@@ -140,7 +145,14 @@ function OfferRow({ offer }: { offer: OfferItem }) {
     });
   }
 
-  const statusNote = STATUS_NOTE[offer.status];
+  // Recién reanudada: sin precio hasta la próxima lectura.
+  const pendingRead = offer.status === 'activo' && offer.checkedAt === null;
+  const storeBlocked = offer.status !== 'pausado' && (offer.lastError ?? '').startsWith(STORE_BLOCK_PREFIX);
+  const statusNote = pendingRead
+    ? 'Pendiente: se muestra después de la próxima lectura (dentro de unas horas), o toca Leer de nuevo.'
+    : storeBlocked
+      ? `${offer.storeName} bloqueó la lectura: no se le pide nada por unos días. Para probar antes, toca Leer de nuevo.`
+      : STATUS_NOTE[offer.status];
   return (
     <li className="rounded-lg border border-border bg-surface2 p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -155,7 +167,7 @@ function OfferRow({ offer }: { offer: OfferItem }) {
         <p className="mt-0.5 text-xs text-muted">Lo vende: {offer.seller}</p>
       )}
       {statusNote && <p className="mt-1 text-xs text-amber-400">{statusNote}</p>}
-      {offer.status !== 'activo' && offer.status !== 'pausado' && offer.lastError && (
+      {(storeBlocked || (offer.status !== 'activo' && offer.status !== 'pausado')) && offer.lastError && (
         <p className="mt-0.5 break-words text-xs text-muted">Último intento: {offer.lastError}</p>
       )}
 
@@ -396,6 +408,9 @@ export function ProductCard({ item, stores, preview }: { item: ProductItem; stor
         <img src={item.image} alt="" className="h-16 w-16 shrink-0 rounded-md bg-white object-contain" loading="lazy" />
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold leading-snug text-fg">{item.name}</h3>
+          {item.hidden && (
+            <p className="mt-1 text-xs font-medium text-amber-400">Oculto o eliminado en el sitio: sus tiendas no se leen ni se muestran.</p>
+          )}
           <p className="mt-1 text-xs text-muted">
             Mercado Libre: <strong className="text-fg">{formatCLP(item.mlPrice)}</strong>
             {item.mlDate ? ` · del ${item.mlDate}` : ''}

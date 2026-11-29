@@ -29,9 +29,13 @@ interface ProductRow {
   price: number;
   price_checked_at: string | null;
   is_hidden: boolean;
+  deleted_at: string | null;
 }
 
-const PRODUCT_COLUMNS = 'id, slug, name, image_url, price, price_checked_at, is_hidden';
+const PRODUCT_COLUMNS = 'id, slug, name, image_url, price, price_checked_at, is_hidden, deleted_at';
+
+/** Oculto o eliminado: la pasada no lee sus tiendas y la ficha no se muestra. */
+const unlisted = (p: ProductRow) => p.is_hidden || Boolean(p.deleted_at);
 
 async function readClickCounts(admin: SupabaseClient, now: Date): Promise<Map<string, number>> {
   const since = new Date(now.getTime() - CLICK_DAYS * 86_400_000).toISOString();
@@ -73,7 +77,7 @@ async function searchProducts(admin: SupabaseClient, q: string): Promise<Product
     .filter((w) => w.length >= 2)
     .slice(0, 5);
   if (words.length === 0) return [];
-  let query = admin.from('products').select(PRODUCT_COLUMNS).eq('is_hidden', false);
+  let query = admin.from('products').select(PRODUCT_COLUMNS).eq('is_hidden', false).is('deleted_at', null);
   for (const word of words) query = query.ilike('name', `%${word}%`);
   const { data, error } = await query.order('seller_sales_count', { ascending: false, nullsFirst: false }).limit(SUGGESTED);
   return error ? [] : ((data ?? []) as ProductRow[]);
@@ -161,6 +165,7 @@ export default async function TiendasPage({ searchParams }: { searchParams: Prom
       clicks: clicks.get(product.id) ?? 0,
       offers: (byProduct.get(product.id) ?? []).map(offerItem),
       query: searchQuery(product.name),
+      hidden: unlisted(product),
     };
   };
 
@@ -169,14 +174,14 @@ export default async function TiendasPage({ searchParams }: { searchParams: Prom
   const items: ProductItem[] = q
     ? otherProducts.map(toItem)
     : orderStoreCards(
-        [...linkedProducts, ...otherProducts.filter((p) => !p.is_hidden)].map((p) => ({ ...toItem(p), linked: byProduct.has(p.id) })),
+        [...linkedProducts, ...otherProducts.filter((p) => !unlisted(p))].map((p) => ({ ...toItem(p), linked: byProduct.has(p.id) })),
         SUGGESTED
       );
 
   const searchable: SearchableStore[] = STORES.filter((s) => s.price === 'ficha' && s.searchUrl).map((s) => ({ key: s.key, name: s.name }));
   const readableNames = STORES.filter((s) => s.price === 'ficha').map((s) => s.name);
   const shownPrices = linkedProducts
-    .filter((p) => !p.is_hidden)
+    .filter((p) => !unlisted(p))
     .reduce((sum, p) => sum + publicStoreOffers(byProduct.get(p.id) ?? [], now.getTime()).length, 0);
 
   return (

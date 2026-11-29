@@ -35,6 +35,8 @@ const DRY_LIMIT = 3;
 async function probeFicha(raw: string): Promise<Record<string, unknown>> {
   const clean = cleanStoreUrl(raw);
   if (!clean) return { ok: false, motivo: 'no_es_tienda' };
+  // Samsung, Xiaomi, AliExpress: su precio no se lee de la ficha. No se les pide nada, ni el robots.txt.
+  if (clean.store.price !== 'ficha') return { ok: false, tienda: clean.store.key, motivo: 'no_se_lee' };
   const started = Date.now();
   const read = await readFicha(clean.url, clean.store, skuFromStoreUrl(raw), true);
   const ms = Date.now() - started;

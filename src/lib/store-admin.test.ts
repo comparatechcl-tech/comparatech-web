@@ -77,7 +77,7 @@ import { requireAdmin } from '@/lib/admin-auth';
 import { logAdminEvent } from '@/lib/admin-audit';
 import { readRobots, readStorePrice, searchStore } from '@/lib/store-reader';
 import { clearStoreReadCache } from '@/lib/store-read-cache';
-import { getStore } from '@/lib/stores';
+import { getStore, skuFromStoreUrl } from '@/lib/stores';
 import {
   linkStoreOffer,
   rereadOffer,
@@ -366,15 +366,38 @@ describe('las fichas ya enlazadas', () => {
     expect(revalidatePath).toHaveBeenCalledWith('/producto/nintendo-switch-2');
   });
 
-  it('leer de nuevo una ficha que falla anota la falla y conserva el precio', async () => {
+  it('leer de nuevo una ficha que falla anota la falla, conserva el precio y responde que falló', async () => {
     db.offer = offer();
     store.read = { ok: false, reason: 'bloqueada', detail: 'la tienda respondió 403' };
     const result = await rereadOffer(7);
-    expect(result).toMatchObject({ ok: true, price: 699_990 });
-    expect(result.ok && result.message).toContain('No insisto');
+    expect(result).toMatchObject({ ok: false });
+    expect(!result.ok && result.error).toContain('No insisto');
     const update = writes().find((op) => op.method === 'update');
     expect(update?.payload).toMatchObject({ fail_count: 1, status: 'activo' });
     expect(update?.payload).not.toHaveProperty('price');
+  });
+
+  it('en una copia de prueba, una lectura que falla también responde que falló', async () => {
+    env.production = false;
+    db.offer = offer();
+    store.read = { ok: false, reason: 'error', detail: 'timeout' };
+    await expect(rereadOffer(7)).resolves.toMatchObject({ ok: false });
+    expect(writes()).toEqual([]);
+  });
+
+  it('después de una lectura que falla no queda una lectura buena guardada para "Guardar"', async () => {
+    const url = ficha();
+    store.read = okRead(url);
+    await expect(reviewStoreLink(PRODUCT_ID, url)).resolves.toMatchObject({ ok: true });
+    db.offer = offer({ url, external_id: skuFromStoreUrl(url) });
+    store.read = { ok: false, reason: 'no_existe', detail: 'la tienda respondió 404' };
+    await expect(rereadOffer(7)).resolves.toMatchObject({ ok: false });
+    // Guardar vuelve a pedir la ficha en vez de usar la lectura de hace un rato.
+    vi.mocked(readStorePrice).mockClear();
+    db.ops = [];
+    await expect(linkStoreOffer(PRODUCT_ID, url)).resolves.toMatchObject({ ok: false });
+    expect(readStorePrice).toHaveBeenCalledTimes(1);
+    expect(writes()).toEqual([]);
   });
 
   it('pausar, reanudar y quitar escriben lo justo y quedan en Actividad', async () => {
@@ -385,7 +408,8 @@ describe('las fichas ya enlazadas', () => {
     db.ops = [];
     db.offer = offer({ status: 'pausado', fail_count: 4 });
     await setOfferPaused(7, false);
-    expect(writes()[0].payload).toEqual({ status: 'activo', fail_count: 0, last_error: null, tried_at: null });
+    // Al reanudar no vuelve el precio de antes de la pausa: queda pendiente hasta la próxima lectura.
+    expect(writes()[0].payload).toEqual({ status: 'activo', price: null, checked_at: null, fail_count: 0, last_error: null, tried_at: null });
 
     db.ops = [];
     await expect(unlinkOffer(7)).resolves.toEqual({ ok: true, test: false });

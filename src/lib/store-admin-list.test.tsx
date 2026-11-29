@@ -111,6 +111,10 @@ describe('ProductCard', () => {
       [{ status: 'error', lastError: 'bloqueada: la tienda respondió 403' }, 'No se pudo leer varias veces', ['Leer de nuevo', 'Último intento: bloqueada']],
       [{ status: 'pausado' }, 'En pausa', ['Reanudar']],
       [{ seller: 'Tecno Store SpA' }, 'Lo vende: Tecno Store SpA', ['Pausar']],
+      // Recién reanudada: no muestra el precio de antes de la pausa como si estuviera vigente.
+      [{ price: null, checkedAt: null }, 'Pendiente: se muestra después de la próxima lectura', ['Leer de nuevo', 'Sin precio']],
+      // La tienda bloqueó: se dice aunque la ficha siga activa.
+      [{ lastError: 'tienda_bloqueada: bloqueada: la tienda respondió 429' }, 'Paris bloqueó la lectura', ['Leer de nuevo', 'Último intento: tienda_bloqueada']],
     ];
     for (const [over, note, buttons] of cases) {
       const html = renderToStaticMarkup(<ProductCard item={{ ...ITEM, offers: [{ ...OFFER, ...over }] }} stores={STORES} />);
@@ -119,6 +123,11 @@ describe('ProductCard', () => {
     }
     // Una ficha en pausa no se vuelve a leer desde acá: primero se reanuda.
     expect(renderToStaticMarkup(<ProductCard item={{ ...ITEM, offers: [{ ...OFFER, status: 'pausado' }] }} stores={STORES} />)).not.toContain('Leer de nuevo');
+  });
+
+  it('marca los productos ocultos o eliminados del sitio', () => {
+    expect(renderToStaticMarkup(<ProductCard item={{ ...ITEM, hidden: true, offers: [OFFER] }} stores={STORES} />)).toContain('Oculto o eliminado en el sitio');
+    expect(renderToStaticMarkup(<ProductCard item={{ ...ITEM, offers: [OFFER] }} stores={STORES} />)).not.toContain('Oculto');
   });
 
   it('una tienda cuyo precio no se lee de la ficha no ofrece "Leer de nuevo"', () => {
