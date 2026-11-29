@@ -1,0 +1,33 @@
+# ComparaTech
+
+> Comparador de precios de Chile (www.comparatech.cl). Cada producto tiene su ficha con el precio en Mercado Libre Chile y la fecha en que se revisó, el historial de precios y sus características. Cubre celulares, computación, audio, gaming, electrónica, hogar, electrodomésticos y belleza. En español de Chile; precios en pesos chilenos (CLP).
+
+Cómo leer los precios:
+- Cada precio lleva la fecha de su última revisión. "Precio de hoy" significa revisado en las últimas 12 horas; si no, se muestra con su fecha y el precio vigente está en Mercado Libre.
+- El historial de precios es propio: guarda cada cambio que el sitio registró desde octubre de 2026. Sirve para saber si un descuento es real.
+- El sitio no vende productos: el botón lleva a Mercado Libre.
+
+## Páginas principales
+
+- [Portada](https://www.comparatech.cl/): productos con precio de hoy, ofertas y los más populares.
+- [Historial de precios](https://www.comparatech.cl/historial-de-precios): buscador del historial de cada producto.
+- [Ofertas](https://www.comparatech.cl/ofertas): productos con descuento y precio de hoy.
+- [Comparador](https://www.comparatech.cl/comparador): dos productos lado a lado.
+- [Cómo funciona](https://www.comparatech.cl/como-funciona): de dónde salen los productos y los precios.
+
+## Modelos (todas las versiones de un producto, con su historial)
+
+- [Nintendo Switch 2](https://www.comparatech.cl/modelo/nintendo-switch-2)
+- [PlayStation 5](https://www.comparatech.cl/modelo/ps5)
+- [Xbox Series](https://www.comparatech.cl/modelo/xbox-series)
+- [Kindle](https://www.comparatech.cl/modelo/kindle)
+- [Galaxy S26 Ultra](https://www.comparatech.cl/modelo/galaxy-s26-ultra)
+- [Galaxy S26](https://www.comparatech.cl/modelo/galaxy-s26)
+- [iPhone 17](https://www.comparatech.cl/modelo/iphone-17)
+- [iPhone 17 Pro](https://www.comparatech.cl/modelo/iphone-17-pro)
+- [iPad 11](https://www.comparatech.cl/modelo/ipad-11)
+
+## Más
+
+- [Mapa del sitio](https://www.comparatech.cl/sitemap.xml): todas las fichas, categorías y modelos.
+- [Términos](https://www.comparatech.cl/terminos)

@@ -2,7 +2,7 @@ import { Product } from '@/lib/types';
 import { resolveDescription } from '@/lib/product-description';
 import { buyUrl } from '@/lib/outbound';
 import { SITE_URL } from '@/lib/site';
-import { priceState } from '@/lib/price-freshness';
+import { PRICE_TODAY_MS, priceState } from '@/lib/price-freshness';
 
 /**
  * JSON dentro de un <script>. Un nombre o una spec con "</script>" cerraría
@@ -26,12 +26,17 @@ export function jsonLdString(data: unknown): string {
 export function productOffer(product: Product) {
   if (product.is_active && priceState(product.price_checked_at) !== 'hoy') return null;
   const freeShipping = product.offer_info?.free_shipping === true;
+  // Hasta cuándo vale el precio declarado: lo que dura "de hoy" (lib/price-freshness) desde que se revisó.
+  // Google y los asistentes de IA dejan de mostrar un precio vencido en vez de uno viejo como vigente.
+  const checked = product.price_checked_at ? Date.parse(product.price_checked_at) : NaN;
+  const validUntil = Number.isFinite(checked) ? new Date(checked + PRICE_TODAY_MS).toISOString() : null;
 
   return {
     '@type': 'Offer',
     priceCurrency: 'CLP',
     price: product.price,
     ...(product.ml_product_id ? { sku: product.ml_product_id } : {}),
+    ...(product.is_active && validUntil ? { priceValidUntil: validUntil } : {}),
     // Sin itemCondition: la condición de la oferta (nuevo, usado) no se guarda.
     ...(product.is_active
       ? { availability: 'https://schema.org/InStock', url: buyUrl(product) }

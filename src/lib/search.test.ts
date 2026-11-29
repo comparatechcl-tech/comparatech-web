@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { pickAlternatives, readSearchQuery, searchHref, searchProducts, singularize, tokenize } from './search';
 import { normalizeName, shortProductName } from './text';
-import { jsonLdString } from '@/components/seo/ProductJsonLd';
+import { jsonLdString, productOffer } from '@/components/seo/ProductJsonLd';
+import { PRICE_TODAY_MS } from '@/lib/price-freshness';
+import type { Product } from '@/lib/types';
 
 // Nombres, marcas, dominios y specs reales del catálogo (octubre 2026).
 interface Fixture {
@@ -296,5 +298,35 @@ describe('jsonLdString', () => {
     const out = jsonLdString({ name: 'Parlante </script><script>alert(1)</script>' });
     expect(out).not.toContain('<');
     expect(JSON.parse(out).name).toBe('Parlante </script><script>alert(1)</script>');
+  });
+});
+
+describe('productOffer', () => {
+  const base = {
+    id: 'p1',
+    slug: 'parlante',
+    name: 'Parlante JBL',
+    price: 99_990,
+    original_price: null,
+    is_active: true,
+    affiliate_url: 'https://www.mercadolibre.cl/p/MLC123?matt_word=comparatech',
+    ml_product_id: 'MLC123',
+    image_url: 'https://http2.mlstatic.com/x.jpg',
+    offer_info: null,
+  } as unknown as Product;
+
+  it('un precio de hoy declara hasta cuándo vale: 12 horas desde su revisión', () => {
+    const checked = new Date(Date.now() - 3_600_000).toISOString();
+    const offer = productOffer({ ...base, price_checked_at: checked }) as { priceValidUntil?: string };
+    expect(offer).not.toBeNull();
+    expect(offer.priceValidUntil).toBe(new Date(Date.parse(checked) + PRICE_TODAY_MS).toISOString());
+  });
+
+  it('sin precio de hoy no declara oferta; fuera de venta la declara agotada sin fecha de validez', () => {
+    const old = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    expect(productOffer({ ...base, price_checked_at: old })).toBeNull();
+    const gone = productOffer({ ...base, is_active: false, price_checked_at: old }) as Record<string, unknown>;
+    expect(gone.availability).toBe('https://schema.org/OutOfStock');
+    expect(gone.priceValidUntil).toBeUndefined();
   });
 });
