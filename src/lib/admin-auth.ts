@@ -1,6 +1,7 @@
 import 'server-only';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { checkBasicAuth } from '@/lib/basic-auth';
+import { SESSION_COOKIE, verifySession } from '@/lib/admin-session';
 
 /**
  * Verificación dentro de cada acción del admin.
@@ -10,10 +11,20 @@ import { checkBasicAuth } from '@/lib/basic-auth';
  * middleware no la cubre si el POST llega fuera de /admin. Por eso cada
  * acción que escribe en la base llama a esto primero.
  *
+ * Acepta lo mismo que el middleware: Basic Auth o la cookie de sesión de la
+ * página de entrada (lib/admin-session).
+ *
  * Devuelve el nombre de la persona, para dejar registro de quién hizo qué.
  */
 export async function requireAdmin(): Promise<string> {
-  const name = checkBasicAuth((await headers()).get('authorization'));
+  const name = (await adminName()) ?? null;
   if (!name) throw new Error('No autorizado');
   return name;
+}
+
+/** Quién está entrando, o null. Para páginas que cambian según la persona sin cortar. */
+export async function adminName(): Promise<string | null> {
+  const basic = checkBasicAuth((await headers()).get('authorization'));
+  if (basic) return basic;
+  return verifySession((await cookies()).get(SESSION_COOKIE)?.value);
 }

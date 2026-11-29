@@ -6,6 +6,8 @@ import { readMetaConnection } from '@/lib/social/meta';
 import { directAffiliateUrl, isMeliLaUrl } from '@/lib/outbound';
 import { AffiliateSettingsForm } from './AffiliateSettingsForm';
 import { AttributionTestForm } from './AttributionTestForm';
+import { adminName } from '@/lib/admin-auth';
+import { logout } from '../entrar/actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +31,7 @@ function formatChile(iso: string | null | undefined): string {
 export default async function ConfiguracionPage() {
   const admin = getSupabaseAdmin();
   const env = expectedAffiliateParams();
+  const who = await adminName();
 
   const [{ settings, updatedAt }, attribution, activeRes, sampleRes] = await Promise.all([
     readAffiliateSettingsWithDate(admin),
@@ -205,6 +208,23 @@ export default async function ConfiguracionPage() {
             Aplica la migración 0013 en Supabase para guardar el resultado de la prueba.
           </p>
         )}
+      </section>
+
+      <section className="mt-10 rounded-xl border border-border bg-surface p-5">
+        <h2 className="font-heading text-lg font-semibold text-fg">Sesión</h2>
+        <p className="mt-2 text-sm text-muted">
+          Entraste como <strong className="text-fg">{who ?? '—'}</strong>. En el celular, la sesión queda guardada 30
+          días; para instalar el admin como app, abre esta página en el navegador del teléfono y elige
+          &quot;Agregar a la pantalla de inicio&quot; o &quot;Instalar app&quot;.
+        </p>
+        <form action={logout} className="mt-4">
+          <button
+            type="submit"
+            className="inline-flex min-h-11 items-center justify-center rounded-md border border-border px-4 py-2 text-sm font-medium text-muted transition hover:text-fg"
+          >
+            Salir en este aparato
+          </button>
+        </form>
       </section>
     </main>
   );

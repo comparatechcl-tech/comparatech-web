@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { headers } from 'next/headers';
+import { LOGIN_PAGE_HEADER } from '@/lib/admin-session';
 import { AlertTriangle } from 'lucide-react';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { readAffiliateSettings } from '@/lib/settings';
@@ -28,6 +30,9 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+  // La página de entrada es pública: sin pestañas ni contadores (que dicen cuánto hay por hacer).
+  if ((await headers()).get(LOGIN_PAGE_HEADER) === '1') return <div>{children}</div>;
+
   const admin = getSupabaseAdmin();
 
   // Los contadores en las pestañas dicen de un vistazo si hay algo que hacer,
