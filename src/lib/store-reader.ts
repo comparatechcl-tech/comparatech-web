@@ -399,19 +399,46 @@ export function robotsAllows(robotsTxt: string, path: string): boolean {
   return best ? best.allow : true;
 }
 
+/** Cuántas redirecciones dentro de la misma tienda se siguen (de paris.cl a www.paris.cl, por ejemplo). */
+const MAX_REDIRECTS = 3;
+
 export type RobotsRead =
   | { ok: true; txt: string }
   /** No se pudo saber qué permite la tienda: ante la duda, no se lee. */
   | { ok: false; detail: string };
 
-/** El robots.txt de una tienda. Sin archivo (404), todo está permitido. Nunca lanza. */
+/**
+ * El robots.txt de una tienda. Sin archivo (404), todo está permitido. Nunca lanza.
+ *
+ * Las redirecciones se siguen a mano y solo dentro de los dominios de la
+ * tienda (de paris.cl a www.paris.cl). Una que lleva a otro sitio no se sigue:
+ * es como no poder leerlo, y sin robots.txt legible no se pide nada.
+ */
 export async function readRobots(store: StoreInfo, fetchImpl: Fetch = fetch): Promise<RobotsRead> {
   try {
-    const res = await fetchImpl(`https://${store.hosts[0]}/robots.txt`, {
-      headers: { 'user-agent': USER_AGENT },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    let current = `https://${store.hosts[0]}/robots.txt`;
+    let res: Response;
+    for (let hop = 0; ; hop += 1) {
+      res = await fetchImpl(current, {
+        headers: { 'user-agent': USER_AGENT },
+        redirect: 'manual',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (res.status < 300 || res.status >= 400) break;
+      const location = res.headers.get('location');
+      if (!location || hop >= MAX_REDIRECTS) return { ok: false, detail: 'robots.txt redirige sin llegar al archivo' };
+      let next: URL;
+      try {
+        next = new URL(location, current);
+      } catch {
+        return { ok: false, detail: 'robots.txt redirigió a una dirección no válida' };
+      }
+      if (next.protocol !== 'https:' || next.port || !store.hosts.includes(next.hostname.toLowerCase())) {
+        return { ok: false, detail: 'robots.txt redirigió a otro sitio' };
+      }
+      current = next.toString();
+    }
     if (res.status === 404 || res.status === 410) return { ok: true, txt: '' };
     if (!res.ok) return { ok: false, detail: `robots.txt respondió ${res.status}` };
     const txt = await readCapped(res);
@@ -446,9 +473,6 @@ export type StoreRead =
   | { ok: true; store: StoreInfo; url: string; value: StorePrice }
   | { ok: false; reason: ReadFailure; detail: string; variants?: StoreVariant[] };
 
-/** Cuántas redirecciones dentro de la misma tienda se siguen (de paris.cl a www.paris.cl, por ejemplo). */
-const MAX_REDIRECTS = 3;
-
 /**
  * Pide una página de la tienda. Las redirecciones se siguen a mano y solo
  * dentro de los dominios de esa tienda: este programa nunca le pide nada a un
@@ -457,6 +481,7 @@ const MAX_REDIRECTS = 3;
 async function fetchPage(
   store: StoreInfo,
   url: string,
+  robotsTxt: string,
   fetchImpl: Fetch
 ): Promise<{ ok: true; html: string } | { ok: false; reason: ReadFailure; detail: string }> {
   let current = url;
@@ -489,6 +514,10 @@ async function fetchPage(
     // A la portada: la ficha dejó de existir.
     if (next.pathname === '/' && new URL(current).pathname !== '/') {
       return { ok: false, reason: 'no_existe', detail: 'la tienda redirige esa ficha a su portada' };
+    }
+    // El destino también tiene que estar permitido por su robots.txt.
+    if (!robotsAllows(robotsTxt, `${next.pathname}${next.search}`)) {
+      return { ok: false, reason: 'robots', detail: `El robots.txt de ${store.name} no deja leer la página a la que redirige la ficha.` };
     }
     current = next.toString();
   }
@@ -566,7 +595,7 @@ export async function readStorePrice(rawUrl: string, robotsTxt: string, options:
     return { ok: false, reason: 'robots', detail: `El robots.txt de ${store.name} no deja leer esa página.` };
   }
 
-  const page = await fetchPage(store, url, options.fetchImpl ?? fetch);
+  const page = await fetchPage(store, url, robotsTxt, options.fetchImpl ?? fetch);
   if (!page.ok) return page;
   const parsed = parseStoreProduct(store, page.html, options.sku);
   if (parsed.ok) return { ok: true, store, url, value: parsed.value };
@@ -604,7 +633,7 @@ export async function searchStore(store: StoreInfo, query: string, robotsTxt: st
   if (!robotsAllows(robotsTxt, `${parsed.pathname}${parsed.search}`)) {
     return { ok: false, reason: 'robots', detail: `El robots.txt de ${store.name} no deja leer su buscador.` };
   }
-  const page = await fetchPage(store, url, fetchImpl);
+  const page = await fetchPage(store, url, robotsTxt, fetchImpl);
   if (!page.ok) return page;
   return { ok: true, hits: parseSearchResults(page.html, store) };
 }

@@ -355,6 +355,26 @@ describe('readRobots', () => {
       })
     ).resolves.toEqual({ ok: false, detail: 'timeout' });
   });
+
+  it('no deja que el navegador siga redirecciones: las sigue a mano, solo dentro de la tienda', async () => {
+    const inside = vi.fn(async (url: string, _init?: RequestInit) =>
+      url === 'https://www.paris.cl/robots.txt'
+        ? new Response(null, { status: 301, headers: { location: 'https://paris.cl/robots.txt' } })
+        : new Response('User-agent: *\nDisallow: /checkout', { status: 200 })
+    );
+    await expect(readRobots(PARIS, inside)).resolves.toEqual({ ok: true, txt: 'User-agent: *\nDisallow: /checkout' });
+    expect(inside.mock.calls.map((c) => c[0])).toEqual(['https://www.paris.cl/robots.txt', 'https://paris.cl/robots.txt']);
+    for (const call of inside.mock.calls) expect((call[1] as RequestInit).redirect).toBe('manual');
+  });
+
+  it('una redirección a otro sitio no se sigue: es como no poder leerlo', async () => {
+    const outside = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'https://verificacion.otro-sitio.com/robots.txt' } }));
+    await expect(readRobots(PARIS, outside)).resolves.toMatchObject({ ok: false });
+    expect(outside).toHaveBeenCalledTimes(1);
+    const loop = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'https://www.paris.cl/robots.txt' } }));
+    await expect(readRobots(PARIS, loop)).resolves.toMatchObject({ ok: false });
+    expect(loop.mock.calls.length).toBeLessThanOrEqual(4);
+  });
 });
 
 describe('readStorePrice', () => {
@@ -446,6 +466,17 @@ describe('readStorePrice', () => {
     });
     await expect(readStorePrice(FICHA, '', { fetchImpl: down })).resolves.toEqual({ ok: false, reason: 'error', detail: 'timeout' });
     for (const fetchImpl of [gone, broken, down]) expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('no sigue una redirección a una página que el robots.txt no deja leer', async () => {
+    const fetchImpl = vi.fn(async (url: string) =>
+      url === FICHA ? new Response(null, { status: 301, headers: { location: '/privado/consola-MK3.html' } }) : page(ld(product()))
+    );
+    await expect(readStorePrice(FICHA, 'User-agent: *\nDisallow: /privado/', { fetchImpl })).resolves.toMatchObject({
+      ok: false,
+      reason: 'robots',
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it('sigue una redirección dentro de la misma tienda, pero nunca a otro sitio', async () => {
