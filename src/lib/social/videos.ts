@@ -71,8 +71,13 @@ export const VIDEO_RULES: PickRules & { repeatAfterDays: number } = {
   // traiga un aviso en el puntaje. El video se arma sin que nadie mire el
   // producto, y una vez subido no se puede corregir.
   ...NETWORK_RULES,
-  /** Se suben a mano, uno por uno y a cuatro redes: más que esto al día no se alcanza a subir. */
-  maxPosts: 4,
+  /**
+   * Cuántos se arman al día. Hasta 3 salen solos a Instagram y Facebook
+   * (lib/social/meta-daily, pedido del dueño del 29-11-2026: "más automáticos
+   * y en mayor cantidad"); el resto queda para subir a mano a TikTok y
+   * YouTube.
+   */
+  maxPosts: 6,
   /**
    * Un producto ya subido como video no vuelve en 30 días (antes 14): con un
    * reel al día, el mismo producto a las dos semanas se veía repetido
@@ -1049,7 +1054,11 @@ export async function readVideoBoard(admin: SupabaseClient, now: Date): Promise<
     const score = interestScore(p, evidence.get(p.id) ?? NO_EVIDENCE);
     // Lo que el puntaje no publicaría (por ejemplo, el sitio lo vio bastante
     // más barato después de armar el video) tampoco se ofrece para subir.
-    if (score.excluded !== null) continue;
+    // Salvo que el precio lo haya revisado el dueño (o venga del canal): es su
+    // elección, como en el plan (pickByRules). Sin esto, la Switch 2 pedida
+    // el 29-11-2026 se armaba y el tablero no la mostraba ("hoy cuesta 18%
+    // más de lo que llegó a costar").
+    if (score.excluded !== null && !priceOnlyKnown(p)) continue;
 
     const safeSlug = p.slug.toLowerCase().replace(/[^a-z0-9-]+/g, '').slice(0, 80) || 'producto';
     videos.push({

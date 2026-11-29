@@ -40,7 +40,7 @@ on:
     inputs:
       cantidad:
         description: 'Cuántos videos pedir (1 a 6)'
-        default: '4'
+        default: '6'
       seco:
         description: 'Solo mostrar qué haría, sin armar ni subir'
         type: boolean
@@ -96,7 +96,7 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           # Lo que se escribe al lanzarlo a mano llega como variable, nunca
           # pegado dentro del comando; el script valida la cantidad.
-          COUNT: ${{ inputs.cantidad || '4' }}
+          COUNT: ${{ inputs.cantidad || '6' }}
           DRY: ${{ inputs.seco }}
         run: |
           # Sin el secreto no hay nada que hacer, pero tampoco es una falla:

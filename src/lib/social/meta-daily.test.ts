@@ -183,16 +183,36 @@ describe('runMetaDaily', () => {
     expect(JSON.stringify(store.posts)).not.toContain('EAA');
   });
 
-  it('a lo más uno por día: una pasada de más no vuelve a publicar', async () => {
+  it('hasta tres por día, uno por pasada y cada uno de otro producto; la cuarta pasada no publica (pedido del 29-11-2026)', async () => {
+    const { runMetaDaily, REELS_PER_DAY, reelsOfDay } = await import('./meta-daily');
+    expect(REELS_PER_DAY).toBe(3);
+    // El tablero trae siempre los mismos cuatro: lo ya publicado hoy no se repite aunque el tablero no lo marque todavía.
+    const videos = ['c', 'd', 'e', 'f'].map((id) => video(id));
+    const checks = { c: same, d: same, e: same, f: same };
+    const hours = ['13:35', '15:35', '18:35', '20:35'];
+    const summaries = [];
+    for (const hour of hours) {
+      const g = graph(['FINISHED']);
+      summaries.push(await runMetaDaily(fakeAdmin(), new Date(`2026-10-25T${hour}:00Z`), { readBoard: async () => board(videos), liveCheck: async () => checks, fetchImpl: g.fetchImpl, sleep: async () => {} }));
+    }
+    expect(summaries.slice(0, 3).map((s) => s.state?.productId)).toEqual(['c', 'd', 'e']);
+    expect(summaries.slice(0, 3).every((s) => s.ok && !s.skipped)).toBe(true);
+    expect(summaries[3]).toMatchObject({ ok: true, skipped: 'Ya se publicaron los 3 reels de hoy.' });
+    // El estado guarda el día entero: los tres, del primero al último.
+    expect(reelsOfDay(summaries[3].state ?? null).map((r) => r.productId)).toEqual(['c', 'd', 'e']);
+    // Y cada uno quedó marcado en las dos redes.
+    expect(store.posts.filter((p) => p.channel === 'instagram').map((p) => p.product_id)).toEqual(['c', 'd', 'e']);
+    expect(store.posts.filter((p) => p.channel === 'facebook').map((p) => p.product_id)).toEqual(['c', 'd', 'e']);
+  });
+
+  it('sin otro video listo, la pasada siguiente no publica y lo dice', async () => {
     const { runMetaDaily } = await import('./meta-daily');
     const first = graph(['FINISHED']);
     await runMetaDaily(fakeAdmin(), day1, { readBoard: async () => board([video('c')]), liveCheck: async () => ({ c: same }), fetchImpl: first.fetchImpl, sleep: async () => {} });
     const again = graph(['FINISHED']);
-    const readBoard = vi.fn(async () => board([video('d')]));
-    const summary = await runMetaDaily(fakeAdmin(), new Date('2026-10-25T15:35:00Z'), { readBoard, liveCheck: async () => ({ d: same }), fetchImpl: again.fetchImpl });
-    expect(summary).toMatchObject({ ok: true, skipped: 'Ya se publicó hoy.' });
+    const summary = await runMetaDaily(fakeAdmin(), new Date('2026-10-25T15:35:00Z'), { readBoard: async () => board([video('c')]), liveCheck: async () => ({ c: same }), fetchImpl: again.fetchImpl });
+    expect(summary).toMatchObject({ ok: true, skipped: 'No hay otro video listo que cumpla las reglas hoy (ya salieron 1).' });
     expect(again.calls).toHaveLength(0);
-    expect(readBoard).not.toHaveBeenCalled();
   });
 
   it('si Instagram sigue procesando, la segunda pasada lo publica', async () => {
@@ -371,6 +391,17 @@ describe('runMetaDaily', () => {
 });
 
 describe('dailyCandidates', () => {
+  it('un "Ojo" en el puntaje frena el video, salvo que el precio lo haya revisado el dueño o venga del canal', async () => {
+    const { dailyCandidates } = await import('./meta-daily');
+    const { VIDEO_WARNING_MARK } = await import('./videos');
+    const auto = video('a', { reason: `Audífonos${VIDEO_WARNING_MARK}hace poco estuvo más barato` });
+    const byHand = video('b', { reason: `Consola${VIDEO_WARNING_MARK}hace poco estuvo a $501.070`, handChecked: true });
+    expect(dailyCandidates([auto, byHand]).map((v) => v.id)).toEqual(['b']);
+    // Lo que ya salió hoy en otra pasada tampoco vuelve.
+    expect(dailyCandidates([auto, byHand], null, new Set(['b']))).toEqual([]);
+  });
+
+
   beforeEach(() => {
     vi.stubEnv('META_APP_ID', '1234');
     vi.stubEnv('META_APP_SECRET', 'secreto');

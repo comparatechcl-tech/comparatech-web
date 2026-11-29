@@ -16,30 +16,36 @@ import {
 import { VIDEO_MARK, VIDEO_RULES, VIDEO_WARNING_MARK, type ReadyVideo, type VideoBoard } from './videos';
 
 /**
- * La publicación diaria automática en Instagram y Facebook: un reel de
- * oferta al día, con la app propia de Meta. El dueño la autorizó el
- * 25-10-2026 ("automática, dale con todo"), con las mismas reglas que las
- * publicaciones automáticas del feed:
- * - a lo más 1 por día;
+ * La publicación diaria automática en Instagram y Facebook: reels de oferta
+ * con la app propia de Meta. El dueño la autorizó el 25-10-2026 ("automática,
+ * dale con todo"), con las mismas reglas que las publicaciones automáticas
+ * del feed:
+ * - a lo más REELS_PER_DAY por día, uno por pasada (hasta el 29-11-2026 era
+ *   uno al día; ese día pidió "más automáticos y en mayor cantidad");
  * - solo un video listo de /admin/videos (con el precio de ahora y revisado
- *   hace poco), sin un "Ojo" que mirar a mano y que no se haya subido a
- *   Instagram ni a Facebook en los últimos 14 días;
+ *   hace poco) que no se haya subido a Instagram ni a Facebook en los últimos
+ *   14 días, y sin un "Ojo" que mirar a mano, salvo que el precio lo haya
+ *   revisado el dueño (o venga del canal): ahí el aviso es información para
+ *   él, no un freno (igual que en el plan, pickByRules);
  * - y con el precio confirmado en Mercado Libre en el momento o, desde el
  *   28-11-2026 (Mercado Libre ya no deja confirmarlo), revisado por el dueño
  *   a mano o informado por el canal de afiliados en las últimas 6 horas
  *   (live-price: passesPublishCheck). Lo pidió él ese día.
  *
- * Corre dos veces al día (app/api/cron/meta-diario). La primera elige y
- * publica. Instagram procesa el video por su cuenta: si en la primera no
- * alcanza a estar listo, la segunda lo publica. Lo que se hizo queda en
- * admin_private_settings (clave meta_daily), para no repetir nunca el mismo
- * día aunque la tarea corra de más; en la actividad del admin; y como marca
- * de video en social_posts, así /admin/videos lo muestra subido a esas redes
- * y /hoy lo lista.
+ * Corre tres veces al día (app/api/cron/meta-diario, pg_cron: 10:30, 12:30 y
+ * 15:30 de Chile). Cada pasada termina el reel anterior si Instagram seguía
+ * procesándolo y, si todavía caben, publica otro producto. Lo que se hizo
+ * queda en admin_private_settings (clave meta_daily: el último reel del día y,
+ * en `earlier`, los anteriores), para no pasarse del tope aunque la tarea
+ * corra de más; en la actividad del admin; y como marca de video en
+ * social_posts, así /admin/videos lo muestra subido a esas redes y /hoy lo
+ * lista.
  */
 
 export const META_DAILY_KEY = 'meta_daily';
 export const DAILY_ACTOR = 'publicación diaria';
+/** Reels que salen solos al día, uno por pasada del cron (tres pasadas). */
+export const REELS_PER_DAY = 3;
 /** Cuántos videos se revisan en Mercado Libre, en orden, hasta dar con uno igual. */
 export const DAILY_CANDIDATES = 3;
 /** Un reel de Instagram que no termina de procesarse en este plazo se da por fallido. */
@@ -67,6 +73,19 @@ export interface DailyState {
   videoUrl: string;
   instagram: DailyNetwork;
   facebook: DailyNetwork;
+  /** Los reels anteriores del mismo día (sin su propio `earlier`), del primero al último. */
+  earlier?: DailyState[];
+}
+
+/** Todos los reels del día, del primero al último (el último es el estado mismo). */
+export function reelsOfDay(state: DailyState | null): DailyState[] {
+  if (!state) return [];
+  return [...(state.earlier ?? []), { ...state, earlier: undefined }];
+}
+
+/** Un reel que salió en al menos una red: cuenta para el tope del día. */
+function published(reel: DailyState): boolean {
+  return reel.facebook.status === 'publicado' || reel.instagram.status === 'publicado';
 }
 
 export interface DailySummary {
@@ -95,14 +114,22 @@ function shownOf(video: ReadyVideo): ShownOffer {
  * Los videos que se pueden publicar solos hoy, en el orden de la página (más
  * puntos primero). Los del mismo tipo que el reel anterior (`lastDomain`) van
  * al final: así no salen tres tablets seguidas (27 al 29-10), pero si no hay
- * otra cosa, sale igual. Puro.
+ * otra cosa, sale igual. Un "Ojo" en el puntaje frena el video, salvo que el
+ * precio lo haya revisado el dueño (o venga del canal): ese aviso es para que
+ * él lo sepa, no para no publicar lo que él eligió. `skip`: productos que ya
+ * salieron hoy en otra pasada. Puro.
  */
-export function dailyCandidates(videos: ReadyVideo[], lastDomain: string | null = null): ReadyVideo[] {
+export function dailyCandidates(
+  videos: ReadyVideo[],
+  lastDomain: string | null = null,
+  skip: ReadonlySet<string> = new Set()
+): ReadyVideo[] {
   const ok = videos.filter(
     (v) =>
+      !skip.has(v.id) &&
       !v.posted.instagram &&
       !v.posted.facebook &&
-      !v.reason.includes(VIDEO_WARNING_MARK) &&
+      (v.handChecked === true || !v.reason.includes(VIDEO_WARNING_MARK)) &&
       v.price > 0 &&
       v.videoUrl.startsWith('https://')
   );
@@ -212,19 +239,9 @@ export async function runMetaDaily(admin: SupabaseClient, at: Date, deps: DailyD
   if (!read.ok) return { ok: false, skipped: `No se pudo leer el estado de hoy: ${read.error}` };
   const today = chileDay(at);
   let state = read.state && read.state.day === today ? read.state : null;
-  // Si las dos redes fallaron sin publicar nada (por ejemplo, con la conexión rota), la pasada siguiente lo intenta de nuevo.
-  if (state && state.facebook.status === 'error' && state.instagram.status === 'error') state = null;
 
-  if (state) {
-    // Segunda pasada (o una de más): solo terminar Instagram si quedó procesándose.
-    if (state.instagram.status !== 'procesando') {
-      const posted = state.facebook.status === 'publicado' || state.instagram.status === 'publicado';
-      return {
-        ok: true,
-        skipped: posted ? 'Ya se publicó hoy.' : 'Hoy ya se intentó y una red quedó sin respuesta: hay que mirarla a mano.',
-        state,
-      };
-    }
+  // Primero, terminar el reel anterior si Instagram seguía procesándolo.
+  if (state && state.instagram.status === 'procesando') {
     try {
       const ig = await advanceInstagram(connection, creds, state.instagram, deps, deps.igWaitMs ?? 40_000);
       state = { ...state, instagram: ig };
@@ -234,14 +251,36 @@ export async function runMetaDaily(admin: SupabaseClient, at: Date, deps: DailyD
     await writeState(admin, state);
     await logResult(admin, state, 'instagram');
     await markInstagram(admin, state);
-    return { ok: state.instagram.status !== 'error' && state.instagram.status !== 'incierto', state };
+    // Si sigue procesándose, la pasada siguiente lo termina; no se abre otro encima.
+    if (state.instagram.status === 'procesando') return { ok: true, state };
   }
 
-  // Primera pasada del día: elegir el video.
+  // Lo hecho hoy. Un reel con una red sin respuesta ('incierto') para el día:
+  // puede haber salido y no se sabe; hay que mirarlo a mano antes de seguir.
+  // Un reel con las dos redes en error (por ejemplo, la conexión rota) no
+  // cuenta: la pasada siguiente lo intenta de nuevo.
+  const reels = reelsOfDay(state);
+  const uncertain = reels.some((r) => r.facebook.status === 'incierto' || r.instagram.status === 'incierto');
+  if (uncertain) {
+    return { ok: true, skipped: 'Hoy una red quedó sin respuesta: hay que mirarla a mano antes de publicar otro.', state: state ?? undefined };
+  }
+  const done = reels.filter(published);
+  if (done.length >= REELS_PER_DAY) {
+    return { ok: true, skipped: `Ya se publicaron los ${REELS_PER_DAY} reels de hoy.`, state: state ?? undefined };
+  }
+  const skip = new Set(done.map((r) => r.productId));
+
+  // Elegir el video de esta pasada.
   const board = await deps.readBoard(admin, at);
   const lastDomain = deps.lastDomain ? await deps.lastDomain(admin) : null;
-  const candidates = dailyCandidates(board.videos, lastDomain).slice(0, DAILY_CANDIDATES);
-  if (candidates.length === 0) return { ok: true, skipped: 'No hay un video listo que cumpla las reglas hoy.' };
+  const candidates = dailyCandidates(board.videos, lastDomain, skip).slice(0, DAILY_CANDIDATES);
+  if (candidates.length === 0) {
+    return {
+      ok: true,
+      skipped: done.length > 0 ? `No hay otro video listo que cumpla las reglas hoy (ya salieron ${done.length}).` : 'No hay un video listo que cumpla las reglas hoy.',
+      state: state ?? undefined,
+    };
+  }
   const checks = await deps.liveCheck(candidates.map((v) => ({ productId: v.id, shown: shownOf(v) })));
   // Confirmado en Mercado Libre, o revisado por el dueño (o del canal) hace poco: ver passesPublishCheck.
   const video = candidates.find((v) => passesPublishCheck(v, checks[v.id], now(), VIDEO_RULES.maxPriceAgeMs));
@@ -249,10 +288,13 @@ export async function runMetaDaily(admin: SupabaseClient, at: Date, deps: DailyD
     return {
       ok: true,
       skipped: 'Ningún video pasó la revisión del precio (ni confirmado en Mercado Libre ni revisado a mano en las últimas horas).',
+      state: state ?? undefined,
     };
   }
 
   const stamp = new Date(now()).toISOString();
+  // Los anteriores del día se guardan tal cual (los que fallaron del todo también: son el registro del día).
+  const earlier = reels;
   state = {
     day: today,
     productId: video.id,
@@ -261,6 +303,7 @@ export async function runMetaDaily(admin: SupabaseClient, at: Date, deps: DailyD
     videoUrl: video.videoUrl,
     instagram: { status: 'pendiente', at: stamp },
     facebook: { status: 'pendiente', at: stamp },
+    ...(earlier.length > 0 ? { earlier } : {}),
   };
   // Primero se anota el día: si después algo se corta, la próxima pasada no vuelve a publicar.
   if (!(await writeState(admin, state))) return { ok: false, skipped: 'No se pudo anotar el día: no se publicó nada.' };

@@ -740,9 +740,9 @@ describe('plantillas', () => {
 });
 
 describe('VIDEO_RULES', () => {
-  it('son las del plan de publicaciones, con cuatro videos al día', () => {
+  it('son las del plan de publicaciones, con seis videos al día (hasta tres salen solos; el resto, a mano)', () => {
     expect(VIDEO_RULES).toMatchObject({
-      maxPosts: 4,
+      maxPosts: 6,
       perCategory: 2,
       minDiscount: 20,
       minDrop: 5,
@@ -811,7 +811,7 @@ describe('readVideoPicks', () => {
   const CATEGORIES = ['audio', 'gaming', 'hogar', 'celulares', 'computacion'];
   const many = () => CATEGORIES.reduce<SocialProduct[]>((all, category) => all.concat([strong({ category }), strong({ category })]), []);
 
-  it('propone cuatro por defecto, cada uno con su archivo de hoy', async () => {
+  it('propone seis por defecto, cada uno con su archivo de hoy', async () => {
     const rows = many();
     catalog(rows);
     const { admin } = fakeSite();
@@ -819,11 +819,11 @@ describe('readVideoPicks', () => {
     const plan = await readVideoPicks(admin, NOW);
     expect(plan.date).toBe(TODAY);
     expect(plan.unreadHistory).toBe(0);
-    expect(plan.picks).toHaveLength(4);
-    // Hoy hay una sola plantilla: los cuatro con "impacto".
-    expect(plan.picks.map((pick) => pick.template)).toEqual(['impacto', 'impacto', 'impacto', 'impacto']);
+    expect(plan.picks).toHaveLength(6);
+    // Hoy hay una sola plantilla: los seis con "impacto".
+    expect(plan.picks.map((pick) => pick.template)).toEqual(Array(6).fill('impacto'));
     for (const pick of plan.picks) {
-      // Las cuatro ofertas dicen lo mismo, así que llevan la misma huella.
+      // Las seis ofertas dicen lo mismo, así que llevan la misma huella.
       expect(pick.file).toBe(`${TODAY}/${pick.product.id}-60000-${pick.template}-884cc75c`);
       expect(pick.file).toBe(fileOf(TODAY, pick.product, pick.product.price, pick.template));
       expect(parseVideoObjectName(pick.file)).toEqual({
@@ -884,7 +884,7 @@ describe('readVideoPicks', () => {
     });
 
     const plan = await readVideoPicks(admin, NOW);
-    expect(plan.picks).toHaveLength(4);
+    expect(plan.picks).toHaveLength(6);
     expect(plan.picks[0].product.id).toBe(wanted.id);
     expect(plan.picks[0].discount).toBe(0);
     // Lo ya subido como video no se vuelve a armar, pedido o no.
@@ -900,7 +900,7 @@ describe('readVideoPicks', () => {
     expect((await readVideoPicks(admin, NOW, 1)).picks).toHaveLength(1);
     expect((await readVideoPicks(admin, NOW, 6)).picks).toHaveLength(6);
     expect((await readVideoPicks(admin, NOW, 50)).picks).toHaveLength(6);
-    for (const odd of [0, -2, 2.5, Number.NaN]) expect((await readVideoPicks(admin, NOW, odd)).picks).toHaveLength(4);
+    for (const odd of [0, -2, 2.5, Number.NaN]) expect((await readVideoPicks(admin, NOW, odd)).picks).toHaveLength(6);
   });
 
   it('el día del archivo es el de Chile, no el de UTC', async () => {
@@ -1706,6 +1706,26 @@ describe('readVideoBoard', () => {
     expect(byId.get(fine.id)?.reason).not.toContain('Ojo');
   });
 
+  it('lo que el puntaje excluye sí se muestra si el precio lo revisó el dueño o vino del canal (Switch 2, 29-11-2026)', async () => {
+    // Mismo caso de arriba (hoy cuesta 50% más que el mínimo de 30 días), pero el precio es de Precios de hoy.
+    const byHand = strong({ category: 'gaming', offer_info: { free_shipping: false, is_full: false, source: 'manual' } as SocialProduct['offer_info'] });
+    const auto = strong({ category: 'audio' });
+    vi.mocked(getPriceStatsMany).mockResolvedValue(
+      new Map([
+        [byHand.id, stats(60_000, { min30: 40_000, minTracked: 40_000 })],
+        [auto.id, stats(60_000, { min30: 40_000, minTracked: 40_000 })],
+      ])
+    );
+    const { admin } = fakeSite({ products: [byHand, auto], objects: stored([fileOf(TODAY, byHand), fileOf(TODAY, auto)]) });
+
+    const board = await readVideoBoard(admin, NOW);
+    expect(board.videos.map((video) => video.id)).toEqual([byHand.id]);
+    expect(board.stale).toBe(0);
+    // Con su aviso, para que el dueño lo vea; y marcado como revisado a mano, que es lo que deja publicarlo solo.
+    expect(board.videos[0].reason).toContain(VIDEO_WARNING_MARK);
+    expect(board.videos[0].handChecked).toBe(true);
+  });
+
   it('si no se pudo leer el historial de un producto, su video no se muestra, no cuenta como viejo y se dice cuántos fueron', async () => {
     // Sin el historial no se sabe qué baja diría hoy el video: no se puede saber si sigue vigente.
     const lost = strong({ category: 'audio' });
@@ -2070,12 +2090,12 @@ describe('/api/social/videos/plan', () => {
     catalog(categories.reduce<SocialProduct[]>((all, category) => all.concat([strong({ category }), strong({ category })]), []));
     site.admin = fakeSite().admin;
 
-    expect((await call('/api/social/videos/plan')).rows).toHaveLength(4);
+    expect((await call('/api/social/videos/plan')).rows).toHaveLength(6);
     expect((await call('/api/social/videos/plan?n=1')).rows).toHaveLength(1);
     expect((await call('/api/social/videos/plan?n=6')).rows).toHaveLength(6);
     expect((await call('/api/social/videos/plan?n=40')).rows).toHaveLength(6);
     for (const odd of ['0', '-3', 'muchos', '2.5', '']) {
-      expect((await call(`/api/social/videos/plan?n=${odd}`)).rows).toHaveLength(4);
+      expect((await call(`/api/social/videos/plan?n=${odd}`)).rows).toHaveLength(6);
     }
   });
 
