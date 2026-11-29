@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
-import { fetchAllRows } from '@/lib/admin-stats';
+import { CLICK_DAYS, readClickCounts } from '@/lib/click-counts';
 import { startOfChileDay } from '@/lib/clicks';
 import {
   canValidateByHand,
@@ -19,10 +19,6 @@ import { PriceList, type PriceItem } from './PriceList';
 
 export const dynamic = 'force-dynamic';
 
-/** Los clics que se miran para ordenar: los mismos 30 días de "Los más populares". */
-const CLICK_DAYS = 30;
-/** Los clics de estos últimos días cuentan doble (lib/manual-price: validationValue). */
-const RECENT_DAYS = 7;
 /** Productos por tanda: los 50 que el dueño pidió para revisar de una vez. */
 const PAGE = 50;
 const MAX_SHOWN = 150;
@@ -40,33 +36,6 @@ const BASE_COLUMNS =
   'id, slug, name, brand, image_url, price, original_price, price_checked_at, ml_product_id, ml_root_category, is_active, is_hidden, inactive_reason, inactive_since, offer_info';
 /** deleted_at es de la migración 0017: sin ella se lee sin él. */
 const FULL_COLUMNS = `${BASE_COLUMNS}, deleted_at`;
-
-async function readClickCounts(
-  admin: SupabaseClient,
-  now: Date
-): Promise<{ counts: Map<string, ClickCounts>; error: string | null }> {
-  const since = new Date(now.getTime() - CLICK_DAYS * 86_400_000).toISOString();
-  const weekStart = now.getTime() - RECENT_DAYS * 86_400_000;
-  const { rows, error } = await fetchAllRows<{ product_id: string | null; created_at: string }>(
-    (from, to) =>
-      admin
-        .from('outbound_clicks')
-        .select('product_id, created_at')
-        .not('product_id', 'is', null)
-        .gte('created_at', since)
-        .order('id', { ascending: true })
-        .range(from, to) as unknown as PromiseLike<{ data: unknown; error: DbError }>
-  );
-  const counts = new Map<string, ClickCounts>();
-  for (const { product_id, created_at } of rows) {
-    if (!product_id) continue;
-    const entry = counts.get(product_id) ?? { month: 0, week: 0 };
-    entry.month += 1;
-    if (Date.parse(created_at) >= weekStart) entry.week += 1;
-    counts.set(product_id, entry);
-  }
-  return { counts, error: error ? error.message : null };
-}
 
 async function readProducts(admin: SupabaseClient, ids: string[]): Promise<{ rows: ValidationRow[]; error: string | null }> {
   const rows: ValidationRow[] = [];

@@ -350,7 +350,7 @@ export function ProductAdminCard({
             </span>
           </div>
           <p className="mt-1 text-xs text-muted">
-            {categoryName(product.category)} · {new Date(product.created_at).toLocaleDateString('es-CL')}
+            {categoryName(product.category)} · agregado el {new Date(product.created_at).toLocaleDateString('es-CL')}
             {/* De cuándo es el precio, con las mismas reglas del sitio (lib/price-freshness). */}
             {freshness === 'hoy' && checkedAgo && <> · <span className="text-accent">precio de hoy</span> ({checkedAgo})</>}
             {freshness === 'referencia' && product.price_checked_at && <> · precio del {formatDayMonth(product.price_checked_at)}</>}
@@ -390,81 +390,9 @@ export function ProductAdminCard({
             >
               Abrir como comprador <ExternalLink size={11} />
             </a>
-            {/* La ficha de catálogo es desde donde hay que generar el link si
-                el actual quedó apuntando a otro producto. */}
-            {product.ml_product_id && (
-              <a
-                href={mlProductUrl(product.ml_product_id)}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs text-muted hover:text-fg hover:underline"
-              >
-                abrir la ficha en ML
-              </a>
-            )}
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-col items-stretch gap-2 sm:w-56">
-          <div className="flex gap-1 rounded-lg border border-border bg-surface2 p-1">
-            {RRSS_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                onClick={() => handleStatusChange(opt.value)}
-                disabled={busy}
-                className={`flex-1 rounded-md px-2 py-1.5 text-[11px] font-medium transition disabled:opacity-50 ${
-                  status === opt.value ? 'bg-accent text-ink' : 'text-muted hover:text-fg'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-          <button
-            onClick={() => setEditing(true)}
-            disabled={busy}
-            className="flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-muted transition hover:text-fg disabled:opacity-50"
-          >
-            <Pencil size={13} /> Editar
-          </button>
-          <button
-            onClick={handleToggleHidden}
-            disabled={busy}
-            className={`flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs transition disabled:opacity-50 ${
-              isHidden
-                ? 'border-accent/40 text-accent hover:bg-accent/10'
-                : 'border-border text-muted hover:text-red-400'
-            }`}
-          >
-            {isHidden ? <Eye size={13} /> : <EyeOff size={13} />}
-            {hideLabel}
-          </button>
-          {!isDeleted && (
-            <button
-              onClick={handleDelete}
-              disabled={busy}
-              className={`flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs transition disabled:opacity-50 ${
-                confirmingDelete
-                  ? 'border-red-500 bg-red-500/10 font-medium text-red-400'
-                  : 'border-transparent text-muted hover:border-border hover:text-red-400'
-              }`}
-            >
-              <Trash2 size={13} />
-              {pending === 'eliminar' ? 'Eliminando…' : confirmingDelete ? 'Confirmar: eliminar' : 'Eliminar'}
-            </button>
-          )}
-          {confirmingDelete && pending !== 'eliminar' && (
-            <div className="flex flex-col gap-1 text-center">
-              <p className="text-[11px] text-muted">Se ocultará del sitio y su link quedará guardado.</p>
-              <button
-                onClick={() => setConfirmingDelete(false)}
-                className="text-[11px] text-muted hover:text-fg hover:underline"
-              >
-                Cancelar
-              </button>
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Precio de hoy: el mismo formulario de /admin/precios. Guardarlo actualiza el sitio al tiro y deja el
@@ -550,7 +478,74 @@ export function ProductAdminCard({
 
       <SocialKit product={product} siteUrl={siteUrl} onPublished={handlePublished} />
 
-      <div className="flex flex-col gap-1.5 border-t border-border pt-3">
+      {/* Lo que se usa poco va plegado: estado en redes del feed, editar, ocultar, eliminar y el link de
+          afiliado. Arriba queda lo del día: precio de hoy, historia, video y kit. */}
+      <details className="border-t border-border pt-3">
+        <summary className="cursor-pointer text-xs font-medium text-muted hover:text-fg">
+          Más opciones: editar, ocultar, eliminar, estado en redes y link de afiliado
+        </summary>
+        <div className="mt-3 flex flex-col gap-3">
+          <div className="flex flex-col items-stretch gap-2 sm:max-w-sm">
+          <div className="flex gap-1 rounded-lg border border-border bg-surface2 p-1">
+            {RRSS_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                onClick={() => handleStatusChange(opt.value)}
+                disabled={busy}
+                className={`flex-1 rounded-md px-2 py-1.5 text-[11px] font-medium transition disabled:opacity-50 ${
+                  status === opt.value ? 'bg-accent text-ink' : 'text-muted hover:text-fg'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => setEditing(true)}
+            disabled={busy}
+            className="flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-muted transition hover:text-fg disabled:opacity-50"
+          >
+            <Pencil size={13} /> Editar
+          </button>
+          <button
+            onClick={handleToggleHidden}
+            disabled={busy}
+            className={`flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs transition disabled:opacity-50 ${
+              isHidden
+                ? 'border-accent/40 text-accent hover:bg-accent/10'
+                : 'border-border text-muted hover:text-red-400'
+            }`}
+          >
+            {isHidden ? <Eye size={13} /> : <EyeOff size={13} />}
+            {hideLabel}
+          </button>
+          {!isDeleted && (
+            <button
+              onClick={handleDelete}
+              disabled={busy}
+              className={`flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs transition disabled:opacity-50 ${
+                confirmingDelete
+                  ? 'border-red-500 bg-red-500/10 font-medium text-red-400'
+                  : 'border-transparent text-muted hover:border-border hover:text-red-400'
+              }`}
+            >
+              <Trash2 size={13} />
+              {pending === 'eliminar' ? 'Eliminando…' : confirmingDelete ? 'Confirmar: eliminar' : 'Eliminar'}
+            </button>
+          )}
+          {confirmingDelete && pending !== 'eliminar' && (
+            <div className="flex flex-col gap-1 text-center">
+              <p className="text-[11px] text-muted">Se ocultará del sitio y su link quedará guardado.</p>
+              <button
+                onClick={() => setConfirmingDelete(false)}
+                className="text-[11px] text-muted hover:text-fg hover:underline"
+              >
+                Cancelar
+              </button>
+            </div>
+          )}
+        </div>
+      <div className="flex flex-col gap-1.5">
         {/* Tres controles en fila dejaban el campo del link ilegible en un
             teléfono. Se apilan hasta sm, donde ya hay ancho de sobra. */}
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -601,6 +596,8 @@ export function ProductAdminCard({
         {notice && <p className="text-xs text-accent">{notice}</p>}
         {error && <p className="text-xs text-red-400">{error}</p>}
       </div>
+        </div>
+      </details>
 
       <EditProductDrawer
         product={product}

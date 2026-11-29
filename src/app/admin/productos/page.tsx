@@ -9,14 +9,16 @@ import { readAffiliateSettings } from '@/lib/settings';
 import { resolveOutboundUrl } from '@/lib/outbound';
 import { SITE_URL } from '@/lib/site';
 import { MIN_DEAL_DISCOUNT } from '@/lib/queries/products';
+import { fetchAllRows } from '@/lib/admin-stats';
+import { readClickCounts } from '@/lib/click-counts';
+import { estimateCommission } from '@/lib/commission';
+import { validationValue, type ClickCounts } from '@/lib/manual-price';
 import { ProductsList } from './ProductsList';
 import type { AdminProduct } from './ProductAdminCard';
 
 export const dynamic = 'force-dynamic';
 
 const PAGE_SIZE = 50;
-/** Tope para las vistas que se ordenan en memoria (descuento, "solo en oferta"). */
-const MAX_IN_MEMORY = 1000;
 
 const RRSS_FILTERS: { value: RrssStatus | 'todos'; label: string }[] = [
   { value: 'todos', label: 'Todos' },
@@ -37,13 +39,27 @@ const ESTADOS: { value: Estado | 'todos'; label: string }[] = [
   { value: 'eliminados', label: 'Eliminados' },
 ];
 
-type Orden = 'nuevos' | 'descuento' | 'precio';
+type Orden = 'buscados' | 'comision' | 'nuevos' | 'descuento' | 'precio';
+
+/**
+ * El orden por defecto es "Más buscados": los que más se abrieron en 30 días
+ * (los clics de la última semana cuentan doble), y a igual interés el que
+ * deja más comisión; los que nadie abrió quedan al final, también por
+ * comisión. Es lo que conviene revisar y publicar primero (pedido del dueño,
+ * 29-11-2026). Los demás órdenes se eligen a mano.
+ */
+const DEFAULT_ORDEN: Orden = 'buscados';
 
 const ORDENES: { value: Orden; label: string }[] = [
+  { value: 'buscados', label: 'Más buscados' },
+  { value: 'comision', label: 'Mayor comisión' },
   { value: 'nuevos', label: 'Más nuevos' },
   { value: 'descuento', label: 'Mayor descuento' },
   { value: 'precio', label: 'Precio' },
 ];
+
+/** Lo justo para ordenar en memoria: con miles de productos no se puede ordenar en la base por comisión ni por clics. */
+const RANK_COLUMNS = 'id, price, original_price, ml_root_category';
 
 /**
  * Columnas de la lista. Sin description ni specs: son lo más pesado de la
@@ -112,68 +128,106 @@ function discountOf(p: { price: number; original_price: number | null }): number
   return Math.round((1 - p.price / p.original_price) * 100);
 }
 
+type RankRow = { id: string; price: number; original_price: number | null; ml_root_category: string | null };
+type DbError = { code?: string; message: string } | null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- el constructor de consultas de Supabase; se encadena igual con cualquier select.
+type AnyQuery = any;
+
+/** Los filtros de la lista, iguales para la lectura que ordena y la que muestra. */
+function applyFilters(query: AnyQuery, f: Filters, has0017: boolean): AnyQuery {
+  let q = query;
+  if (f.categoria) q = q.eq('category', f.categoria);
+  if (f.rrss) q = q.eq('rrss_status', f.rrss);
+  if (f.q) {
+    const like = `%${f.q}%`;
+    q = q.or(`name.ilike.${like},brand.ilike.${like},ml_product_id.ilike.${like},slug.ilike.${like}`);
+  }
+  switch (f.estado) {
+    case 'publicados':
+      q = q.eq('is_active', true).eq('is_hidden', false);
+      break;
+    case 'fuera':
+      q = q.eq('is_active', false).eq('is_hidden', false);
+      break;
+    case 'ocultos':
+      q = q.eq('is_hidden', true);
+      break;
+    case 'sin_verificar':
+      q = q.is('link_checked_at', null);
+      break;
+    case 'sin_meli':
+      // Ni meli.la ni el acortador antiguo (mercadolibre.com/sec): si los
+      // links directos se apagan, estos se quedan sin link que pague.
+      q = q.not('affiliate_url', 'ilike', 'https://meli.la/%').not('affiliate_url', 'ilike', '%mercadolibre.com/sec/%');
+      break;
+  }
+  // Los eliminados quedan fuera de todas las vistas salvo la suya.
+  if (has0017) q = f.estado === 'eliminados' ? q.not('deleted_at', 'is', null) : q.is('deleted_at', null);
+  return q;
+}
+
+/** Cómo se ordena cada vista en memoria. Desempate por id para que las páginas no se pisen. */
+function rankCompare(f: Filters, clicks: ReadonlyMap<string, ClickCounts>): (a: RankRow, b: RankRow) => number {
+  const byId = (a: RankRow, b: RankRow) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const commission = (p: RankRow) => estimateCommission(p.price, p.ml_root_category ?? null);
+  if (f.orden === 'comision') return (a, b) => commission(b) - commission(a) || byId(a, b);
+  if (f.orden === 'descuento' || (f.oferta && f.orden !== 'buscados')) {
+    return (a, b) => discountOf(b) - discountOf(a) || byId(a, b);
+  }
+  const value = (p: RankRow) => validationValue(clicks.get(p.id) ?? { month: 0, week: 0 }, commission(p));
+  return (a, b) => value(b) - value(a) || commission(b) - commission(a) || byId(a, b);
+}
+
 async function readProducts(
   admin: SupabaseClient,
   f: Filters
 ): Promise<{ rows: AdminProduct[]; total: number; error: string | null }> {
-  // Descuento no es una columna: esas vistas se ordenan en memoria.
-  const inMemory = f.orden === 'descuento' || Boolean(f.oferta);
+  // Descuento, comisión y clics no son columnas: esas vistas se ordenan en memoria.
+  const inMemory = (f.orden !== 'nuevos' && f.orden !== 'precio') || Boolean(f.oferta);
+  const from = (f.page - 1) * PAGE_SIZE;
 
   for (const tier of TIERS) {
     // Sin la migración 0017 no hay eliminados (antes se borraban de verdad).
     if (f.estado === 'eliminados' && !tier.has0017) continue;
 
-    let query = admin.from('products').select(tier.columns, { count: 'exact' });
-    if (f.categoria) query = query.eq('category', f.categoria);
-    if (f.rrss) query = query.eq('rrss_status', f.rrss);
-    if (f.q) {
-      const like = `%${f.q}%`;
-      query = query.or(`name.ilike.${like},brand.ilike.${like},ml_product_id.ilike.${like},slug.ilike.${like}`);
+    if (!inMemory) {
+      let query = applyFilters(admin.from('products').select(tier.columns, { count: 'exact' }), f, tier.has0017);
+      query = f.orden === 'precio' ? query.order('price', { ascending: true }) : query.order('created_at', { ascending: false });
+      const { data, error, count } = (await query.range(from, from + PAGE_SIZE - 1)) as {
+        data: unknown;
+        error: DbError;
+        count: number | null;
+      };
+      if (error && isMissingSchemaError(error)) continue;
+      if (error) return { rows: [], total: 0, error: error.message };
+      const rows = (data ?? []) as AdminProduct[];
+      return { rows, total: count ?? rows.length, error: null };
     }
 
-    switch (f.estado) {
-      case 'publicados':
-        query = query.eq('is_active', true).eq('is_hidden', false);
-        break;
-      case 'fuera':
-        query = query.eq('is_active', false).eq('is_hidden', false);
-        break;
-      case 'ocultos':
-        query = query.eq('is_hidden', true);
-        break;
-      case 'sin_verificar':
-        query = query.is('link_checked_at', null);
-        break;
-      case 'sin_meli':
-        // Ni meli.la ni el acortador antiguo (mercadolibre.com/sec): si los
-        // links directos se apagan, estos se quedan sin link que pague.
-        query = query.not('affiliate_url', 'ilike', 'https://meli.la/%').not('affiliate_url', 'ilike', '%mercadolibre.com/sec/%');
-        break;
-    }
-    // Los eliminados quedan fuera de todas las vistas salvo la suya.
-    if (tier.has0017) {
-      query = f.estado === 'eliminados' ? query.not('deleted_at', 'is', null) : query.is('deleted_at', null);
-    }
+    // Primero lo justo de TODOS los que calzan con el filtro (paginado: la base corta en 1.000), se ordena,
+    // y recién se leen completos los de esta página, en ese orden.
+    const light = await fetchAllRows<RankRow>(
+      (start, stop) =>
+        applyFilters(admin.from('products').select(RANK_COLUMNS), f, tier.has0017)
+          .order('id', { ascending: true })
+          .range(start, stop) as PromiseLike<{ data: unknown; error: DbError }>
+    );
+    if (light.error && isMissingSchemaError(light.error)) continue;
+    if (light.error) return { rows: [], total: 0, error: light.error.message };
 
-    query =
-      f.orden === 'precio'
-        ? query.order('price', { ascending: true })
-        : query.order('created_at', { ascending: false });
+    let ranked = light.rows;
+    if (f.oferta) ranked = ranked.filter((p) => discountOf(p) >= MIN_DEAL_DISCOUNT);
+    const clicks = f.orden === 'buscados' ? (await readClickCounts(admin, new Date())).counts : new Map<string, ClickCounts>();
+    ranked = [...ranked].sort(rankCompare(f, clicks));
+    const ids = ranked.slice(from, from + PAGE_SIZE).map((p) => p.id);
+    if (ids.length === 0) return { rows: [], total: ranked.length, error: null };
 
-    const from = (f.page - 1) * PAGE_SIZE;
-    const { data, error, count } = inMemory
-      ? await query.limit(MAX_IN_MEMORY)
-      : await query.range(from, from + PAGE_SIZE - 1);
-
+    const { data, error } = await admin.from('products').select(tier.columns).in('id', ids);
     if (error && isMissingSchemaError(error)) continue;
     if (error) return { rows: [], total: 0, error: error.message };
-
-    let rows = (data ?? []) as unknown as AdminProduct[];
-    if (!inMemory) return { rows, total: count ?? rows.length, error: null };
-
-    if (f.oferta) rows = rows.filter((p) => discountOf(p) >= MIN_DEAL_DISCOUNT);
-    if (f.orden === 'descuento' || f.oferta) rows = [...rows].sort((a, b) => discountOf(b) - discountOf(a));
-    return { rows: rows.slice(from, from + PAGE_SIZE), total: rows.length, error: null };
+    const byId = new Map(((data ?? []) as unknown as AdminProduct[]).map((p) => [p.id, p]));
+    const rows = ids.map((id) => byId.get(id)).filter((p): p is AdminProduct => Boolean(p));
+    return { rows, total: ranked.length, error: null };
   }
   return { rows: [], total: 0, error: null };
 }
@@ -193,7 +247,7 @@ export default async function ProductosPage({
 }) {
   const sp = await searchParams;
   const estado = ESTADOS.some((e) => e.value === sp.estado && e.value !== 'todos') ? (sp.estado as Estado) : undefined;
-  const orden: Orden = ORDENES.some((o) => o.value === sp.orden) ? (sp.orden as Orden) : 'nuevos';
+  const orden: Orden = ORDENES.some((o) => o.value === sp.orden) ? (sp.orden as Orden) : DEFAULT_ORDEN;
   const page = Math.max(1, Math.min(1000, Number.parseInt(sp.p ?? '1', 10) || 1));
   const filters: Filters = {
     categoria: sp.categoria || undefined,
@@ -222,7 +276,7 @@ export default async function ProductosPage({
       oferta: filters.oferta,
       q: filters.q,
       estado: filters.estado,
-      orden: filters.orden === 'nuevos' ? undefined : filters.orden,
+      orden: filters.orden === DEFAULT_ORDEN ? undefined : filters.orden,
       p: undefined,
     };
     const merged = { ...current, ...next };
@@ -262,7 +316,7 @@ export default async function ProductosPage({
           {filters.rrss && <input type="hidden" name="rrss" value={filters.rrss} />}
           {filters.oferta && <input type="hidden" name="oferta" value={filters.oferta} />}
           {filters.estado && <input type="hidden" name="estado" value={filters.estado} />}
-          {filters.orden !== 'nuevos' && <input type="hidden" name="orden" value={filters.orden} />}
+          {filters.orden !== DEFAULT_ORDEN && <input type="hidden" name="orden" value={filters.orden} />}
           <label className="relative flex-1">
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input
@@ -337,7 +391,7 @@ export default async function ProductosPage({
           {ORDENES.map((o) => (
             <Link
               key={o.value}
-              href={buildHref({ orden: o.value === 'nuevos' ? undefined : o.value })}
+              href={buildHref({ orden: o.value === DEFAULT_ORDEN ? undefined : o.value })}
               className={chip(filters.orden === o.value)}
             >
               {o.label}

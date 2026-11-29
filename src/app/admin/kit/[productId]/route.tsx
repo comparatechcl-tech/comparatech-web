@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
-import { checkBasicAuth } from '@/lib/basic-auth';
+import { adminName } from '@/lib/admin-auth';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { isOgFormat, productImageResponse, type OgFormat, type OgProduct } from '@/lib/content/og-template';
 import { offerThemeAt } from '@/lib/content/christmas';
@@ -10,8 +10,10 @@ import { offerThemeAt } from '@/lib/content/christmas';
  * &dl=1 se descargan como archivo.
  *
  * El middleware ya protege /admin, pero esta ruta lee con la clave de
- * servicio: se vuelve a revisar la clave por si algún día cambia el
- * matcher del middleware.
+ * servicio: se vuelve a revisar quién pide (clave o sesión con cookie, como
+ * en el resto del admin) por si algún día cambia el matcher del middleware.
+ * Solo con la clave, en el teléfono (que entra con la sesión) la vista
+ * previa y las descargas del kit respondían 401 (29-11-2026).
  */
 
 export const runtime = 'nodejs';
@@ -23,7 +25,7 @@ const KIT_FORMATS: OgFormat[] = ['feed', 'story', 'pin'];
 const BASE_COLUMNS = 'slug, name, brand, price, original_price, image_url, price_checked_at, ml_domain_id, specs';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ productId: string }> }) {
-  if (!checkBasicAuth(req.headers.get('authorization'))) {
+  if (!(await adminName())) {
     return new NextResponse('Autenticación requerida', {
       status: 401,
       headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },

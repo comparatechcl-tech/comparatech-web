@@ -1,16 +1,18 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Check, Copy, Download, ImageIcon, Loader2, Send } from 'lucide-react';
+import { Check, Copy, Download, ImageIcon, Loader2, Send, Share2 } from 'lucide-react';
 import { buyUrl } from '@/lib/outbound';
 import { buildCaption, type CaptionChannel } from '@/lib/content/captions';
 import { setRrssStatus, type SocialChannel } from './actions';
 import type { AdminProduct } from './ProductAdminCard';
 
 /**
- * Kit para redes de un producto: las tres imágenes listas para subir y los
- * textos con el aviso de publicidad y la hora del precio. Antes cada pieza
- * se armaba a mano y por eso no se publicaba nada.
+ * Kit para redes de un producto: las tres imágenes listas para subir, los
+ * textos (sin etiqueta "Publicidad": decisión del dueño, 11-10-2026) y, en el
+ * teléfono, "Compartir historia": abre la hoja de compartir del sistema con la
+ * imagen 9:16 y el texto, para subirla a Instagram, WhatsApp o Facebook sin
+ * descargar nada (pedido del dueño, 29-11-2026).
  *
  * Se abre a pedido: cada vista previa la genera el servidor (baja la foto
  * de ML y dibuja la pieza), y 50 tarjetas abiertas a la vez serían 50 de
@@ -51,6 +53,7 @@ export function SocialKit({
   const [marking, setMarking] = useState<SocialChannel | null>(null);
   const [marked, setMarked] = useState<SocialChannel | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
   const [, startTransition] = useTransition();
 
   const kitUrl = (f: string, download = false) =>
@@ -71,6 +74,41 @@ export function SocialKit({
       setTimeout(() => setCopied(null), 1500);
     } catch {
       setError('El navegador no dejó copiar. Intenta de nuevo.');
+    }
+  }
+
+  /**
+   * La hoja de compartir del sistema (Android, iPhone) con la historia 9:16 y
+   * el texto. Si el navegador no comparte archivos (PC), lo dice y quedan las
+   * descargas de abajo. Cerrar la hoja sin elegir nada no es un error.
+   */
+  async function handleShare() {
+    setError(null);
+    setSharing(true);
+    try {
+      const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean };
+      if (typeof nav.share !== 'function') {
+        setError('Este navegador no tiene "compartir": descarga la historia y súbela desde la app.');
+        return;
+      }
+      const res = await fetch(kitUrl('story'));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const file = new File([await res.blob()], `comparatech-${product.slug}-historia.png`, { type: 'image/png' });
+      const text = buildCaption(product, 'instagram', {
+        now: new Date(),
+        siteUrl: siteUrl || window.location.origin,
+        link: buyUrl(product),
+      });
+      if (nav.canShare && !nav.canShare({ files: [file] })) {
+        setError('Este navegador no comparte imágenes: descarga la historia y súbela desde la app.');
+        return;
+      }
+      await nav.share({ files: [file], text });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      setError('No se pudo compartir. Descarga la historia y súbela desde la app.');
+    } finally {
+      setSharing(false);
     }
   }
 
@@ -133,6 +171,15 @@ export function SocialKit({
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <button
+          type="button"
+          onClick={handleShare}
+          disabled={sharing}
+          className="flex min-h-10 items-center justify-center gap-1.5 rounded-md bg-accent px-3 py-2 text-xs font-semibold text-ink transition hover:bg-accent/90 disabled:opacity-60"
+        >
+          {sharing ? <Loader2 size={13} className="animate-spin" /> : <Share2 size={13} />}
+          {sharing ? 'Preparando…' : 'Compartir historia (Instagram, WhatsApp, Facebook)'}
+        </button>
         <div className="grid gap-1.5 sm:grid-cols-2">
           {DOWNLOADS.map((d) => (
             <a
