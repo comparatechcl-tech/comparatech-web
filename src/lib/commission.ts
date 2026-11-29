@@ -67,3 +67,19 @@ export function estimateCommission(price: number, rootId: string | null): number
   if (!Number.isFinite(price) || price <= 0) return 0;
   return Math.round(price * commissionRate(rootId).direct);
 }
+
+/**
+ * La comisión estimada como se muestra en el admin, en todas partes igual:
+ * "comisión aprox. $2.870 por venta (7% Mercado Libre)". Con la raíz
+ * desconocida se dice que es un supuesto. Vacío si el precio no sirve.
+ *
+ * Cuando entren otros programas (Awin, AliExpress; ver lib/stores), cada
+ * tienda dirá la suya con la misma forma: monto, porcentaje y programa.
+ */
+export function commissionText(price: number, rootId: string | null): string {
+  const amount = estimateCommission(price, rootId);
+  if (amount <= 0) return '';
+  const rate = commissionRate(rootId);
+  const pct = `${Math.round(rate.direct * 100)}% Mercado Libre${rate.source === 'asumido' ? ', supuesto' : ''}`;
+  return `comisión aprox. $${amount.toLocaleString('es-CL')} por venta (${pct})`;
+}

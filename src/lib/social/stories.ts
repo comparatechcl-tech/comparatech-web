@@ -1,3 +1,4 @@
+import { estimateCommission } from '@/lib/commission';
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { captionDiscount } from '@/lib/content/captions';
@@ -160,6 +161,8 @@ export interface StoryItem {
   full: boolean;
   /** El precio lo revisó el dueño a mano o llegó de un aviso del canal (ver live-price: passesPublishCheck). */
   handChecked?: boolean;
+  /** Comisión estimada de una venta al precio de la historia, en pesos (lib/commission). Sin valor en las pruebas viejas. */
+  commission?: number;
 }
 
 /** Lo que buildStoryItem necesita de la selección. Una historia ya publicada no lleva puntaje. */
@@ -201,6 +204,7 @@ export function buildStoryItem(
     freeShipping: p.offer_info?.free_shipping === true,
     full: p.offer_info?.is_full === true,
     handChecked: priceOnlyKnown(p),
+    commission: estimateCommission(p.price, p.ml_root_category ?? null),
   };
 }
 

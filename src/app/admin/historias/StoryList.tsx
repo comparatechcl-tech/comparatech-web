@@ -264,6 +264,9 @@ export function StoryCard({
             <>
               {/* Por qué se propone y qué mirar antes de subirla. No cambian al marcar: la tarjeta conserva su alto. */}
               {item.reason && <p className="mt-2 text-xs leading-snug text-muted">{item.reason}.</p>}
+              {(item.commission ?? 0) > 0 && (
+                <p className="mt-1 text-xs text-muted">Comisión aprox. {formatPrice(item.commission ?? 0)} por venta.</p>
+              )}
               {item.warning && (
                 <p className="mt-1 flex items-start gap-1.5 text-xs font-medium text-amber-400">
                   <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden />

@@ -326,6 +326,9 @@ export function VideoCard({
             </span>
           )}
         </p>
+        {(video.commission ?? 0) > 0 && (
+          <p className="mt-0.5 text-xs text-muted">Comisión aprox. {formatPrice(video.commission ?? 0)} por venta.</p>
+        )}
         {/* Junto al precio: si es el mismo de Mercado Libre ahora. Cambia sola cuando llega la revisión. */}
         <p aria-live="polite" className={`mt-1 flex items-start gap-1.5 text-xs leading-snug ${LIVE_TONE[line.tone]}`}>
           {line.tone === 'checking' && <Loader2 size={13} className="mt-0.5 shrink-0 animate-spin" aria-hidden />}

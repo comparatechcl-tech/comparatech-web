@@ -1,3 +1,4 @@
+import { estimateCommission } from '@/lib/commission';
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -766,6 +767,8 @@ export interface ReadyVideo {
   reason: string;
   /** Link directo de afiliado, para el perfil o para el sticker de una historia. */
   link: string;
+  /** Comisión estimada de una venta al precio del video, en pesos (lib/commission). Sin valor en las pruebas viejas. */
+  commission?: number;
   texts: VideoTexts;
   /** Marcas vigentes de los últimos 14 días. */
   posted: VideoPosted;
@@ -1018,6 +1021,7 @@ export async function readVideoBoard(admin: SupabaseClient, now: Date): Promise<
       points: score.points,
       reason: score.warning ? `${score.reason}${VIDEO_WARNING_MARK}${score.warning}` : score.reason,
       link: resolveOutboundUrl(p, settings),
+      commission: estimateCommission(p.price, p.ml_root_category ?? null),
       texts: buildVideoTexts(p, now, SITE_URL),
       posted: marks.get(p.id) ?? {},
       mlUrl: mlCheckUrl(p.ml_product_id),

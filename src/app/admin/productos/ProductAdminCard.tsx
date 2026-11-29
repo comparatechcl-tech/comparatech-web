@@ -2,9 +2,12 @@
 
 import { useState, useTransition } from 'react';
 import Image from 'next/image';
-import { ExternalLink, EyeOff, Eye, Trash2, RefreshCw, Pencil, Pin, Loader2 } from 'lucide-react';
+import Link from 'next/link';
+import { ExternalLink, EyeOff, Eye, Trash2, RefreshCw, Pencil, Pin, Loader2, Tag, Clapperboard } from 'lucide-react';
 import { Product, RrssStatus } from '@/lib/types';
-import { formatCLP, formatTimeAgo } from '@/lib/format';
+import { formatCLP, formatDayMonth, formatTimeAgo } from '@/lib/format';
+import { priceState } from '@/lib/price-freshness';
+import { commissionText } from '@/lib/commission';
 import { mlProductUrl } from '@/lib/ml-urls';
 import { buyUrl } from '@/lib/outbound';
 import { reasonInfo } from '@/lib/inactive-reasons';
@@ -18,6 +21,8 @@ import {
 import { deleteProduct, setProductHidden, setRrssStatus, type SocialChannel } from './actions';
 import { SocialKit } from './SocialKit';
 import { EditProductDrawer } from './EditProductDrawer';
+import { ManualPriceForm, PRICE_BUTTON, type SavedPrice } from '../precios/ManualPriceForm';
+import { buildVideosNow } from '../videos/build';
 
 /**
  * Lo que el admin lee de cada producto. Sin description ni specs: son lo
@@ -62,7 +67,7 @@ type LinkCheck =
  * cualquier clic mostraba "Publicando…" en el botón del link, aunque se
  * estuviera ocultando el producto.
  */
-type PendingAction = 'verificar' | 'publicar' | 'ocultar' | 'mostrar' | 'eliminar' | 'revisar' | 'rrss' | null;
+type PendingAction = 'verificar' | 'publicar' | 'ocultar' | 'mostrar' | 'eliminar' | 'revisar' | 'rrss' | 'video' | null;
 
 function discountPercent(p: Pick<Product, 'price' | 'original_price'>): number {
   if (!p.original_price || p.original_price <= p.price) return 0;
@@ -100,6 +105,13 @@ export function ProductAdminCard({
   const [pending, setPending] = useState<PendingAction>(null);
   const [, startTransition] = useTransition();
   const busy = pending !== null;
+  // El bloque "Precio de hoy": cerrado hasta que se toca, para que la tarjeta siga corta.
+  const [priceOpen, setPriceOpen] = useState(false);
+  // Se acaba de guardar un precio de hoy: se ofrece la historia y el video de este producto.
+  const [justPriced, setJustPriced] = useState(false);
+  const [videoNotice, setVideoNotice] = useState<string | null>(null);
+  const freshness = priceState(product.price_checked_at);
+  const commission = commissionText(product.price, product.ml_root_category ?? null);
 
   const discount = discountPercent(product);
   const reason = !product.is_active ? reasonInfo(product.inactive_reason) : null;
@@ -222,6 +234,36 @@ export function ProductAdminCard({
     });
   }
 
+  /** Precio de hoy guardado: la tarjeta lo muestra al tiro y ofrece publicarlo. */
+  function handlePriced(res: SavedPrice) {
+    setProduct((p) => ({
+      ...p,
+      price: res.price,
+      original_price: res.listPrice,
+      price_checked_at: res.checkedAt,
+      is_active: true,
+      inactive_reason: null,
+      offer_info: p.offer_info ? { ...p.offer_info, source: 'manual' as const } : p.offer_info,
+    }));
+    setJustPriced(true);
+    setVideoNotice(null);
+  }
+
+  /** Le pide a GitHub que arme ya los videos del día (los que el sitio propone, este incluido si califica). */
+  function handleRequestVideo() {
+    setVideoNotice(null);
+    run('video', async () => {
+      const result = await buildVideosNow();
+      if (!result.ok) {
+        setVideoNotice(result.error);
+        return;
+      }
+      if (result.test) setVideoNotice(`Copia de prueba: habría ${result.pending} por armar; no se pidió nada.`);
+      else if (result.requested) setVideoNotice('Pedido. En unos minutos aparece en la pestaña Videos para subirlo.');
+      else setVideoNotice('No hay videos nuevos por armar ahora: el de este producto ya existe o salió hace poco.');
+    });
+  }
+
   function handlePublished(channel: SocialChannel) {
     setStatus('publicado');
     setProduct((p) => ({ ...p, rrss_channel: channel, rrss_published_at: new Date().toISOString() }));
@@ -303,7 +345,10 @@ export function ProductAdminCard({
           </div>
           <p className="mt-1 text-xs text-muted">
             {categoryName(product.category)} · {new Date(product.created_at).toLocaleDateString('es-CL')}
-            {checkedAgo && <> · precio verificado {checkedAgo}</>}
+            {/* De cuándo es el precio, con las mismas reglas del sitio (lib/price-freshness). */}
+            {freshness === 'hoy' && checkedAgo && <> · <span className="text-accent">precio de hoy</span> ({checkedAgo})</>}
+            {freshness === 'referencia' && product.price_checked_at && <> · precio del {formatDayMonth(product.price_checked_at)}</>}
+            {freshness === 'sin_precio' && <> · <span className="text-amber-400">sin precio reciente</span></>}
             {isDeleted ? (
               <span className="ml-2 text-red-400">Eliminado (link guardado)</span>
             ) : (
@@ -326,6 +371,7 @@ export function ProductAdminCard({
               )}
             </p>
           )}
+          {commission && <p className="mt-1 text-xs text-muted">{commission[0].toUpperCase() + commission.slice(1)}.</p>}
           {product.admin_note && (
             <p className="mt-1 rounded bg-surface2 px-2 py-1 text-xs text-muted">📝 {product.admin_note}</p>
           )}
@@ -414,6 +460,87 @@ export function ProductAdminCard({
           )}
         </div>
       </div>
+
+      {/* Precio de hoy: el mismo formulario de /admin/precios. Guardarlo actualiza el sitio al tiro y deja el
+          producto listo para la historia y el reel del día (un precio revisado a mano entra sin pedir
+          descuento mientras tenga menos de 6 horas: lib/social/telegram, pickByRules). */}
+      {!isDeleted && (
+        <div className="flex flex-col gap-2 border-t border-border pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-fg">
+              <Tag size={12} className="mr-1 inline" aria-hidden />
+              Precio de hoy
+              <span className="ml-1 font-normal text-muted">
+                {freshness === 'hoy' ? '(ya está revisado)' : '(revisa la ficha y escríbelo)'}
+              </span>
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {product.ml_product_id && (
+                <a
+                  href={mlProductUrl(product.ml_product_id)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border px-3 text-xs font-medium text-fg hover:border-accent"
+                >
+                  Ver en Mercado Libre <ExternalLink size={11} />
+                </a>
+              )}
+              {!priceOpen && (
+                <button
+                  type="button"
+                  onClick={() => setPriceOpen(true)}
+                  className="inline-flex min-h-9 items-center rounded-md bg-accent px-3 text-xs font-semibold text-ink hover:bg-accent/90"
+                >
+                  {freshness === 'hoy' ? 'Corregir precio' : 'Actualizar precio'}
+                </button>
+              )}
+            </div>
+          </div>
+          {priceOpen && (
+            <ManualPriceForm
+              productId={product.id}
+              name={product.name}
+              price={product.price}
+              listPrice={product.original_price ?? null}
+              onSaved={handlePriced}
+              onGone={() => {
+                setJustPriced(false);
+                setProduct((p) => ({ ...p, is_active: false, inactive_reason: 'sin_ganador' as const }));
+              }}
+              onUndone={(res) => {
+                setJustPriced(false);
+                setProduct((p) => ({ ...p, price: res.price, price_checked_at: res.checkedAt }));
+              }}
+            />
+          )}
+          {justPriced && (
+            <div className="rounded-lg border border-accent/40 bg-accent/5 px-3 py-2.5 text-xs text-fg">
+              <p>
+                Con el precio de hoy guardado, este producto entra solo a <strong>Historias de hoy</strong> y al próximo
+                reel automático (12:30 o 15:30), salvo que ya se haya publicado en los últimos días.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Link
+                  href="/admin/historias"
+                  className={`${PRICE_BUTTON} min-h-9 border border-border bg-surface text-fg hover:border-accent`}
+                >
+                  Subir la historia
+                </Link>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleRequestVideo}
+                  className={`${PRICE_BUTTON} min-h-9 border border-border bg-surface text-fg hover:border-accent`}
+                >
+                  <Clapperboard size={14} aria-hidden />
+                  {pending === 'video' ? 'Pidiendo…' : 'Armar el video ahora'}
+                </button>
+              </div>
+              {videoNotice && <p className="mt-2 text-muted">{videoNotice}</p>}
+            </div>
+          )}
+        </div>
+      )}
 
       <SocialKit product={product} siteUrl={siteUrl} onPublished={handlePublished} />
 

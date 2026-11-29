@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, ExternalLink, Loader2, Undo2 } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { formatCLP, formatDayMonth } from '@/lib/format';
-import { markUnavailable, saveManualPrice, undoManualPrice } from './actions';
 import { refreshKnown } from './keep-in-place';
+import { ManualPriceForm, PRICE_BUTTON } from './ManualPriceForm';
 
 /**
  * La lista de "Precios de hoy": una tarjeta por producto, con el link limpio a
@@ -42,108 +42,12 @@ export interface PriceItem {
   mlUrl: string;
 }
 
-type Status =
-  | { kind: 'idle' }
-  | { kind: 'saved'; text: string }
-  | { kind: 'gone' }
-  | { kind: 'undone'; text: string }
-  | { kind: 'error'; text: string }
-  | { kind: 'confirm'; text: string };
-
-const BUTTON =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50';
-const INPUT =
-  'min-h-11 w-full rounded-md border border-border bg-surface2 px-3 text-base text-fg placeholder:text-muted focus:border-accent focus:outline-none';
-
 /** Cuánto quedan sin responder los botones de las otras tarjetas después de guardar una. */
 const LOCK_MS = 1500;
 
-const timeFmt = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit' });
-
-/** Lo escrito en un cuadro como número, para comparar los dos; 0 si está vacío o no es un monto. */
-function amount(text: string): number {
-  const digits = text.replace(/[^\d]/g, '');
-  return digits ? Number(digits) : 0;
-}
-
 function PriceCard({ item, locked, onDone }: { item: PriceItem; locked: boolean; onDone: () => void }) {
   const router = useRouter();
-  // Parte vacío a propósito: con el precio guardado ya escrito, el de hoy terminaba en el cuadro del tachado.
-  const [price, setPrice] = useState('');
-  const [list, setList] = useState('');
-  const [status, setStatus] = useState<Status>({ kind: 'idle' });
-  const [pending, startTransition] = useTransition();
-  // Guardado en esta visita, o de antes (hoy): en los dos casos se puede deshacer.
-  const [undoable, setUndoable] = useState(item.manualToday);
-  const done = status.kind === 'saved' || status.kind === 'gone';
-  const busy = pending || locked;
-  // Los dos cuadros al revés: el precio de hoy escrito abajo y el viejo arriba.
-  const swapped = amount(list) > 0 && amount(list) < amount(price);
-
-  function save(confirmed: boolean) {
-    startTransition(async () => {
-      try {
-        const res = await saveManualPrice(item.id, price, list, confirmed);
-        if (res.ok) {
-          const parts = [`Guardado como precio de hoy a las ${timeFmt.format(new Date(res.checkedAt))}: ${formatCLP(res.price)}`];
-          if (res.listPrice) parts.push(`tachado ${formatCLP(res.listPrice)}`);
-          if (res.reactivated) parts.push('volvió al sitio');
-          setStatus({ kind: 'saved', text: `${parts.join(', ')}.` });
-          setUndoable(true);
-          onDone();
-        } else if ('confirm' in res) {
-          setStatus({ kind: 'confirm', text: res.confirm });
-        } else {
-          setStatus({ kind: 'error', text: res.error });
-        }
-      } catch {
-        setStatus({ kind: 'error', text: 'No se pudo guardar. Revisa la conexión e intenta de nuevo.' });
-      }
-    });
-  }
-
-  function gone() {
-    startTransition(async () => {
-      try {
-        const res = await markUnavailable(item.id);
-        if (res.ok) {
-          setStatus({ kind: 'gone' });
-          setUndoable(true);
-          onDone();
-        } else {
-          setStatus({ kind: 'error', text: res.error });
-        }
-      } catch {
-        setStatus({ kind: 'error', text: 'No se pudo guardar. Revisa la conexión e intenta de nuevo.' });
-      }
-    });
-  }
-
-  /** Deja el producto como estaba antes del último guardado y vuelve a mostrar los cuadros. */
-  function undo() {
-    startTransition(async () => {
-      try {
-        const res = await undoManualPrice(item.id);
-        if (res.ok) {
-          setPrice('');
-          setList('');
-          setUndoable(false);
-          setStatus({
-            kind: 'undone',
-            text: `Deshecho: el sitio volvió a ${formatCLP(res.price)}${
-              res.checkedAt ? `, del ${formatDayMonth(res.checkedAt)}` : ''
-            }. Escribe el precio correcto y guarda de nuevo.`,
-          });
-          // El encabezado de la tarjeta se arma en el servidor: se vuelve a leer.
-          router.refresh();
-        } else {
-          setStatus({ kind: 'error', text: res.error });
-        }
-      } catch {
-        setStatus({ kind: 'error', text: 'No se pudo deshacer. Revisa la conexión e intenta de nuevo.' });
-      }
-    });
-  }
+  const [done, setDone] = useState(false);
 
   return (
     <li className={`rounded-xl border border-border bg-surface p-3 sm:p-4 ${done ? 'opacity-80' : ''}`}>
@@ -169,7 +73,7 @@ function PriceCard({ item, locked, onDone }: { item: PriceItem; locked: boolean;
         href={item.mlUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className={`${BUTTON} mt-3 w-full border border-border text-fg hover:border-accent sm:w-auto`}
+        className={`${PRICE_BUTTON} mt-3 w-full border border-border text-fg hover:border-accent sm:w-auto`}
       >
         <ExternalLink size={15} className="shrink-0" aria-hidden /> Ver en Mercado Libre
       </a>
@@ -181,140 +85,21 @@ function PriceCard({ item, locked, onDone }: { item: PriceItem; locked: boolean;
         </p>
       )}
 
-      {!done && (
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs text-muted">
-              Precio de hoy (el número grande de la ficha)
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              className={`${INPUT} mt-1`}
-              placeholder="Escríbelo aquí"
-              aria-label={`Precio de hoy de ${item.name}`}
-            />
-            </label>
-            {/* Fuera de la etiqueta: tocarlo no debe abrir el teclado. */}
-            <button
-              type="button"
-              onClick={() => setPrice(String(item.price))}
-              className="mt-1.5 inline-flex min-h-9 items-center rounded-md border border-border px-3 text-xs font-medium text-fg hover:border-accent"
-            >
-              Sigue igual: {formatCLP(item.price)}
-            </button>
-          </div>
-          <label className="block text-xs text-muted">
-            Precio tachado (el gris sobre el precio; vacío si no hay)
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
-              value={list}
-              onChange={(e) => setList(e.target.value)}
-              placeholder={item.listPrice ? `Antes mostraba ${formatCLP(item.listPrice)}` : 'Vacío si no hay'}
-              className={`${INPUT} mt-1`}
-              aria-label={`Precio tachado de ${item.name}`}
-            />
-          </label>
-        </div>
-      )}
-
-      {!done && swapped && (
-        <div className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
-          <p>
-            El precio tachado no puede ser menor que el de hoy. Si {formatCLP(amount(list))} es lo que cuesta hoy, va en el
-            primer cuadro.
-          </p>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => {
-              setPrice(String(amount(list)));
-              setList('');
-              setStatus({ kind: 'idle' });
-            }}
-            className={`${BUTTON} mt-2 bg-amber-400 text-ink`}
-          >
-            {formatCLP(amount(list))} es el precio de hoy
-          </button>
-        </div>
-      )}
-
-      {status.kind === 'confirm' && (
-        <div role="alert" className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
-          <p>{status.text}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" disabled={pending} onClick={() => save(true)} className={`${BUTTON} bg-amber-400 text-ink`}>
-              Sí, está bien: guardar
-            </button>
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => setStatus({ kind: 'idle' })}
-              className={`${BUTTON} border border-border text-fg`}
-            >
-              Corregir
-            </button>
-          </div>
-        </div>
-      )}
-      {status.kind === 'error' && (
-        <p role="alert" className="mt-3 text-sm text-red-400">
-          {status.text}
-        </p>
-      )}
-      {status.kind === 'saved' && (
-        <p role="status" className="mt-3 flex items-start gap-1.5 text-sm text-accent">
-          <Check size={16} className="mt-0.5 shrink-0" aria-hidden /> {status.text}
-        </p>
-      )}
-      {status.kind === 'gone' && (
-        <p role="status" className="mt-3 text-sm text-muted">
-          Anotado: ya no se vende. Quedó en pausa en el sitio.
-        </p>
-      )}
-      {status.kind === 'undone' && (
-        <p role="status" className="mt-3 text-sm text-fg">
-          {status.text}
-        </p>
-      )}
-
-      {!done && status.kind !== 'confirm' && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={busy || swapped || amount(price) === 0}
-            onClick={() => save(false)}
-            className={`${BUTTON} flex-1 bg-accent text-ink hover:bg-accent/90 sm:flex-none`}
-          >
-            {pending && <Loader2 size={16} className="animate-spin" aria-hidden />}
-            Guardar precio de hoy
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={gone}
-            className={`${BUTTON} border border-border text-muted hover:text-fg`}
-          >
-            Ya no se vende
-          </button>
-        </div>
-      )}
-
-      {undoable && status.kind !== 'confirm' && (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={undo}
-          className={`${BUTTON} mt-3 w-full border border-border text-fg hover:border-accent sm:w-auto`}
-        >
-          {pending && done ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Undo2 size={16} aria-hidden />}
-          {done ? 'Me equivoqué: deshacer y corregir' : 'Deshacer lo que guardé hoy'}
-        </button>
-      )}
+      <div className="mt-3">
+        <ManualPriceForm
+          productId={item.id}
+          name={item.name}
+          price={item.price}
+          listPrice={item.listPrice}
+          undoableAtStart={item.manualToday}
+          locked={locked}
+          onSaved={onDone}
+          onGone={onDone}
+          onDoneChange={setDone}
+          // El encabezado de la tarjeta se arma en el servidor: al deshacer se vuelve a leer.
+          onUndone={() => router.refresh()}
+        />
+      </div>
     </li>
   );
 }
