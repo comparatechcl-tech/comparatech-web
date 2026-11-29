@@ -21,7 +21,8 @@ export const metadata: Metadata = {
  * puede prometer que alguien revise o pruebe los productos.
  */
 export default async function ComoFuncionaPage() {
-  // "Otras tiendas" se explica solo si las fichas las muestran (el dueño lo enciende en /admin/tiendas).
+  // Los precios de otras tiendas se explican solo si las fichas los muestran (el dueño lo enciende en
+  // /admin/tiendas); lo que hace ComparaTechBot va siempre.
   const { show: otherStores } = await getStoreSettings();
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
@@ -56,22 +57,27 @@ export default async function ComoFuncionaPage() {
         </p>
       </Section>
 
-      {otherStores && (
-        <Section id="otras-tiendas" title="Otras tiendas">
+      {/* El programa que lee a las tiendas se presenta con un link a esta página: lo que hace y cómo pedir que
+          deje de leer va siempre, se muestren o no esos precios en el sitio. */}
+      <Section id="otras-tiendas" title={otherStores ? 'Otras tiendas' : 'ComparaTechBot'}>
+        {otherStores && (
           <p>
             En algunas fichas mostramos también el precio que otras tiendas publican en su sitio para el mismo producto,
-            con el día en que lo revisamos. No incluye descuentos por medio de pago ni el envío.
+            con el día en que lo revisamos. No incluye descuentos por medio de pago ni el costo de envío.
           </p>
-          <p>
-            Lo lee nuestro programa (ComparaTechBot), a lo más dos veces al día y solo en tiendas que lo permiten. ¿Tienes
-            una tienda y prefieres que no la leamos?{' '}
-            <Link href="/contacto" className="text-accent hover:underline">
-              Escríbenos
-            </Link>{' '}
-            y dejamos de hacerlo.
-          </p>
-        </Section>
-      )}
+        )}
+        <p>
+          {otherStores
+            ? 'Lo lee nuestro programa (ComparaTechBot), '
+            : 'ComparaTechBot es nuestro programa que lee el precio que algunas tiendas publican en su sitio, '}
+          a lo más dos veces al día y solo en tiendas que lo permiten. Respeta su robots.txt. ¿Tienes una tienda y
+          prefieres que no la leamos?{' '}
+          <Link href="/contacto" className="text-accent hover:underline">
+            Escríbenos
+          </Link>{' '}
+          y dejamos de hacerlo.
+        </p>
+      </Section>
 
       <Section id="etiquetas" title="Qué significa cada etiqueta">
         <dl className="space-y-3">

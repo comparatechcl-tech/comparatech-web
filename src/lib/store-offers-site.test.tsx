@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+
+const settings = vi.hoisted(() => ({ show: false }));
+vi.mock('@/lib/store-settings', () => ({ getStoreSettings: async () => ({ show: settings.show }) }));
+
 import { StoreOffers } from '@/components/product/StoreOffers';
 import { publicStoreOffers, type PublicStoreOffer } from '@/lib/store-offers';
+import ComoFuncionaPage from '@/app/como-funciona/page';
 
 /*
  * Lo que la ficha pública dice del precio en otras tiendas: siempre con el
@@ -49,10 +54,20 @@ describe('StoreOffers', () => {
     expect(html).toContain('target="_blank"');
   });
 
-  it('dice quién vende cuando no es la tienda misma', () => {
-    const html = renderToStaticMarkup(<StoreOffers offers={[{ ...PARIS, seller: 'Tecno Store SpA' }]} productId={PRODUCT} />);
+  it('dice quién vende cuando no es la tienda misma, solo si el precio se revisó hoy', () => {
+    const sameDay = Date.parse('2026-11-26T15:00:00Z');
+    const html = renderToStaticMarkup(<StoreOffers offers={[{ ...PARIS, seller: 'Tecno Store SpA' }]} productId={PRODUCT} now={sameDay} />);
     expect(html).toContain('Vendido por Tecno Store SpA');
-    expect(renderToStaticMarkup(<StoreOffers offers={[PARIS]} productId={PRODUCT} />)).not.toContain('Vendido por');
+    expect(renderToStaticMarkup(<StoreOffers offers={[PARIS]} productId={PRODUCT} now={sameDay} />)).not.toContain('Vendido por');
+  });
+
+  it('un precio que no es de hoy va sin vendedor', () => {
+    const twoDaysLater = Date.parse('2026-11-28T15:00:00Z');
+    const html = renderToStaticMarkup(<StoreOffers offers={[{ ...PARIS, seller: 'Tecno Store SpA' }]} productId={PRODUCT} now={twoDaysLater} />);
+    expect(html).toContain('$699.990');
+    expect(html).toContain('Precio revisado el 26/11');
+    expect(html).not.toContain('Vendido por');
+    expect(html).not.toContain('Tecno Store');
   });
 
   it('no dice "hoy" de un precio ni usa las palabras que la marca no usa', () => {
@@ -66,9 +81,10 @@ describe('StoreOffers', () => {
     }
   });
 
-  it('aclara qué precio es: el publicado por la tienda, sin descuentos por medio de pago', () => {
+  it('aclara qué precio es: el publicado por la tienda, sin descuentos por medio de pago ni envío', () => {
     const html = renderToStaticMarkup(<StoreOffers offers={[PARIS]} productId={PRODUCT} />);
-    expect(html).toContain('sin descuentos por medio de pago');
+    expect(html).toContain('No incluye descuentos por medio de pago ni el costo de envío');
+    expect(html).not.toContain('sin descuentos por medio de pago');
   });
 });
 
@@ -87,5 +103,26 @@ describe('de la tabla a la ficha', () => {
     const html = renderToStaticMarkup(<StoreOffers offers={publicStoreOffers([base], now)} productId={PRODUCT} />);
     expect(html).toContain('$699.990');
     expect(renderToStaticMarkup(<StoreOffers offers={publicStoreOffers([{ ...base, status: 'pausado' }], now)} productId={PRODUCT} />)).toBe('');
+  });
+});
+
+describe('Cómo funciona: ComparaTechBot', () => {
+  // El programa que lee a las tiendas apunta a esta página (lib/store-reader: USER_AGENT).
+  it('explica el programa y cómo pedir que deje de leer, aunque el bloque de otras tiendas esté apagado', async () => {
+    for (const show of [false, true]) {
+      settings.show = show;
+      const html = renderToStaticMarkup(await ComoFuncionaPage());
+      expect(html, String(show)).toContain('ComparaTechBot');
+      expect(html, String(show)).toContain('a lo más dos veces al día');
+      expect(html, String(show)).toContain('prefieres que no la leamos');
+      expect(html, String(show)).toContain('href="/contacto"');
+    }
+  });
+
+  it('los precios de otras tiendas se explican solo cuando se muestran', async () => {
+    settings.show = false;
+    expect(renderToStaticMarkup(await ComoFuncionaPage())).not.toContain('En algunas fichas mostramos');
+    settings.show = true;
+    expect(renderToStaticMarkup(await ComoFuncionaPage())).toContain('En algunas fichas mostramos');
   });
 });

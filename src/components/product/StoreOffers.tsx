@@ -1,4 +1,5 @@
 import { formatCLP, formatDayMonth } from '@/lib/format';
+import { priceState } from '@/lib/price-freshness';
 import type { PublicStoreOffer } from '@/lib/store-offers';
 import { StoreLink } from '@/components/product/StoreLink';
 
@@ -10,9 +11,12 @@ import { StoreLink } from '@/components/product/StoreLink';
  * fecha es cierta se lea cuando se lea. Sin "mejor precio" ni "más barato":
  * la lista va de menor a mayor y cada quien compara.
  *
+ * Quién vende solo va junto a un precio revisado hoy (lib/price-freshness):
+ * de un precio con fecha no se dice nada más que el precio.
+ *
  * Sin ofertas no dibuja nada.
  */
-export function StoreOffers({ offers, productId }: { offers: PublicStoreOffer[]; productId: string }) {
+export function StoreOffers({ offers, productId, now = Date.now() }: { offers: PublicStoreOffer[]; productId: string; now?: number }) {
   if (offers.length === 0) return null;
   return (
     <section aria-labelledby="otras-tiendas" className="mt-10">
@@ -24,7 +28,9 @@ export function StoreOffers({ offers, productId }: { offers: PublicStoreOffer[];
           <li key={offer.store} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
             <div className="min-w-0 flex-1">
               <p className="font-heading font-semibold text-fg">{offer.storeName}</p>
-              {offer.seller && <p className="mt-0.5 truncate text-xs text-muted">Vendido por {offer.seller}</p>}
+              {offer.seller && priceState(offer.checkedAt, now) === 'hoy' && (
+                <p className="mt-0.5 truncate text-xs text-muted">Vendido por {offer.seller}</p>
+              )}
             </div>
             <div className="text-right">
               <p className="font-heading text-lg font-bold text-fg">{formatCLP(offer.price)}</p>
@@ -41,8 +47,8 @@ export function StoreOffers({ offers, productId }: { offers: PublicStoreOffer[];
         ))}
       </ul>
       <p className="mt-2 text-xs leading-relaxed text-muted">
-        Es el precio que cada tienda publica en su sitio, sin descuentos por medio de pago ni costo de envío. Puede
-        haber cambiado: el de hoy está en la tienda.
+        Es el precio que cada tienda publica en su sitio. No incluye descuentos por medio de pago ni el costo de envío.
+        Puede haber cambiado: el de hoy está en la tienda.
       </p>
     </section>
   );

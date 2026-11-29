@@ -361,7 +361,7 @@ export async function setStoresVisible(show: boolean): Promise<SimpleResult> {
   await logAdminEvent(admin, { actor, action: 'tiendas_mostrar', before: { mostrar: saved.previous.show }, after: { mostrar: show === true } });
   // Todas las fichas: en cualquiera puede aparecer o desaparecer el bloque.
   revalidatePath('/producto/[slug]', 'page');
-  // "Cómo funciona" explica las otras tiendas solo cuando se muestran.
+  // "Cómo funciona" explica los precios de otras tiendas solo cuando se muestran.
   revalidatePath('/como-funciona');
   revalidatePath('/admin/tiendas');
   return { ok: true, test: false };
