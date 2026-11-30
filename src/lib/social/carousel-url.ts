@@ -239,6 +239,13 @@ export function chileDay(at: Date | number): number {
   return Number(CHILE_DAY.format(typeof at === 'number' ? new Date(at) : at).replace(/-/g, ''));
 }
 
+const CHILE_HOUR = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Santiago', hour: 'numeric', hourCycle: 'h23' });
+
+/** La hora del día en Chile de un instante (0 a 23). */
+export function chileHour(at: Date | number): number {
+  return Number(CHILE_HOUR.format(typeof at === 'number' ? new Date(at) : at));
+}
+
 /** Un día AAAAMMDD movido `days` días (negativo, hacia atrás). */
 export function addDays(day: number, days: number): number {
   const date = new Date(Date.UTC(Math.floor(day / 10_000), (Math.floor(day / 100) % 100) - 1, day % 100) + days * 86_400_000);

@@ -9,10 +9,11 @@ import { readVideoBoard } from '@/lib/social/videos';
 
 /**
  * La publicación diaria automática de un reel en Instagram y Facebook
- * (lib/social/meta-daily). La llama el cron tres veces al día (vercel.json en
- * Vercel; pg_cron de Supabase desde la mudanza a Railway, migración 0019): la
- * primera pasada elige y publica, las otras terminan Instagram si quedó
- * procesándose. Una pasada de más no publica dos veces.
+ * (lib/social/meta-daily). La llama pg_cron de Supabase cada media hora
+ * (migración 0024; hasta el 30-11-2026 eran tres pasadas fijas, migración
+ * 0019): cada pasada termina Instagram si quedó procesándose y, si caben y
+ * pasó el tiempo mínimo desde el anterior, publica otro reel. Una pasada de
+ * más no publica dos veces.
  *
  * Solo en el sitio publicado (isProductionRuntime): las vistas previas, la
  * copia de prueba y el PC del dueño usan la misma base y las mismas cuentas,

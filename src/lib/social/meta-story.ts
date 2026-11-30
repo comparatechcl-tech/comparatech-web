@@ -2,8 +2,9 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logAdminEvent } from '@/lib/admin-audit';
 import { SITE_URL } from '@/lib/site';
-import { chileDay } from './carousel-url';
+import { chileDay, chileHour } from './carousel-url';
 import { passesPublishCheck, type LiveCheck, type ShownOffer } from './live-price';
+import { PUBLISH_HOURS, withinPublishHours } from './meta-daily';
 import { metaCredentials, metaErrorMessage, readMetaConnection, redactTokens } from './meta';
 import {
   PublishError,
@@ -36,8 +37,10 @@ import { STORY_NETWORKS } from './story-networks';
  *   está armado (lib/social/story-video, dueño 23-11-2026). Si no está o
  *   Instagram no lo acepta, sale la imagen: la historia del día no se pierde.
  *
- * La llama app/api/cron/historia-diaria dos veces al día (migración 0020): la
- * segunda pasada solo hace algo si la primera no pudo.
+ * La llama app/api/cron/historia-diaria cada media hora, de 9:00 a 21:00 de
+ * Chile (migración 0024; antes dos veces al día, migración 0020): publica la
+ * primera pasada que encuentra una oferta con precio de hace poco; las demás
+ * del día no hacen nada, salvo reintentar si la anterior falló del todo.
  */
 
 export const META_STORY_KEY = 'meta_story';
@@ -197,6 +200,11 @@ export async function runMetaStory(admin: SupabaseClient, at: Date, deps: StoryD
   const marks = await markedToday(admin, at);
   if (!marks.ok) return { ok: false, skipped: `No se pudo leer las historias de hoy: ${marks.error}` };
   if (marks.marked) return { ok: true, skipped: 'Hoy ya se subió una historia.' };
+
+  // Desde el 30-11-2026 la pasada corre cada media hora (migración 0024): de noche no se publica.
+  if (!withinPublishHours(chileHour(at))) {
+    return { ok: true, skipped: `Fuera del horario de publicación (${PUBLISH_HOURS.from}:00 a ${PUBLISH_HOURS.to}:00 de Chile).` };
+  }
 
   if (!deps.key) return { ok: false, skipped: 'Falta la clave para firmar la imagen (CRON_SECRET).' };
   const candidates = storyCandidates(await deps.readPicks(admin, at, deps.key));

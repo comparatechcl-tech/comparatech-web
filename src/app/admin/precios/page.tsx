@@ -199,8 +199,8 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
       </p>
       {!onlyPaused && (
         <p className="mt-2 text-sm text-muted">
-          Durante las 6 horas siguientes, lo que revises puede salir solo en el reel (10:30, 12:30 o 15:30) y en la
-          historia (12:40 o 15:40) del día, y aparece en{' '}
+          Durante las 6 horas siguientes, lo que revises puede salir solo en el reel y en la historia del día (en la
+          media hora siguiente, de 9:00 a 21:00, hasta 3 reels con 90 minutos entre uno y otro), y aparece en{' '}
           <Link href="/admin/historias" className="font-medium text-accent hover:underline">
             Historias
           </Link>{' '}

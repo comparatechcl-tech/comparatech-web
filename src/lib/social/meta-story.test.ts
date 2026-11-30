@@ -210,6 +210,17 @@ describe('runMetaStory', () => {
     expect(JSON.stringify(store.events)).not.toContain(TOKEN);
   });
 
+  it('de noche en Chile no publica la historia (30-11-2026)', async () => {
+    const { runMetaStory } = await import('./meta-story');
+    // 02:40 UTC del 24-11 son las 23:40 del 23-11 en Chile.
+    const night = new Date('2026-11-24T02:40:00Z');
+    const g = graph();
+    const d = deps(g, [item(ID_C)], { [ID_C]: same });
+    const summary = await runMetaStory(fakeAdmin(), night, { ...d, now: () => night.getTime() });
+    expect(summary).toMatchObject({ ok: true, skipped: 'Fuera del horario de publicación (9:00 a 21:00 de Chile).' });
+    expect(published(g.calls)).toBe(0);
+  });
+
   it('no publica dos veces el mismo día, y al día siguiente vuelve a publicar', async () => {
     const { runMetaStory } = await import('./meta-story');
     const g = graph();

@@ -9,7 +9,7 @@ import { StoryAutoControl } from '@/app/admin/historias/StoryAutoControl';
 describe('StoryAutoControl', () => {
   it('encendida: dice cuándo sale y ofrece pausar', () => {
     const html = renderToStaticMarkup(<StoryAutoControl status={{ pause: 'activa', today: null }} />);
-    expect(html).toContain('Sale sola a las 12:40');
+    expect(html).toContain('Sale sola en la media hora siguiente a un precio nuevo');
     expect(html).toContain('Pausar hoy');
     expect(html).toContain('Pausar hasta encenderla');
     expect(html).not.toContain('>Encender<');
@@ -30,7 +30,7 @@ describe('StoryAutoControl', () => {
     );
     expect(done).toContain('Hoy salió: Moto G86.');
     const failed = renderToStaticMarkup(<StoryAutoControl status={{ pause: 'activa', today: { name: 'x', status: 'error', permalink: null } }} />);
-    expect(failed).toContain('Se intenta de nuevo a las 15:40');
+    expect(failed).toContain('Se intenta de nuevo en la próxima media hora');
     const unsure = renderToStaticMarkup(<StoryAutoControl status={{ pause: 'activa', today: { name: 'x', status: 'incierto', permalink: null } }} />);
     expect(unsure).toContain('Mira la cuenta antes de subir otra');
   });

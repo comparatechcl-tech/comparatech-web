@@ -5,7 +5,7 @@ import { setStoryAutoPause } from './auto-actions';
 import type { StoryAutoStatus, StoryPauseMode } from '@/lib/social/meta-story';
 
 const STATE_TEXT: Record<StoryPauseMode, string> = {
-  activa: 'Encendida. Sale sola a las 12:40, con "Link en el perfil", si ese día no subiste otra.',
+  activa: 'Encendida. Sale sola en la media hora siguiente a un precio nuevo (de 9:00 a 21:00), con "Link en el perfil", si ese día no subiste otra.',
   hoy: 'En pausa por hoy. Mañana vuelve sola.',
   indefinida: 'En pausa hasta que la enciendas.',
 };
@@ -13,7 +13,7 @@ const STATE_TEXT: Record<StoryPauseMode, string> = {
 function todayText(today: StoryAutoStatus['today']): string | null {
   if (!today) return null;
   if (today.status === 'publicado') return `Hoy salió: ${today.name}.`;
-  if (today.status === 'error') return 'Hoy no se pudo publicar. Se intenta de nuevo a las 15:40.';
+  if (today.status === 'error') return 'Hoy no se pudo publicar. Se intenta de nuevo en la próxima media hora.';
   return 'Hoy no llegó respuesta de Instagram. Mira la cuenta antes de subir otra.';
 }
 

@@ -11,9 +11,10 @@ import { findStoryVideo } from '@/lib/social/story-video';
 
 /**
  * La historia automática de Instagram (lib/social/meta-story). La llama
- * pg_cron de Supabase dos veces al día (migración 0020): la primera publica,
- * la segunda solo reintenta si no salió nada. Una pasada de más no publica
- * dos veces.
+ * pg_cron de Supabase cada media hora, de día (migración 0024; hasta el
+ * 30-11-2026 eran dos pasadas fijas, migración 0020): la primera que
+ * encuentra una oferta con precio de hace poco publica, las demás no hacen
+ * nada. Una pasada de más no publica dos veces.
  *
  * Solo en el sitio publicado (isProductionRuntime): las vistas previas y el
  * PC del dueño usan la misma base y las mismas cuentas, y no deben publicar.

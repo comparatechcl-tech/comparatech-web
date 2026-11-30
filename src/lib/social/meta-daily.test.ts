@@ -246,7 +246,8 @@ describe('runMetaDaily', () => {
     const summaries = [];
     for (const hour of hours) {
       const g = graph(['FINISHED']);
-      summaries.push(await runMetaDaily(fakeAdmin(), new Date(`2026-10-25T${hour}:00Z`), { readBoard: async () => board(videos), liveCheck: async () => checks, fetchImpl: g.fetchImpl, sleep: async () => {} }));
+      const at = new Date(`2026-10-25T${hour}:00Z`);
+      summaries.push(await runMetaDaily(fakeAdmin(), at, { readBoard: async () => board(videos), liveCheck: async () => checks, fetchImpl: g.fetchImpl, sleep: async () => {}, now: () => at.getTime() }));
     }
     expect(summaries.slice(0, 3).map((s) => s.state?.productId)).toEqual(['c', 'd', 'e']);
     expect(summaries.slice(0, 3).every((s) => s.ok && !s.skipped)).toBe(true);
@@ -261,11 +262,38 @@ describe('runMetaDaily', () => {
   it('sin otro video listo, la pasada siguiente no publica y lo dice', async () => {
     const { runMetaDaily } = await import('./meta-daily');
     const first = graph(['FINISHED']);
-    await runMetaDaily(fakeAdmin(), day1, { readBoard: async () => board([video('c')]), liveCheck: async () => ({ c: same }), fetchImpl: first.fetchImpl, sleep: async () => {} });
+    await runMetaDaily(fakeAdmin(), day1, { readBoard: async () => board([video('c')]), liveCheck: async () => ({ c: same }), fetchImpl: first.fetchImpl, sleep: async () => {}, now: () => day1.getTime() });
     const again = graph(['FINISHED']);
-    const summary = await runMetaDaily(fakeAdmin(), new Date('2026-10-25T15:35:00Z'), { readBoard: async () => board([video('c')]), liveCheck: async () => ({ c: same }), fetchImpl: again.fetchImpl });
+    const later = new Date('2026-10-25T15:35:00Z');
+    const summary = await runMetaDaily(fakeAdmin(), later, { readBoard: async () => board([video('c')]), liveCheck: async () => ({ c: same }), fetchImpl: again.fetchImpl, now: () => later.getTime() });
     expect(summary).toMatchObject({ ok: true, skipped: 'No hay otro video listo que cumpla las reglas hoy (ya salieron 1).' });
     expect(again.calls).toHaveLength(0);
+  });
+
+  it('cada media hora: el siguiente reel espera al menos 90 minutos desde el anterior (30-11-2026)', async () => {
+    const { runMetaDaily, MIN_GAP_MS } = await import('./meta-daily');
+    const first = graph(['FINISHED']);
+    await runMetaDaily(fakeAdmin(), day1, { readBoard: async () => board([video('c'), video('d')]), liveCheck: async () => ({ c: same, d: same }), fetchImpl: first.fetchImpl, sleep: async () => {}, now: () => day1.getTime() });
+    const soon = new Date(day1.getTime() + 30 * 60_000);
+    const second = graph(['FINISHED']);
+    const summary = await runMetaDaily(fakeAdmin(), soon, { readBoard: async () => board([video('c'), video('d')]), liveCheck: async () => ({ c: same, d: same }), fetchImpl: second.fetchImpl, now: () => soon.getTime() });
+    expect(summary).toMatchObject({ ok: true, skipped: 'El reel anterior salió hace 30 min: el siguiente espera al menos 90 minutos.' });
+    expect(second.calls).toHaveLength(0);
+    const later = new Date(day1.getTime() + MIN_GAP_MS);
+    const third = graph(['FINISHED']);
+    const ok = await runMetaDaily(fakeAdmin(), later, { readBoard: async () => board([video('c'), video('d')]), liveCheck: async () => ({ c: same, d: same }), fetchImpl: third.fetchImpl, sleep: async () => {}, now: () => later.getTime() });
+    expect(ok.state?.productId).toBe('d');
+  });
+
+  it('de noche en Chile no publica, aunque haya un video listo (30-11-2026)', async () => {
+    const { runMetaDaily, withinPublishHours } = await import('./meta-daily');
+    expect([withinPublishHours(8), withinPublishHours(9), withinPublishHours(20), withinPublishHours(21)]).toEqual([false, true, true, false]);
+    // 02:35 UTC del 26-10 son las 23:35 del 25-10 en Chile (verano, UTC-3).
+    const night = new Date('2026-10-26T02:35:00Z');
+    const g = graph(['FINISHED']);
+    const summary = await runMetaDaily(fakeAdmin(), night, { readBoard: async () => board([video('c')]), liveCheck: async () => ({ c: same }), fetchImpl: g.fetchImpl, now: () => night.getTime() });
+    expect(summary).toMatchObject({ ok: true, skipped: 'Fuera del horario de publicación (9:00 a 21:00 de Chile).' });
+    expect(g.calls).toHaveLength(0);
   });
 
   it('si Instagram sigue procesando, la segunda pasada lo publica', async () => {

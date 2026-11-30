@@ -1,7 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logAdminEvent } from '@/lib/admin-audit';
-import { chileDay } from './carousel-url';
+import { chileDay, chileHour } from './carousel-url';
 import { passesPublishCheck, type LiveCheck, type ShownOffer } from './live-price';
 import { metaCredentials, metaErrorMessage, readMetaConnection, redactTokens, type MetaConnection, type MetaCredentials } from './meta';
 import {
@@ -33,9 +33,12 @@ import { readYoutubeConnection, uploadShort, youtubeCredentials, youtubeErrorMes
  *   a mano o informado por el canal de afiliados en las últimas 6 horas
  *   (live-price: passesPublishCheck). Lo pidió él ese día.
  *
- * Corre tres veces al día (app/api/cron/meta-diario, pg_cron: 10:30, 12:30 y
- * 15:30 de Chile). Cada pasada termina el reel anterior si Instagram seguía
- * procesándolo y, si todavía caben, publica otro producto. Lo que se hizo
+ * Corre cada media hora (app/api/cron/meta-diario, pg_cron: migración 0024;
+ * hasta el 30-11-2026 eran tres pasadas fijas), solo de 9:00 a 21:00 de Chile
+ * y con al menos 90 minutos entre un reel y el siguiente (PUBLISH_HOURS,
+ * MIN_GAP_MS): así un precio que acaba de llegar del canal de afiliados sale
+ * antes de que cambie. Cada pasada termina el reel anterior si Instagram
+ * seguía procesándolo y, si todavía caben, publica otro producto. Lo que se hizo
  * queda en admin_private_settings (clave meta_daily: el último reel del día y,
  * en `earlier`, los anteriores), para no pasarse del tope aunque la tarea
  * corra de más; en la actividad del admin; y como marca de video en
@@ -52,8 +55,34 @@ import { readYoutubeConnection, uploadShort, youtubeCredentials, youtubeErrorMes
 
 export const META_DAILY_KEY = 'meta_daily';
 export const DAILY_ACTOR = 'publicación diaria';
-/** Reels que salen solos al día, uno por pasada del cron (tres pasadas). */
+/** Reels que salen solos al día, uno por pasada del cron. */
 export const REELS_PER_DAY = 3;
+/**
+ * Desde el 30-11-2026 la pasada corre cada media hora (migración 0024) para
+ * que un precio recién llegado del canal salga antes de que cambie. Para que
+ * los tres reels no salgan seguidos ni de madrugada: uno cada MIN_GAP_MS como
+ * mínimo, y solo entre PUBLISH_HOURS (hora de Chile).
+ */
+export const MIN_GAP_MS = 90 * 60_000;
+export const PUBLISH_HOURS = { from: 9, to: 21 } as const;
+
+/** Si a esta hora de Chile se puede publicar solo (de 9:00 a 20:59). Pura. */
+export function withinPublishHours(hour: number): boolean {
+  return hour >= PUBLISH_HOURS.from && hour < PUBLISH_HOURS.to;
+}
+
+/** Cuándo salió el último reel del día en alguna red, o null si no salió ninguno. Pura. */
+export function lastPublishedAt(reels: DailyState[]): number | null {
+  let last: number | null = null;
+  for (const reel of reels) {
+    for (const n of [reel.facebook, reel.instagram]) {
+      if (n.status !== 'publicado') continue;
+      const t = Date.parse(n.at);
+      if (Number.isFinite(t) && (last === null || t > last)) last = t;
+    }
+  }
+  return last;
+}
 /** Cuántos videos se revisan en Mercado Libre, en orden, hasta dar con uno igual. */
 export const DAILY_CANDIDATES = 3;
 /** Un reel de Instagram que no termina de procesarse en este plazo se da por fallido. */
@@ -281,6 +310,16 @@ export async function runMetaDaily(admin: SupabaseClient, at: Date, deps: DailyD
     return { ok: true, skipped: `Ya se publicaron los ${REELS_PER_DAY} reels de hoy.`, state: state ?? undefined };
   }
   const skip = new Set(done.map((r) => r.productId));
+
+  // Cada media hora pasa por aquí: fuera del horario, o muy pegado al anterior, no se abre otro.
+  if (!withinPublishHours(chileHour(at))) {
+    return { ok: true, skipped: `Fuera del horario de publicación (${PUBLISH_HOURS.from}:00 a ${PUBLISH_HOURS.to}:00 de Chile).`, state: state ?? undefined };
+  }
+  const last = lastPublishedAt(done);
+  if (last !== null && now() - last < MIN_GAP_MS) {
+    const minutes = Math.max(0, Math.floor((now() - last) / 60_000));
+    return { ok: true, skipped: `El reel anterior salió hace ${minutes} min: el siguiente espera al menos ${MIN_GAP_MS / 60_000} minutos.`, state: state ?? undefined };
+  }
 
   // Elegir el video de esta pasada.
   const board = await deps.readBoard(admin, at);
