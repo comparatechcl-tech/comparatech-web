@@ -5,16 +5,14 @@ import { LOGIN_PAGE_HEADER } from '@/lib/admin-session';
 import { AlertTriangle } from 'lucide-react';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { readAffiliateSettings } from '@/lib/settings';
-import { directLinksInUse, readAttributionStatus } from '@/lib/admin-settings';
-import { readActionNeededCount } from '@/lib/admin-stats';
+import { readAttributionStatus } from '@/lib/admin-settings';
 import { countPendingModels } from '@/lib/candidate-queue';
 import { AdminTabs } from './AdminTabs';
 
 export const dynamic = 'force-dynamic';
 
-// Las acciones del admin consultan Mercado Libre en el momento ("Revisar
-// todos ahora" revisa decenas de productos): sin esto quedan sujetas al
-// tope por defecto de Vercel.
+// Las aprobaciones en bloque leen varias fichas de Mercado Libre: sin esto
+// la acción queda sujeta al tope por defecto del servidor.
 export const maxDuration = 60;
 
 // El admin pide clave, pero igual se le dice a los buscadores que no lo
@@ -35,20 +33,16 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   const admin = getSupabaseAdmin();
 
-  // Los contadores en las pestañas dicen de un vistazo si hay algo que hacer,
-  // sin tener que esperar al correo de la mañana. Problemas cuenta solo lo
-  // que pide acción: los que están en pausa vuelven solos. Candidatos cuenta
-  // modelos, igual que la cola (lib/candidate-queue): antes contaba cada
-  // color y el número no calzaba con el de la cola.
-  //
-  // Qué cuenta como problema depende del modo de links: con los directos en
-  // uso, un link guardado malo no le llega a ningún comprador. Por eso la
-  // configuración se lee antes que los productos.
-  const pendingCount = countPendingModels(admin);
-  const [settings, attribution] = await Promise.all([readAffiliateSettings(admin), readAttributionStatus(admin)]);
-  const [pending, problems] = await Promise.all([
-    pendingCount,
-    readActionNeededCount(admin, directLinksInUse(settings, attribution)),
+  // El contador de Candidatos dice de un vistazo si hay algo que decidir,
+  // sin esperar al correo de la mañana. Cuenta modelos, igual que la cola
+  // (lib/candidate-queue): antes contaba cada color y el número no calzaba.
+  // Hasta el 30-11-2026 había también un contador de Problemas: dependía de
+  // datos que Mercado Libre ya no entrega y leía todos los productos en cada
+  // página del admin.
+  const [pending, settings, attribution] = await Promise.all([
+    countPendingModels(admin),
+    readAffiliateSettings(admin),
+    readAttributionStatus(admin),
   ]);
 
   // Links directos encendidos sin una compra de prueba que confirme que ML
@@ -61,7 +55,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       {/* Sobre la cabecera del sitio (z-40): al bajar, las pestañas quedan
           arriba y tapan la cabecera, que en el admin no hace falta. */}
       <div className="sticky top-0 z-50 border-b border-border bg-surface">
-        <AdminTabs pending={pending} problems={problems ?? 0} />
+        <AdminTabs pending={pending} />
       </div>
       {unverifiedDirect && (
         <div className="border-b border-red-500/30 bg-red-500/10">

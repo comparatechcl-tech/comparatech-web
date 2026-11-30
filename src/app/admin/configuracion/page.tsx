@@ -18,6 +18,14 @@ const ATTRIBUTION_LABELS = {
   fallida: { text: 'No apareció', tone: 'bg-red-500/15 text-red-400' },
 } as const;
 
+/** Lo que no es rutina diaria y vive detrás de Configuración (desde el 30-11-2026). */
+const TOOLS = [
+  { href: '/admin/productos', title: 'Productos', text: 'Todo lo publicado: editar, pausar, limpiar el catálogo.' },
+  { href: '/admin/tiendas', title: 'Otras tiendas', text: 'Precios de Paris y MacOnline junto al de Mercado Libre.' },
+  { href: '/admin/metricas', title: 'Métricas', text: 'Clics a Mercado Libre y qué productos los traen.' },
+  { href: '/admin/actividad', title: 'Actividad', text: 'Lo que hizo cada persona y cada proceso automático.' },
+] as const;
+
 function formatChile(iso: string | null | undefined): string {
   if (!iso) return '—';
   const date = new Date(iso);
@@ -111,7 +119,28 @@ export default async function ConfiguracionPage() {
         <span className="text-sm font-medium text-accent">Abrir →</span>
       </Link>
 
-      <section className="mt-8 rounded-xl border border-border bg-surface p-5">
+      <h2 className="mt-8 font-heading text-lg font-semibold text-fg">Catálogo y datos</h2>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {TOOLS.map((t) => (
+          <Link key={t.href} href={t.href} className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border bg-surface px-5 py-4 transition hover:border-accent">
+            <span>
+              <span className="block font-heading text-base font-semibold text-fg">{t.title}</span>
+              <span className="block text-sm text-muted">{t.text}</span>
+            </span>
+            <span className="text-sm font-medium text-accent">Abrir →</span>
+          </Link>
+        ))}
+      </div>
+
+      {/* Lo de los links de afiliado es una decisión ya tomada (directos, comprobados): va plegado. */}
+      <details className="mt-8 rounded-xl border border-border bg-surface">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3">
+          <span className="font-heading text-lg font-semibold text-fg">Links de afiliado</span>
+          <span className="text-sm text-muted">
+            {settings.directLinks ? 'Directos' : 'meli.la'} · {attributionLabel.text}
+          </span>
+        </summary>
+      <section className="border-t border-border p-5">
         <h2 className="font-heading text-lg font-semibold text-fg">Modo de links</h2>
         <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
           <div>
@@ -143,14 +172,6 @@ export default async function ConfiguracionPage() {
 
         <p className="mt-4 rounded-lg border border-border bg-surface2 px-3 py-2 text-sm text-fg">
           Productos sin link meli.la de respaldo: <strong>{withoutBackup ?? '—'}</strong>
-          {withoutBackup !== null && withoutBackup > 0 && (
-            <>
-              {' · '}
-              <Link href="/admin/problemas#sin-respaldo" className="font-medium text-accent hover:underline">
-                Ver cuáles
-              </Link>
-            </>
-          )}
           <span className="mt-0.5 block text-xs text-muted">
             Son productos activos cuyo link guardado no es un meli.la. Si los links directos se apagan o dejan de
             pagar comisión, estos botones no tienen un link generado por la cuenta al cual volver.
@@ -224,6 +245,7 @@ export default async function ConfiguracionPage() {
           </p>
         )}
       </section>
+      </details>
 
       <section className="mt-10 rounded-xl border border-border bg-surface p-5">
         <h2 className="font-heading text-lg font-semibold text-fg">Sesión</h2>

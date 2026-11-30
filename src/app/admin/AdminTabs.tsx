@@ -20,45 +20,19 @@ interface Group extends Tab {
 }
 
 /**
- * Las secciones del admin en dos filas: arriba los grupos, en el orden del
- * día (lo primero es revisar precios); abajo, solo cuando el grupo tiene
- * varias secciones, las de adentro. Once pestañas en una sola fila no cabían
- * en un teléfono y había que desplazarse para encontrar Videos o Problemas
- * (pedido del dueño, 29-11-2026).
+ * Las secciones del admin en una sola fila, en el orden del día: precios,
+ * candidatos, historias. Desde el 30-11-2026 sin grupos ni "Problemas"
+ * (dependía de datos que Mercado Libre ya no entrega) ni "Catálogo"
+ * (Productos, Otras tiendas, Métricas y Actividad viven en Configuración:
+ * no son rutina). Pedido del dueño ese día: un admin más cómodo.
  */
-export function adminGroups(pending: number, problems: number): Group[] {
+export function adminGroups(pending: number): Group[] {
   return [
     { href: '/admin', label: 'Resumen', exact: true },
     { href: '/admin/precios', label: 'Precios' },
-    {
-      href: '/admin/productos',
-      label: 'Catálogo',
-      count: pending,
-      children: [
-        { href: '/admin/productos', label: 'Productos' },
-        { href: '/admin/candidatos', label: 'Candidatos', count: pending },
-        { href: '/admin/tiendas', label: 'Otras tiendas' },
-      ],
-    },
-    {
-      href: '/admin/historias',
-      label: 'Publicar',
-      children: [
-        { href: '/admin/historias', label: 'Historias' },
-        { href: '/admin/videos', label: 'Videos' },
-      ],
-    },
-    {
-      href: '/admin/problemas',
-      label: 'Revisar',
-      count: problems,
-      tone: 'warn',
-      children: [
-        { href: '/admin/problemas', label: 'Problemas', count: problems, tone: 'warn' },
-        { href: '/admin/metricas', label: 'Métricas' },
-        { href: '/admin/actividad', label: 'Actividad' },
-      ],
-    },
+    { href: '/admin/candidatos', label: 'Candidatos', count: pending },
+    { href: '/admin/historias', label: 'Historias' },
+    { href: '/admin/videos', label: 'Videos' },
     { href: '/admin/configuracion', label: 'Configuración' },
   ];
 }
@@ -67,7 +41,11 @@ function isActive(tab: Tab, pathname: string): boolean {
   return tab.exact ? pathname === tab.href : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
 }
 
+/** Lo que vive detrás de Configuración, aunque su ruta no empiece por /admin/configuracion. */
+const UNDER_SETTINGS = ['/admin/productos', '/admin/tiendas', '/admin/metricas', '/admin/actividad'];
+
 function groupActive(group: Group, pathname: string): boolean {
+  if (group.href === '/admin/configuracion' && UNDER_SETTINGS.some((h) => pathname === h || pathname.startsWith(`${h}/`))) return true;
   return isActive(group, pathname) || (group.children ?? []).some((t) => isActive(t, pathname));
 }
 
@@ -87,9 +65,9 @@ function Count({ count, tone }: { count?: number; tone?: Tone }) {
 const ROW =
   'mx-auto flex max-w-4xl gap-1 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
 
-export function AdminTabs({ pending, problems }: { pending: number; problems: number }) {
+export function AdminTabs({ pending }: { pending: number }) {
   const pathname = usePathname();
-  const groups = adminGroups(pending, problems);
+  const groups = adminGroups(pending);
   const current = groups.find((g) => groupActive(g, pathname));
   const children = current?.children ?? [];
 

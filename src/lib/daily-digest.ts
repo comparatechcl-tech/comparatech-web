@@ -475,7 +475,7 @@ export function buildDigestHtml(input: DigestInput): string {
         <ul style="margin:8px 0 0;padding-left:18px;font-size:13px;color:${WARN_TEXT};">
           ${needsLink.map((p) => `<li style="margin:2px 0;">${escapeHtml(p.name)}</li>`).join('')}
         </ul>
-        <a href="${escapeHtml(adminUrl)}/admin/problemas"
+        <a href="${escapeHtml(adminUrl)}/admin/productos?estado=fuera"
            style="display:inline-block;margin-top:10px;font-size:13px;font-weight:600;color:${WARN_TEXT};">
           Resolver en el admin →
         </a>
@@ -584,7 +584,7 @@ export function buildDigestText(input: DigestInput): string {
   }
 
   if (needsLink.length > 0) {
-    lines.push('', `${needsLink.length} ${plural(needsLink.length, 'producto necesita', 'productos necesitan')} un link nuevo: ${adminUrl}/admin/problemas`);
+    lines.push('', `${needsLink.length} ${plural(needsLink.length, 'producto necesita', 'productos necesitan')} un link nuevo: ${adminUrl}/admin/productos?estado=fuera`);
     needsLink.forEach((p) => lines.push(`  - ${p.name}`));
   }
   if (pausedCount > 0) lines.push('', pausedLine(pausedCount, input.pricesClosed));
