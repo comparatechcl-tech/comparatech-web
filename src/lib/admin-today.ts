@@ -43,7 +43,9 @@ export interface ChannelPass {
   avisosNuevos: number;
   /** Precios guardados en productos del sitio. */
   precios: number;
-  /** Productos que entraron solos a Candidatos. */
+  /** Productos nuevos que la pasada publicó sola en el sitio (desde la tarde del 30-11-2026). */
+  publicados: number;
+  /** Productos que quedaron en Candidatos (no se pudieron publicar solos). */
   enCola: number;
   /** Por qué falló, si falló. */
   error: string | null;
@@ -66,10 +68,10 @@ export async function readLastChannelPass(admin: SupabaseClient): Promise<Channe
     no_estan?: unknown;
   };
   const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-  const enCola = Array.isArray(s.no_estan)
-    ? s.no_estan.filter((p) => (p as { cola?: { outcome?: string } })?.cola?.outcome === 'en_cola').length
-    : 0;
-  return { at: row.started_at, ok: row.ok === true, avisosNuevos: n(s.avisos_nuevos), precios: n(s.precios), enCola, error: row.error ?? null };
+  const outcomes = Array.isArray(s.no_estan) ? s.no_estan.map((p) => (p as { cola?: { outcome?: string } })?.cola?.outcome) : [];
+  const publicados = outcomes.filter((o) => o === 'publicado' || o === 'en_pausa').length;
+  const enCola = outcomes.filter((o) => o === 'en_cola').length;
+  return { at: row.started_at, ok: row.ok === true, avisosNuevos: n(s.avisos_nuevos), precios: n(s.precios), publicados, enCola, error: row.error ?? null };
 }
 
 export interface TodaySocial {

@@ -12,6 +12,7 @@ const fakes = vi.hoisted(() => ({
   token: 'token-ml' as string | null,
   inspect: vi.fn(),
   save: vi.fn(),
+  approve: vi.fn(),
   events: [] as unknown[],
 }));
 
@@ -24,6 +25,7 @@ vi.mock('@/lib/admin-settings', () => ({ directLinksUsable: vi.fn(async () => tr
 vi.mock('@/lib/settings', () => ({ readAffiliateSettings: vi.fn(async () => ({ word: 'comparatech', tool: '123' })) }));
 vi.mock('@/lib/prospect-filter', () => ({ minCommissionFromEnv: () => 1000 }));
 vi.mock('@/lib/admin-audit', () => ({ logAdminEvent: vi.fn(async (_a: unknown, e: unknown) => void fakes.events.push(e)) }));
+vi.mock('@/lib/candidate-approve', () => ({ approveCandidateCore: (...args: unknown[]) => fakes.approve(...args) }));
 
 import { queueChannelCandidate, queueOutcomeText } from '@/lib/channel-queue';
 
@@ -49,17 +51,28 @@ describe('queueChannelCandidate', () => {
       candidate: { ml_product_id: 'MLC65345243', name: 'Medicube PDRN Serum', price: 29_990 },
     });
     fakes.save.mockResolvedValue({ ok: true, id: 'cand-1' });
+    fakes.approve.mockReset();
+    fakes.approve.mockResolvedValue({ ok: true, outcome: 'publicado', slug: 'medicube-pdrn' });
   });
 
-  it('lee la ficha con el precio y la hora del aviso, guarda el candidato y lo anota en la actividad', async () => {
+  it('lee la ficha con el precio y la hora del aviso, guarda el candidato, lo publica solo y lo anota en la actividad (30-11-2026)', async () => {
     const result = await queueChannelCandidate(admin(null), item, 'canal de afiliados');
-    expect(result).toEqual({ outcome: 'en_cola' });
+    expect(result).toEqual({ outcome: 'publicado' });
+    // Se aprueba con el actor del canal y sin link pegado (el directo se arma desde la ficha).
+    expect(fakes.approve).toHaveBeenCalledWith(expect.anything(), 'cand-1', '', 'canal de afiliados');
     const [id, raw, ctx, known] = fakes.inspect.mock.calls[0] as [string, string, { token: string; affiliate: unknown; minCommission: number }, unknown];
     expect([id, raw]).toEqual(['MLC65345243', 'MLC65345243']);
     expect(ctx).toMatchObject({ token: 'token-ml', affiliate: { word: 'comparatech', tool: '123' }, minCommission: 1000 });
     expect(known).toEqual({ price: 29_990, listPrice: null, seenAt: '2026-11-30T14:05:00.000Z' });
     expect(fakes.save).toHaveBeenCalledTimes(1);
-    expect(fakes.events[0]).toMatchObject({ actor: 'canal de afiliados', action: 'agregar_desde_ml', target: 'cand-1', after: { origen: 'canal automático', publish: false } });
+    expect(fakes.events[0]).toMatchObject({ actor: 'canal de afiliados', action: 'agregar_desde_ml', target: 'cand-1', after: { origen: 'canal automático', publish: true } });
+  });
+
+  it('si publicar falla, queda en Candidatos con el motivo; en pausa lo dice', async () => {
+    fakes.approve.mockResolvedValueOnce({ ok: false, error: 'Falta el link de afiliado' });
+    expect(await queueChannelCandidate(admin(null), item, 'x')).toEqual({ outcome: 'en_cola', detail: 'Falta el link de afiliado' });
+    fakes.approve.mockResolvedValueOnce({ ok: true, outcome: 'en_pausa', reason: 'sin_ganador', slug: 's' });
+    expect(await queueChannelCandidate(admin(null), item, 'x')).toEqual({ outcome: 'en_pausa' });
   });
 
   it('no toca lo que ya está en la cola ni lo que una persona descartó', async () => {
@@ -87,7 +100,9 @@ describe('queueChannelCandidate', () => {
   });
 
   it('queueOutcomeText explica cada caso', () => {
+    expect(queueOutcomeText({ outcome: 'publicado' })).toMatch(/Se publicó solo/);
     expect(queueOutcomeText({ outcome: 'en_cola' })).toMatch(/Entró a Candidatos/);
+    expect(queueOutcomeText({ outcome: 'en_cola', detail: 'x' })).toBe('Entró a Candidatos (no se pudo publicar solo: x).');
     expect(queueOutcomeText({ outcome: 'descartado_antes' })).toMatch(/no vuelve solo/);
     expect(queueOutcomeText({ outcome: 'no_se_puede', detail: 'x' })).toBe('No se puede agregar: x');
   });

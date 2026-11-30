@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logAdminEvent } from '@/lib/admin-audit';
+import { approveCandidateCore } from '@/lib/candidate-approve';
 import { directLinksUsable } from '@/lib/admin-settings';
 import { noticePrice } from '@/lib/channel-price';
 import { inspectCatalogProduct, saveManualCandidate } from '@/lib/manual-add';
@@ -9,11 +10,22 @@ import { readAffiliateSettings } from '@/lib/settings';
 import type { NoticeDeal } from '@/lib/social/deal-notice';
 
 /**
- * Un producto del canal de afiliados que no está en el sitio entra solo a la
- * cola de Candidatos, con el precio del aviso (dueño, 30-11-2026: "que entren
- * solos a Candidatos"). Es lo mismo que hace el botón "Agregar" de un aviso
- * pegado a mano (admin/historias/aviso, addFromNotice), sin publicar: la
- * aprobación sigue siendo de una persona.
+ * Un producto del canal de afiliados que no está en el sitio se publica solo
+ * con el precio del aviso, si calza con el sitio. Es lo mismo que hace el
+ * botón "Agregar y publicar" de un aviso pegado a mano (admin/historias/aviso,
+ * addFromNotice): entra a la cola y se aprueba al tiro (lib/candidate-approve).
+ *
+ * Historia: el 30-11-2026 por la mañana el dueño pidió "que entren solos a
+ * Candidatos" (quedaban en la cola para que él aprobara); esa misma tarde,
+ * al ver que el precio de una oferta relámpago cambió mientras esperaba,
+ * pidió "si el producto calza y podría interesar en nuestro sitio, no esperes
+ * a que yo lo agregue". Desde entonces se publican solos; si la publicación
+ * falla por algo pasajero, queda en la cola como antes.
+ *
+ * "Calza" es lo que ya decidía la cola: una categoría del sitio, la comisión
+ * mínima, nada bloqueado (medicamentos, imitaciones), ficha de Mercado Libre
+ * que existe (lib/manual-add, inspectCatalogProduct). "Podría interesar" lo
+ * dice el canal mismo: Mercado Libre publica ahí lo que empuja ese día.
  *
  * Reglas:
  *  - solo con un precio sin condiciones (lib/channel-price, noticePrice);
@@ -21,10 +33,12 @@ import type { NoticeDeal } from '@/lib/social/deal-notice';
  *    antes (rechazado o vencido) no vuelve solo: eso lo decide ella desde
  *    "Agregar";
  *  - la ficha se lee de /products/{id} (ruta abierta de ML), una por
- *    producto, nunca en masa: la pasada pone un tope (lib/channel-sync).
+ *    producto, nunca en masa: la pasada pone un tope (lib/channel-sync);
+ *  - lo publicado queda en Actividad como 'agregar_desde_ml' + 'aprobar' con
+ *    el actor del canal, y el dueño puede pausarlo u ocultarlo en Productos.
  */
 
-export type QueueOutcome = 'en_cola' | 'ya_en_cola' | 'descartado_antes' | 'sin_precio' | 'no_se_puede' | 'sin_ml' | 'error';
+export type QueueOutcome = 'publicado' | 'en_pausa' | 'en_cola' | 'ya_en_cola' | 'descartado_antes' | 'sin_precio' | 'no_se_puede' | 'sin_ml' | 'error';
 
 export interface QueueItem {
   mlId: string;
@@ -42,8 +56,12 @@ export interface QueueResult {
 /** En una frase, para el resumen de la pasada y el admin. Puro. */
 export function queueOutcomeText(result: QueueResult): string {
   switch (result.outcome) {
+    case 'publicado':
+      return 'Se publicó solo en el sitio con el precio del aviso.';
+    case 'en_pausa':
+      return 'Se agregó al sitio, en pausa.';
     case 'en_cola':
-      return 'Entró a Candidatos con el precio del aviso.';
+      return result.detail ? `Entró a Candidatos (no se pudo publicar solo: ${result.detail}).` : 'Entró a Candidatos con el precio del aviso.';
     case 'ya_en_cola':
       return 'Ya estaba en Candidatos.';
     case 'descartado_antes':
@@ -100,9 +118,13 @@ export async function queueChannelCandidate(admin: SupabaseClient, item: QueueIt
       actor,
       action: 'agregar_desde_ml',
       target: saved.id,
-      after: { ml_product_id: item.mlId, name: preview.name, price: preview.price, origen: 'canal automático', publish: false },
+      after: { ml_product_id: item.mlId, name: preview.name, price: preview.price, origen: 'canal automático', publish: true },
     });
-    return { outcome: 'en_cola' };
+
+    // Publicar al tiro, como "Agregar y publicar". Si falla, queda en la cola: no se pierde nada.
+    const approved = await approveCandidateCore(admin, saved.id, '', actor);
+    if (!approved.ok) return { outcome: 'en_cola', detail: approved.error };
+    return { outcome: approved.outcome === 'en_pausa' ? 'en_pausa' : 'publicado' };
   } catch (err) {
     return { outcome: 'error', detail: err instanceof Error ? err.message.slice(0, 200) : 'error desconocido' };
   }

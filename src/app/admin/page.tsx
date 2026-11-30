@@ -86,7 +86,7 @@ export default async function ResumenPage() {
       <h1 className="font-heading text-2xl font-bold text-fg">{capitalize(dayFmt.format(now))}</h1>
       <p className="mt-1 text-sm text-muted">
         {channel && channel.ok
-          ? `Canal de afiliados leído a las ${timeOf(channel.at)}: ${plural(channel.avisosNuevos, 'aviso nuevo', 'avisos nuevos')}, ${plural(channel.precios, 'precio guardado', 'precios guardados')}, ${plural(channel.enCola, 'candidato nuevo', 'candidatos nuevos')}.`
+          ? `Canal de afiliados leído a las ${timeOf(channel.at)}: ${plural(channel.avisosNuevos, 'aviso nuevo', 'avisos nuevos')}, ${plural(channel.precios, 'precio guardado', 'precios guardados')}, ${plural(channel.publicados, 'producto nuevo publicado solo', 'productos nuevos publicados solos')}${channel.enCola > 0 ? `, ${plural(channel.enCola, 'candidato por revisar', 'candidatos por revisar')}` : ''}.`
           : 'El canal de afiliados se lee solo cada media hora.'}
       </p>
 
@@ -141,7 +141,7 @@ export default async function ResumenPage() {
           <Link href="/admin/candidatos" className={BUTTON}>
             <span>
               Revisar {plural(pending, 'candidato', 'candidatos')}
-              <span className="block text-xs font-normal text-muted">Lo que trajo el canal y no está en el sitio: aprobar o rechazar.</span>
+              <span className="block text-xs font-normal text-muted">Lo que no se pudo publicar solo: aprobar o rechazar.</span>
             </span>
             <ArrowRight size={16} className="shrink-0 text-accent" aria-hidden />
           </Link>
