@@ -567,7 +567,7 @@ describe('checkSummary: la línea de arriba', () => {
     const down = checkSummary({ a: UNKNOWN(LIVE_TEXT.mlDown), b: UNKNOWN(LIVE_TEXT.mlSlow) }, T);
     expect(down).toEqual({
       running: false,
-      text: 'No pude revisar los precios en Mercado Libre. Mira cada precio con su botón antes de subir.',
+      text: 'Mercado Libre no deja revisar precios desde el 23-11-2026: cada tarjeta dice de dónde viene el suyo y de cuándo.',
     });
     for (const summary of [offline, down]) expect(summary.text).not.toContain('Revisé');
   });

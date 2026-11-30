@@ -10,7 +10,7 @@ import { readClickCounts } from '@/lib/click-counts';
 import { readSocialEvidence } from '@/lib/social/drops';
 import type { InterestScore } from '@/lib/social/interest';
 import { mlCheckUrl } from '@/lib/social/live-price';
-import { priceOnlyKnown } from '@/lib/price-freshness';
+import { priceOnlyKnown, priceSourceOf, type KnownPriceSource } from '@/lib/price-freshness';
 import { NETWORK_RULES, STORY_MARK } from '@/lib/social/networks';
 import { ANY_FORMAT_REPEAT_DAYS, readPublishedAnyFormat, stillPublished } from '@/lib/social/published-any';
 import { piecePath, snapshotOf } from '@/lib/social/piece-url';
@@ -162,6 +162,8 @@ export interface StoryItem {
   full: boolean;
   /** El precio lo revisó el dueño a mano o llegó de un aviso del canal (ver live-price: passesPublishCheck). */
   handChecked?: boolean;
+  /** De dónde salió ese precio ('manual' o 'canal'), para decirlo junto a la hora; null si vino de Mercado Libre. */
+  priceSource?: KnownPriceSource | null;
   /** Comisión estimada de una venta al precio de la historia, en pesos (lib/commission). Sin valor en las pruebas viejas. */
   commission?: number;
 }
@@ -205,6 +207,7 @@ export function buildStoryItem(
     freeShipping: p.offer_info?.free_shipping === true,
     full: p.offer_info?.is_full === true,
     handChecked: priceOnlyKnown(p),
+    priceSource: priceSourceOf(p),
     commission: estimateCommission(p.price, p.ml_root_category ?? null),
   };
 }

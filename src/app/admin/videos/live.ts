@@ -1,4 +1,5 @@
 import {
+  knownPriceLine,
   LIVE_CHECK_MAX_ITEMS,
   LIVE_LINE,
   LIVE_RECHECK_AFTER_MS,
@@ -11,6 +12,7 @@ import {
   type LiveCheck,
   type ShownOffer,
 } from '@/lib/social/live-price';
+import type { KnownPriceSource } from '@/lib/price-freshness';
 import type { ReadyVideo } from '@/lib/social/videos';
 import type { PostedByNetwork } from './wiring';
 
@@ -97,7 +99,7 @@ export function agoText(at: number, now: number): string {
   return minutesAgo(now - at);
 }
 
-export type LiveTone = 'checking' | 'ok' | 'bad' | 'warn';
+export type LiveTone = 'checking' | 'ok' | 'bad' | 'warn' | 'known';
 
 /** La línea que la tarjeta muestra junto al precio. Puro. */
 export interface LiveLine {
@@ -107,12 +109,27 @@ export interface LiveLine {
   detail?: string;
 }
 
-export function liveLine(entry: LiveEntry | undefined, now: number): LiveLine {
+/** Lo que se sabe del precio sin Mercado Libre: de dónde salió y de cuándo. */
+export interface KnownPrice {
+  priceSource?: KnownPriceSource | null;
+  checkedAt: string | null;
+}
+
+/**
+ * Con un precio puesto a mano o del canal (`known`), cuando Mercado Libre no
+ * deja revisar (desde el 23-11-2026, siempre), la línea dice de dónde salió y
+ * de cuándo, sin ámbar: no hay nada que mirar con el botón.
+ */
+export function liveLine(entry: LiveEntry | undefined, now: number, known?: KnownPrice): LiveLine {
   if (entry?.skipped) return { tone: 'warn', text: SKIPPED_LINE };
   const result = entry?.result;
   // Sin respuesta todavía: es lo que se ve al cargar, mientras la revisión viaja.
   if (!result) return { tone: 'checking', text: CHECKING_LINE };
   const { check } = result;
+  if (check.status === 'unknown' && !entry?.checking && known?.priceSource) {
+    const text = knownPriceLine(known.priceSource, known.checkedAt, now);
+    if (text) return { tone: 'known', text };
+  }
   if (check.status === 'same') {
     // Vencido ya no deja subir: no va en verde, aunque haya sido el mismo precio.
     if (now - result.at > SAME_FRESH_MS) {

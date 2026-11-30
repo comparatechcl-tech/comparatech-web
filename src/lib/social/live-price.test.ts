@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { PricingOutcome } from '@/lib/pricing';
 import {
+  knownPriceLine,
   LIVE_CHECK_CONCURRENCY,
   LIVE_CHECK_MAX_ITEMS,
   LIVE_CHECK_TIMEOUT_MS,
@@ -253,6 +254,19 @@ describe('needsWrite y shouldSave: qué se guarda', () => {
   it('un "no pude revisar" no se guarda', () => {
     const o = outcome({ result: 'error_transitorio', patch: { price: 1 } });
     expect(shouldSave({ status: 'unknown', what: LIVE_TEXT.mlDown }, o)).toBe(false);
+  });
+});
+
+describe('knownPriceLine: de dónde salió el precio y de cuándo (30-11-2026)', () => {
+  const now = new Date('2026-11-30T21:30:00Z').getTime(); // 18:30 en Chile
+  it('hoy, ayer o la fecha completa, en hora de Chile, según el origen', () => {
+    expect(knownPriceLine('canal', '2026-11-30T18:16:00Z', now)).toBe('Precio del canal de afiliados, hoy 15:16.');
+    expect(knownPriceLine('manual', '2026-11-29T21:00:00Z', now)).toBe('Precio revisado a mano, ayer 18:00.');
+    expect(knownPriceLine('manual', '2026-11-23T13:00:00Z', now)).toBe('Precio revisado a mano, el 23-11-2026 a las 10:00.');
+  });
+  it('sin hora válida no dice nada', () => {
+    expect(knownPriceLine('canal', null, now)).toBeNull();
+    expect(knownPriceLine('canal', 'ayer', now)).toBeNull();
   });
 });
 

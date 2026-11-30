@@ -13,7 +13,7 @@ import { SITE_URL } from '@/lib/site';
 import { addInterestSignals, countUnreadHistory, readInterestEvidence, readSocialEvidence } from '@/lib/social/drops';
 import { interestScore, type InterestEvidence } from '@/lib/social/interest';
 import { mlCheckUrl, postedPriceShift } from '@/lib/social/live-price';
-import { priceOnlyKnown } from '@/lib/price-freshness';
+import { priceOnlyKnown, priceSourceOf, type KnownPriceSource } from '@/lib/price-freshness';
 import { NETWORK_RULES, VIDEO_MARK } from '@/lib/social/networks';
 import {
   VIDEO_REQUEST_CHANNEL,
@@ -843,6 +843,8 @@ export interface ReadyVideo {
    * reel diario lo acepta si es reciente (live-price: passesPublishCheck).
    */
   handChecked?: boolean;
+  /** De dónde salió ese precio ('manual' o 'canal'), para decirlo junto a la hora; null si vino de Mercado Libre. */
+  priceSource?: KnownPriceSource | null;
 }
 
 /**
@@ -1088,6 +1090,7 @@ export async function readVideoBoard(admin: SupabaseClient, now: Date): Promise<
       freeShipping: claims.envio_gratis,
       full: claims.full,
       handChecked: priceOnlyKnown(p),
+      priceSource: priceSourceOf(p),
     });
   }
 

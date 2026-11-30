@@ -1,5 +1,5 @@
 import { formatPrice } from '@/lib/content/captions';
-import { priceCheckedWithin } from '@/lib/price-freshness';
+import { priceCheckedWithin, type KnownPriceSource } from '@/lib/price-freshness';
 import {
   LIVE_CHECK_MAX_ITEMS,
   LIVE_LINE,
@@ -7,6 +7,7 @@ import {
   LIVE_SAME_MAX_AGE_MS,
   LIVE_TEXT,
   asSentence,
+  knownPriceLine,
   liveChangedText,
   minutesAgo,
   postedPriceShift,
@@ -75,7 +76,7 @@ export function oldPriceText(maxPriceAgeMs: number): string {
   return `El precio de esta oferta se revisó hace más de ${hours} horas. Toca Actualizar, arriba.`;
 }
 
-export type LineTone = 'checking' | 'same' | 'bad' | 'unknown';
+export type LineTone = 'checking' | 'same' | 'bad' | 'unknown' | 'known';
 
 /** La línea de estado de la tarjeta, cerca del precio. */
 export interface LiveLine {
@@ -85,12 +86,27 @@ export interface LiveLine {
   detail: string | null;
 }
 
-/** Lo que dice la tarjeta cerca del precio según la revisión en vivo. Puro. */
-export function liveLine(check: CardCheck | undefined, now: number, hasButton: boolean = true): LiveLine {
+/** Lo que se sabe del precio sin Mercado Libre: de dónde salió y de cuándo. */
+export interface KnownPrice {
+  priceSource?: KnownPriceSource | null;
+  checkedAt: string | null;
+}
+
+/**
+ * Lo que dice la tarjeta cerca del precio según la revisión en vivo. Con un
+ * precio puesto a mano o del canal (`known`), cuando Mercado Libre no deja
+ * revisar (desde el 23-11-2026, siempre), la línea dice de dónde salió y de
+ * cuándo, sin ámbar: no hay nada que mirar con el botón. Puro.
+ */
+export function liveLine(check: CardCheck | undefined, now: number, hasButton: boolean = true, known?: KnownPrice): LiveLine {
   const last = check?.last ?? null;
   const checking: LiveLine = { tone: 'checking', text: CHECKING_LINE, detail: null };
   if (!last) return checking;
   const r = last.result;
+  if (r.status === 'unknown' && !check?.pending && known?.priceSource) {
+    const text = knownPriceLine(known.priceSource, known.checkedAt, now);
+    if (text) return { tone: 'known', text, detail: null };
+  }
   // Un cambio se sigue mostrando mientras se repite la revisión: es lo seguro.
   if (r.status === 'changed' || r.status === 'unavailable') return { tone: 'bad', text: `✗ ${changedText(r)}`, detail: null };
   const age = now - last.at;
@@ -127,6 +143,8 @@ export interface GateContext {
   openedAt: number;
   /** Cuándo revisó el sitio el precio que lleva la tarjeta. */
   checkedAt: string | null;
+  /** El precio lo puso una persona o el canal: sin revisión en vivo no hay aviso ámbar, la tarjeta ya dice de cuándo es. */
+  handChecked?: boolean;
   maxPriceAgeMs: number;
 }
 
@@ -158,7 +176,7 @@ export function shareGate(check: CardCheck | undefined, ctx: GateContext): Gate 
   if (Number.isFinite(checkedAt) && ctx.now - checkedAt > ctx.maxPriceAgeMs) {
     return { ok: false, kind: 'old-price', message: oldPriceText(ctx.maxPriceAgeMs), recheck: !pending };
   }
-  return { ok: true, caution: UNKNOWN_LINE };
+  return { ok: true, caution: ctx.handChecked ? null : UNKNOWN_LINE };
 }
 
 /**

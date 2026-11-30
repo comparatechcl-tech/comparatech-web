@@ -164,6 +164,15 @@ describe('liveLine: la línea junto al precio', () => {
   it('lo que no se revisa lo dice', () => {
     expect(liveLine(SKIPPED, T0)).toEqual({ tone: 'warn', text: SKIPPED_LINE });
   });
+
+  it('con un precio del canal o puesto a mano, no pudo revisar no es ámbar: dice de dónde salió y de cuándo (30-11-2026)', () => {
+    const checkedAt = new Date(T0 - 20 * 60_000).toISOString();
+    expect(liveLine(UNKNOWN(), T0, { priceSource: 'canal', checkedAt })).toEqual({ tone: 'known', text: 'Precio del canal de afiliados, hoy 11:40.' });
+    expect(liveLine(UNKNOWN(), T0, { priceSource: 'manual', checkedAt })).toEqual({ tone: 'known', text: 'Precio revisado a mano, hoy 11:40.' });
+    expect(liveLine(UNKNOWN(), T0, { priceSource: null, checkedAt }).tone).toBe('warn');
+    // Mientras se revisa de nuevo sigue lo de siempre (en Videos un "no pude" en revisión queda ámbar).
+    expect(liveLine({ ...UNKNOWN(), checking: true }, T0, { priceSource: 'canal', checkedAt }).tone).toBe('warn');
+  });
 });
 
 describe('uploadGate: ¿se puede compartir, guardar o copiar el texto?', () => {

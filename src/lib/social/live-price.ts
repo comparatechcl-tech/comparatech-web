@@ -1,6 +1,7 @@
 import type { PricedProduct, PricingOutcome } from '@/lib/pricing';
 import type { OfferInfo } from '@/lib/types';
 import { captionDiscount, formatPrice } from '@/lib/content/captions';
+import { formatFullDateTime } from '@/lib/format';
 
 /**
  * Revisión en vivo del precio de las tarjetas de /admin/historias y
@@ -237,6 +238,23 @@ export const LIVE_LINE = {
   /** Lo mismo, cuando la tarjeta no tiene botón (falta la ficha de Mercado Libre). */
   unknownNoButton: 'No pude revisar en Mercado Libre: revisa el precio antes de subir.',
 } as const;
+
+/**
+ * La línea de un precio que puso una persona o que llegó del canal de
+ * afiliados: de dónde salió y de cuándo. Desde el 23-11-2026 Mercado Libre
+ * no deja revisarlo en vivo, y "No pude revisar en Mercado Libre" en todas
+ * las tarjetas era ruido (dueño, 30-11-2026). "hoy 15:16", "ayer 18:00" o
+ * "el 23-11-2026 a las 10:00", en hora de Chile. null sin hora válida. Pura.
+ */
+export function knownPriceLine(source: 'manual' | 'canal', checkedAt: string | null, now: number): string | null {
+  if (!checkedAt) return null;
+  const when = formatFullDateTime(checkedAt);
+  if (!when) return null;
+  const today = formatFullDateTime(now)?.date;
+  const yesterday = formatFullDateTime(now - 86_400_000)?.date;
+  const day = when.date === today ? `hoy ${when.time}` : when.date === yesterday ? `ayer ${when.time}` : `el ${when.date} a las ${when.time}`;
+  return source === 'canal' ? `Precio del canal de afiliados, ${day}.` : `Precio revisado a mano, ${day}.`;
+}
 
 /** "hace N min", con el reloj de este teléfono. Puro. */
 export function minutesAgo(ms: number): string {

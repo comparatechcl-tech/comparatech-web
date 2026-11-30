@@ -146,6 +146,16 @@ describe('liveLine: la línea junto al precio', () => {
     // Revisando de nuevo después de un "no pude": dice que revisa.
     expect(liveLine({ ...UNKNOWN(), pending: true }, T0).tone).toBe('checking');
   });
+
+  it('con un precio del canal o puesto a mano, no pudo revisar no es ámbar: dice de dónde salió y de cuándo (30-11-2026)', () => {
+    const checkedAt = new Date(T0 - 20 * MINUTE).toISOString();
+    expect(liveLine(UNKNOWN(), T0, true, { priceSource: 'canal', checkedAt })).toEqual({ tone: 'known', text: 'Precio del canal de afiliados, hoy 11:40.', detail: null });
+    expect(liveLine(UNKNOWN(), T0, true, { priceSource: 'manual', checkedAt })).toEqual({ tone: 'known', text: 'Precio revisado a mano, hoy 11:40.', detail: null });
+    // Sin origen conocido (precio de Mercado Libre de otro día), lo de siempre.
+    expect(liveLine(UNKNOWN(), T0, true, { priceSource: null, checkedAt }).tone).toBe('unknown');
+    // Y mientras se revisa de nuevo, dice que revisa.
+    expect(liveLine({ ...UNKNOWN(), pending: true }, T0, true, { priceSource: 'canal', checkedAt }).tone).toBe('checking');
+  });
 });
 
 describe('shareGate y coverText: ¿se puede compartir o guardar?', () => {
@@ -196,6 +206,14 @@ describe('shareGate y coverText: ¿se puede compartir o guardar?', () => {
     // Esperando no se tapa la imagen: no hay nada malo todavía.
     expect(coverText(shareGate(undefined, ctx()))).toBeNull();
     expect(coverText(shareGate(SAME(T0 - 16 * MINUTE), ctx()))).toBeNull();
+  });
+
+  it('con el precio puesto a mano o del canal y reciente, se comparte sin el aviso ámbar (30-11-2026)', () => {
+    const ctx = { now: T0, openedAt: T0 - 5 * MINUTE, checkedAt: new Date(T0 - HOUR).toISOString(), maxPriceAgeMs: 6 * HOUR };
+    expect(shareGate(UNKNOWN(), { ...ctx, handChecked: true })).toEqual({ ok: true, caution: null });
+    expect(shareGate(UNKNOWN(), ctx)).toEqual({ ok: true, caution: UNKNOWN_LINE });
+    // El plazo del precio sigue valiendo.
+    expect(shareGate(UNKNOWN(), { ...ctx, handChecked: true, checkedAt: new Date(T0 - 7 * HOUR).toISOString() }).ok).toBe(false);
   });
 });
 

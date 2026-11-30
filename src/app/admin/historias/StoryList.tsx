@@ -130,6 +130,7 @@ const LINE_CLASS: Record<ReturnType<typeof liveLine>['tone'], string> = {
   same: 'text-accent',
   bad: 'font-semibold text-red-400',
   unknown: 'font-medium text-amber-400',
+  known: 'text-fg',
 };
 
 /** Quita una entrada de un estado por llave, sin crear otro objeto si no estaba. Puro. */
@@ -192,8 +193,8 @@ export function StoryCard({
   // Lo que ya no se vende no se pide subir a la red que falta.
   const missing = gone ? null : storyMissingLine(marks);
   const mlUrl = safeMlUrl(item.mlUrl);
-  const line = liveLine(check, now, mlUrl !== null);
-  const gate = shareGate(check, { now, openedAt, checkedAt: item.checkedAt, maxPriceAgeMs });
+  const line = liveLine(check, now, mlUrl !== null, item);
+  const gate = shareGate(check, { now, openedAt, checkedAt: item.checkedAt, maxPriceAgeMs, handChecked: item.handChecked });
   const cover = coverText(gate);
   const alert = posted ? postedAlert(posted, check, { now, maxPriceAgeMs }) : null;
   const help = kind === 'offer' && item.warning ? explainWarning(item.warning) : [];
@@ -443,7 +444,7 @@ export function checkSummary(checks: Record<string, CardCheck>, now: number): { 
       running: false,
       text: offline
         ? 'Aquí no reviso en vivo: eso funciona solo en el sitio publicado. Mira cada precio con su botón antes de subir.'
-        : 'No pude revisar los precios en Mercado Libre. Mira cada precio con su botón antes de subir.',
+        : 'Mercado Libre no deja revisar precios desde el 23-11-2026: cada tarjeta dice de dónde viene el suyo y de cuándo.',
     };
   }
   const missing = answered.length - real.length;

@@ -135,6 +135,7 @@ export function createStoryGestures(env: StoryEnv, actions: StoryActions, ui: St
       openedAt: config.openedAt,
       checkedAt: item.checkedAt,
       maxPriceAgeMs: config.maxPriceAgeMs,
+      handChecked: item.handChecked,
     });
   }
 

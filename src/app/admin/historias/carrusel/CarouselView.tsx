@@ -48,6 +48,7 @@ const LINE_CLASS = {
   same: 'text-accent',
   bad: 'font-semibold text-red-400',
   unknown: 'font-medium text-amber-400',
+  known: 'text-fg',
 } as const;
 
 const BROWSER: CarouselEnv = {

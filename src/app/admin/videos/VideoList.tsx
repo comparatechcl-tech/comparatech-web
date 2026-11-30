@@ -65,6 +65,7 @@ const LIVE_TONE: Record<LiveTone, string> = {
   ok: 'text-accent',
   bad: 'font-medium text-red-400',
   warn: 'text-amber-400',
+  known: 'text-fg',
 };
 
 /**
@@ -273,7 +274,7 @@ export function VideoCard({
   // Lo que el video dice ya no es lo de Mercado Libre: el reproductor no se
   // ofrece (desde su menú se podría bajar igual) y tampoco el video directo.
   const off = isPriceOff(live);
-  const line = liveLine(live, now);
+  const line = liveLine(live, now, video);
   // Solo la ficha de Mercado Libre Chile y sin parámetros: nunca el link de afiliado (igual que Historias).
   const mlUrl = safeMlUrl(video.mlUrl);
   const help = warning ? explainWarning(warning) : [];

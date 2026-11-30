@@ -76,6 +76,18 @@ export function isManualPrice(product: { offer_info?: unknown }): boolean {
  * revisó una persona o cuando lo informó el canal de afiliados: no hay
  * vendedor, envío ni garantía que mostrar.
  */
+export type KnownPriceSource = typeof MANUAL_PRICE_SOURCE | typeof CHANNEL_PRICE_SOURCE;
+
+/**
+ * De dónde salió el precio cuando lo puso una persona o el canal de
+ * afiliados ('manual' o 'canal'), o null si vino de Mercado Libre (o no se
+ * sabe). Para decirlo en el admin junto a la hora.
+ */
+export function priceSourceOf(product: { offer_info?: unknown }): KnownPriceSource | null {
+  const source = sourceOf(product);
+  return source === MANUAL_PRICE_SOURCE || source === CHANNEL_PRICE_SOURCE ? source : null;
+}
+
 export function priceOnlyKnown(product: { offer_info?: unknown }): boolean {
   const source = sourceOf(product);
   return source === MANUAL_PRICE_SOURCE || source === CHANNEL_PRICE_SOURCE;
