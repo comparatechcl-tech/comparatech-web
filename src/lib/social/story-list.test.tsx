@@ -169,13 +169,11 @@ describe('/admin/historias: lo que la página le explica al dueño', () => {
     vi.unstubAllEnvs();
   });
 
-  it('el pie dice el criterio nuevo: interés, no comisión', async () => {
+  it('el pie dice el criterio en una frase: interés, no comisión (30-11-2026)', async () => {
     vi.mocked(readStoryPicks).mockResolvedValueOnce(picks([story({ warning: 'la oferta es chica' })]));
     const page = text(renderToStaticMarkup(await HistoriasPage()));
-    expect(page).toContain('primero las que más pueden interesar');
-    expect(page).toContain('lo que la gente busca y reconoce');
-    expect(page).toContain('Una por tipo de producto y dos por marca');
-    expect(page).toContain('nunca más de dos por categoría');
+    expect(page).toContain('Hasta 8 ofertas, primero las que más pueden interesar, una por tipo de producto y a lo más dos por marca y por categoría.');
+    expect(page).toContain('Las que traen un &quot;Ojo&quot; van al final: lee el aviso antes de subirlas.');
     expect(page).not.toMatch(/comisi[oó]n dejan/);
     expect(page).not.toMatch(AVOIDED);
   });
@@ -594,7 +592,7 @@ describe('StoryList: los grupos y la línea de arriba', () => {
     expect(html).toContain(CHECKING_LINE);
   });
 
-  it('las que traen un "Ojo" van al final, en "Con algo que mirar", con la lista plegada de los avisos', () => {
+  it('las que traen un "Ojo" van al final, en "Con algo que mirar", sin el glosario de avisos (30-11-2026)', () => {
     const fresh = story();
     const warned = story({ warning: 'vendedor con pocas ventas (4)' });
     const again = story({ again: { price: 59_990, at: '2026-10-09T12:00:00.000Z' } });
@@ -603,11 +601,9 @@ describe('StoryList: los grupos y la línea de arriba', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(html.indexOf('Con algo que mirar')).toBeLessThan(html.indexOf(warned.name));
     expect(html.indexOf('Con algo que mirar')).toBeGreaterThan(html.indexOf(fresh.name));
-    // La guía de avisos, plegada y con todos los avisos (en Historias sí puede salir el del historial).
-    expect(html).toMatch(/<details[^>]*><summary[^>]*>¿Qué significa cada aviso\?<\/summary>/);
-    expect(html).not.toMatch(/<details[^>]* open/);
-    expect(read(html)).toContain(`"${HISTORY_UNREAD_EXAMPLE}"`);
-    for (const entry of WARNING_GLOSSARY) expect(read(html)).toContain(entry.meaning);
+    // El glosario de avisos ya no va: los avisos de vendedor no se calculan desde el 23-11-2026.
+    expect(html).not.toContain('¿Qué significa cada aviso?');
+    for (const entry of WARNING_GLOSSARY) expect(read(html)).not.toContain(entry.meaning);
   });
 
   it('sin avisos no aparece el grupo ni la guía', () => {
@@ -659,10 +655,8 @@ describe('/admin/historias: cuándo hay historias nuevas y cómo se marca', () =
     // La cuenta de la próxima pasada sigue bien hecha (la usa Videos), aunque esta página ya no la muestre.
     expect(chileTime(nextPriceRefresh(new Date('2026-10-17T13:10:00Z')))).toBe('10:30');
     expect(page).toContain(
-      'Cuándo hay historias nuevas: la lista se calcula cada vez que tocas Actualizar, con los productos cuyo precio se revisó en las últimas 6 horas.'
+      'La lista se arma al tocar Actualizar con los productos cuyo precio se revisó en las últimas 6 horas: los que revisas en Precios y los que llegan del canal de afiliados, aunque no traigan descuento.'
     );
-    expect(page).toContain('Mientras Mercado Libre no le entregue precios al sitio, esos son los que revises a mano en');
-    expect(page).toContain('Precios de hoy');
     expect(page).not.toContain('Los precios se revisan cada');
     expect(page).not.toContain('la próxima revisión');
     expect(page).toContain('Hay 3 ofertas más esperando: marca las que ya subiste y toca Actualizar para verlas.');
@@ -690,21 +684,21 @@ describe('/admin/historias: cuándo hay historias nuevas y cómo se marca', () =
     expect(page).not.toContain('ofertas más esperando');
   });
 
-  it('explica cómo se marca: por red, pálida hasta Actualizar, 24 horas en "Ya publicadas" y 14 días sin volver', async () => {
+  it('explica cómo se marca en tres pasos plegados, sin pedir mirar la revisión en vivo (30-11-2026)', async () => {
     const page = await pageAt('2026-10-17T13:10:00Z');
+    expect(page).toContain('Cómo subir una historia (3 pasos)');
     expect(page).toContain(
-      'En Subida en , toca cada red donde la subiste: Instagram y Facebook y TikTok . Si te equivocas, tócala de nuevo y se desmarca. La tarjeta queda pálida hasta que tocas Actualizar; después pasa a "Ya publicadas" por 24 horas, para marcar la red que falte, y no vuelve en 14 días salvo que baje 3% o más.'
+      'En Subida en , toca cada red donde la subiste (si te equivocas, tócala de nuevo). Después pasa a "Ya publicadas" por 24 horas y no vuelve en 14 días, salvo que baje 3% o más.'
     );
     expect(page).toContain('A Facebook no la subas: Instagram la comparte sola.');
-    // Y cómo leer la línea de la revisión antes de subir.
-    expect(page).toContain('Si dice ✓ Mismo precio que en Mercado Libre , súbela.');
+    expect(page).not.toContain('Mismo precio que en Mercado Libre , súbela');
   });
 
   it('si no se pudieron leer las ofertas, no dice cuándo hay nuevas', async () => {
     vi.mocked(readStoryPicks).mockRejectedValueOnce(new Error('sin conexión'));
     const page = await pageAt('2026-10-17T13:10:00Z');
     expect(page).toContain('No se pudieron preparar las historias: sin conexión');
-    expect(page).not.toContain('Cuándo hay historias nuevas');
+    expect(page).not.toContain('La lista se arma al tocar Actualizar');
   });
 
   it('una historia ya subida que no se vende igual se muestra, para pedir borrarla', async () => {

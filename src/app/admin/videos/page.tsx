@@ -1,9 +1,7 @@
 import Link from 'next/link';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { chileDateTime } from '@/lib/content/captions';
-import { HISTORY_UNREAD_EXAMPLE } from '@/lib/social/warning-help';
 import { VIDEO_RULES, readVideoBoard, type VideoBoard } from '@/lib/social/videos';
-import { WarningGuide } from '../WarningGuide';
 import { videoCronActive } from '@/lib/video-build';
 import { videoDispatchToken } from '@/lib/video-dispatch';
 import { BuildNow } from './BuildNow';
@@ -64,8 +62,8 @@ export default async function VideosPage() {
         <div>
           <h1 className="font-heading text-2xl font-bold text-fg">Videos de hoy</h1>
           <p className="mt-1 text-sm text-muted">
-            Los reels de oferta ya armados, con el precio de ahora y el texto de cada red. Se suben a mano desde el
-            teléfono.
+            Los reels ya armados con el precio de hoy. A Instagram, Facebook y YouTube salen solos (hasta tres al día);
+            acá se suben a mano a TikTok.
           </p>
         </div>
         {/* Un enlace común y no <Link>: tiene que recargar la página entera, con videos, precios y marcas nuevas. */}
@@ -111,49 +109,37 @@ export default async function VideosPage() {
       {/* Pedirle a GitHub que arme ya lo que falta, sin esperar su horario (lib/video-build). */}
       <BuildNow ready={canBuildNow} auto={autoBuild} maxAgeHours={maxAgeHours} />
 
-      <ol className="mt-5 list-decimal space-y-1.5 rounded-xl border border-border bg-surface py-4 pl-9 pr-4 text-sm text-fg">
-        <li>
-          Elige <strong>uno o dos videos al día</strong>. Para una cuenta que parte de cero vale más subir uno todos
-          los días que muchos de una vez.
-        </li>
-        {/* Antes de copiar nada: el texto y el video llevan el precio escrito. */}
-        <li>
-          Mira la línea bajo el precio. Si dice <strong>✓ Mismo precio que en Mercado Libre</strong>, súbelo. Si dice
-          en rojo que cambió, no lo subas y toca <strong>Actualizar</strong>. Si no pude revisar, toca{' '}
-          <strong>Ver en Mercado Libre</strong> y compara el precio antes de subirlo.
-        </li>
-        {/* Antes de Compartir: Compartir manda solo el archivo, y una vez en la app ya no hay de dónde copiar. */}
-        <li>
-          <strong>Copia el texto</strong> de la red donde lo vas a subir, con su botón: queda copiado en el teléfono.
-        </li>
-        <li>
-          Toca <strong>Compartir</strong> y elige Instagram (Reel), TikTok, YouTube o Facebook. Sube este mismo archivo
-          a cada red: un video bajado de otra red lleva su marca de agua y se muestra menos.
-        </li>
-        <li>
-          En la app, pega el texto y ponle un <strong>audio de la biblioteca de la app</strong>: los videos en silencio
-          se muestran menos. En TikTok activa <strong>&quot;Contenido comercial&quot;</strong> y elige{' '}
-          <strong>&quot;Contenido de marca&quot;</strong>.
-        </li>
-        <li>
-          Marca en qué redes lo subiste: lo que ya subiste no se vuelve a sugerir en {VIDEO_RULES.repeatAfterDays}{' '}
-          días.
-        </li>
-      </ol>
-      {/*
-        El link del perfil lleva a /hoy, que suma por su cuenta los productos
-        con un video marcado como subido. No se manda a Historias: llevan otra
-        selección, y el producto del reel puede no estar ahí.
-      */}
-      <p className="mt-3 text-sm text-muted">
-        Un reel no lleva link que se pueda tocar. El link de tu perfil ya lleva a la página{' '}
-        <Link href="/hoy" className="font-medium text-fg underline underline-offset-2">
-          Lo de hoy
-        </Link>{' '}
-        del sitio, donde aparecen los productos de los videos que marcas como subidos: no lo cambies.{' '}
-        <strong className="font-medium text-fg">Copiar link</strong> sirve para el sticker de la historia de este
-        producto.
-      </p>
+      {/* Los pasos, plegados: después de la primera vez ya se saben (auditoría del 30-11-2026). */}
+      <details className="mt-5 rounded-xl border border-border bg-surface">
+        <summary className="min-h-11 cursor-pointer list-none px-4 py-3 text-sm font-medium text-fg">Cómo subir un video a TikTok (3 pasos)</summary>
+        <ol className="list-decimal space-y-1.5 border-t border-border py-3 pl-9 pr-4 text-sm text-fg">
+          {/* Antes de Compartir: Compartir manda solo el archivo, y una vez en la app ya no hay de dónde copiar. */}
+          <li>
+            <strong>Copia el texto</strong> de TikTok con su botón y después toca <strong>Compartir</strong>, TikTok.
+            Sube este mismo archivo: un video bajado de otra red lleva su marca de agua y se muestra menos.
+          </li>
+          <li>
+            En la app, pega el texto y ponle un <strong>audio de la biblioteca</strong>. Activa{' '}
+            <strong>&quot;Contenido comercial&quot;</strong> y elige <strong>&quot;Contenido de marca&quot;</strong>.
+          </li>
+          <li>
+            Marca la red donde lo subiste: lo ya subido no se vuelve a sugerir en {VIDEO_RULES.repeatAfterDays} días.
+            Uno al día, todos los días, vale más que muchos de una vez.
+          </li>
+        </ol>
+        {/*
+          El link del perfil lleva a /hoy, que suma por su cuenta los productos
+          con un video marcado como subido. No se manda a Historias: llevan otra
+          selección, y el producto del reel puede no estar ahí.
+        */}
+        <p className="border-t border-border px-4 py-3 text-xs text-muted">
+          Un reel no lleva link que se pueda tocar. El link de tu perfil lleva a{' '}
+          <Link href="/hoy" className="font-medium text-fg underline underline-offset-2">
+            Lo de hoy
+          </Link>
+          , donde aparecen los productos de los videos marcados como subidos: no lo cambies.
+        </p>
+      </details>
 
       {error && (
         <div role="alert" className="mt-6 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400">
@@ -212,20 +198,12 @@ export default async function VideosPage() {
         />
       )}
 
-      {/* Un video sin historial de precios no se muestra: ese aviso no se explica acá. */}
-      {!error && <WarningGuide className="mt-6" omit={[HISTORY_UNREAD_EXAMPLE]} />}
-
       {!error && (
         <p className="mt-6 text-xs text-muted">
           {last ? `Último video generado el ${last.date} a las ${last.time}. ` : ''}
-          Se eligen por lo que más puede interesar (qué es, la marca, qué tan comprobada está la oferta y que el precio
-          esté al alcance), sumando lo que figura entre los más vendidos de Mercado Libre y lo que recibe más clics en
-          el sitio. Solo ofertas sin avisos y con el precio revisado en las últimas {maxAgeHours} horas; lo que revisas
-          a mano en Precios o guardas desde un aviso del canal va primero, aunque no traiga descuento. Si un producto
-          cambia de precio o de oferta, su video deja de mostrarse; si después de armado aparece algo que mirar, la
-          tarjeta lo dice con un &quot;Ojo&quot;. Al abrir esta página, cada video se compara con su ficha de Mercado
-          Libre: si ya no calza, no deja compartirlo, guardarlo ni copiar su texto. Lo que marcas acá no cuenta para
-          las publicaciones del feed ni para las historias.
+          Se arman con los productos cuyo precio se revisó en las últimas {maxAgeHours} horas (Precios o el canal de
+          afiliados), primero los que más pueden interesar. Si después de armado aparece algo que mirar, la tarjeta lo
+          dice con un &quot;Ojo&quot;.
         </p>
       )}
     </div>

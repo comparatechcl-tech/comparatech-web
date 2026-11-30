@@ -74,8 +74,8 @@ export default async function HistoriasPage() {
         <div>
           <h1 className="font-heading text-2xl font-bold text-fg">Historias de hoy</h1>
           <p className="mt-1 text-sm text-muted">
-            Las ofertas de este momento, con la imagen lista y el link de afiliado para el sticker. Antes de que las
-            subas, reviso cada una en Mercado Libre.
+            Las ofertas con precio de hoy, con la imagen y el link de afiliado listos para el sticker. Una historia al
+            día sale sola; estas son para subir a mano.
           </p>
         </div>
         {/* Un enlace común y no <Link>: tiene que recargar la página entera, con ofertas, precios e imágenes nuevas. */}
@@ -149,48 +149,37 @@ export default async function HistoriasPage() {
       </Link>
       {autoStatus && <StoryAutoControl status={autoStatus} />}
 
-      <ol className="mt-5 list-decimal space-y-1.5 rounded-xl border border-border bg-surface py-4 pl-9 pr-4 text-sm text-fg">
-        {/* La página no puede elegir la cuenta: Compartir abre la app con la última que se usó. */}
-        <li>
-          Antes de empezar, deja activa en Instagram la cuenta de <strong>ComparaTech</strong>: las historias salen
-          por la última cuenta que usaste en la app.
-        </li>
-        <li>
-          Mira la línea bajo el precio. Si dice <strong>✓ Mismo precio que en Mercado Libre</strong>, súbela. Si dice
-          en rojo que cambió, no la subas y toca <strong>Actualizar</strong>. Si no pude revisar, toca{' '}
-          <strong>Ver en Mercado Libre</strong> y compara el precio.
-        </li>
-        <li>
-          Toca <strong>Compartir</strong> en una oferta y elige Instagram, Historia. El link queda copiado.
-        </li>
-        <li>
-          En la historia toca el ícono de stickers, elige <strong>Enlace</strong> y pega el link. Déjalo bajo el
-          precio, en el espacio vacío.
-        </li>
-        <li>
-          Para TikTok, toca <strong>Compartir</strong> otra vez y elige TikTok, Historia. Ahí el link no se puede
-          tocar: va solo la imagen. A Facebook no la subas: Instagram la comparte sola.
-        </li>
-        <li>
-          En <strong>Subida en</strong>, toca cada red donde la subiste: <strong>Instagram y Facebook</strong> y{' '}
-          <strong>TikTok</strong>. Si te equivocas, tócala de nuevo y se desmarca. La tarjeta queda pálida hasta que
-          tocas Actualizar; después pasa a &quot;Ya publicadas&quot; por {lifetimeHours} horas, para marcar la red que
-          falte, y no vuelve en {days} días salvo que baje {dropPct}% o más.
-        </li>
-      </ol>
-
-      {!error && (
-        <p className="mt-4 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-fg">
-          <strong>Cuándo hay historias nuevas:</strong> la lista se calcula cada vez que tocas Actualizar, con los
-          productos cuyo precio se revisó en las últimas {Math.round(STORY_RULES.maxPriceAgeMs / 3_600_000)} horas.
-          Mientras Mercado Libre no le entregue precios al sitio, esos son los que revises a mano en{' '}
-          <Link href="/admin/precios" className="font-medium text-accent hover:underline">
-            Precios de hoy
-          </Link>{' '}
-          y los que guardes desde un aviso del canal: esos aparecen acá aunque no traigan descuento.{' '}
-          {waitingText(waiting, days)}
-        </p>
-      )}
+      {/* Los pasos, plegados: después de la primera vez ya se saben (auditoría del 30-11-2026). */}
+      <details className="mt-5 rounded-xl border border-border bg-surface">
+        <summary className="min-h-11 cursor-pointer list-none px-4 py-3 text-sm font-medium text-fg">Cómo subir una historia (3 pasos)</summary>
+        <ol className="list-decimal space-y-1.5 border-t border-border py-3 pl-9 pr-4 text-sm text-fg">
+          {/* La página no puede elegir la cuenta: Compartir abre la app con la última que se usó. */}
+          <li>
+            Deja activa en Instagram la cuenta de <strong>ComparaTech</strong>. Toca <strong>Compartir</strong> en una
+            oferta y elige Instagram, Historia: el link queda copiado.
+          </li>
+          <li>
+            En la historia toca el ícono de stickers, elige <strong>Enlace</strong> y pega el link bajo el precio, en el
+            espacio vacío. Para TikTok, <strong>Compartir</strong> otra vez y elige TikTok, Historia (ahí va solo la
+            imagen). A Facebook no la subas: Instagram la comparte sola.
+          </li>
+          <li>
+            En <strong>Subida en</strong>, toca cada red donde la subiste (si te equivocas, tócala de nuevo). Después
+            pasa a &quot;Ya publicadas&quot; por {lifetimeHours} horas y no vuelve en {days} días, salvo que baje{' '}
+            {dropPct}% o más.
+          </li>
+        </ol>
+        {!error && (
+          <p className="border-t border-border px-4 py-3 text-xs text-muted">
+            La lista se arma al tocar Actualizar con los productos cuyo precio se revisó en las últimas{' '}
+            {Math.round(STORY_RULES.maxPriceAgeMs / 3_600_000)} horas: los que revisas en{' '}
+            <Link href="/admin/precios" className="font-medium text-accent hover:underline">
+              Precios
+            </Link>{' '}
+            y los que llegan del canal de afiliados, aunque no traigan descuento. {waitingText(waiting, days)}
+          </p>
+        )}
+      </details>
 
       {error && (
         <div role="alert" className="mt-6 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400">
@@ -237,12 +226,9 @@ export default async function HistoriasPage() {
             lifetimeMs={STORY_LIFETIME_MS}
           />
           <p className="mt-6 text-xs text-muted">
-            Hasta {STORY_RULES.maxPosts} ofertas, primero las que más pueden interesar: lo que la gente busca y
-            reconoce, qué tan comprobada está la oferta y que el precio esté al alcance. Una por tipo de producto y dos
-            por marca (si hay pocas ofertas, se repiten), y nunca más de dos por categoría. Las que traen un
-            &quot;Ojo&quot; van al final, en &quot;Con algo que mirar&quot;: lee el aviso antes de subirlas. Una
-            historia que ya subiste no vuelve en {days} días, salvo que el producto baje {dropPct}% o más y siga entre
-            las que más pueden interesar. No cuentan para las publicaciones del feed.
+            Hasta {STORY_RULES.maxPosts} ofertas, primero las que más pueden interesar, una por tipo de producto y a lo
+            más dos por marca y por categoría. Las que traen un &quot;Ojo&quot; van al final: lee el aviso antes de
+            subirlas.
           </p>
         </>
       )}

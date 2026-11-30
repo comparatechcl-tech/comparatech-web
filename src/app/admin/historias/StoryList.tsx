@@ -27,7 +27,6 @@ import {
 } from '@/lib/social/story-networks';
 import { explainWarning } from '@/lib/social/warning-help';
 import { checkLivePrices } from '@/app/admin/live-price-actions';
-import { WarningGuide } from '../WarningGuide';
 import { markStoryPublished, undoStoryPublished } from './actions';
 import { busyKey, createStoryGestures, type Note, type StoryEnv, type StoryGestures } from './gestures';
 import { createLiveChecker } from './live-checks';
@@ -703,7 +702,6 @@ export function StoryList({
             Estas traen un aviso &quot;Ojo&quot;. Léelo y mira el precio con <strong className="text-fg">Ver en Mercado Libre</strong>{' '}
             antes de subirlas.
           </p>
-          <WarningGuide />
           <ul className="mt-3 flex flex-col gap-4">{warned.map((item) => card(item, 'offer'))}</ul>
         </section>
       )}

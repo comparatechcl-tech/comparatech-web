@@ -486,34 +486,33 @@ describe('/admin/videos: lo que la página le explica al dueño', () => {
     expect(html).toMatch(/<a href="\/admin\/videos" class="[^"]*\bmin-h-11\b[^"]*">Actualizar<\/a>/);
   });
 
-  it('explica el método completo, en seis pasos numerados: mirar la revisión y copiar el texto antes de Compartir', async () => {
+  it('explica el método para TikTok en tres pasos plegados: copiar el texto antes de Compartir, audio y contenido comercial, marcar (30-11-2026)', async () => {
     const html = await page();
+    expect(html).toMatch(/<details class="mt-5 [^"]*"><summary[^>]*>Cómo subir un video a TikTok \(3 pasos\)<\/summary>/);
     const list = /<ol[^>]*>([\s\S]*?)<\/ol>/.exec(html);
     expect(list?.[0]).toContain('list-decimal');
     const steps = (list?.[1] ?? '').split('</li>').slice(0, -1).map((step) => text(step).trim());
     expect(steps).toEqual([
-      'Elige uno o dos videos al día. Para una cuenta que parte de cero vale más subir uno todos los días que muchos de una vez.',
-      // Antes de copiar nada: el texto y el video llevan el precio escrito.
-      'Mira la línea bajo el precio. Si dice ✓ Mismo precio que en Mercado Libre, súbelo. Si dice en rojo que cambió, no lo subas y toca Actualizar. Si no pude revisar, toca Ver en Mercado Libre y compara el precio antes de subirlo.',
       // Antes de Compartir: Compartir manda solo el archivo, y en la app ya no hay de dónde copiar.
-      'Copia el texto de la red donde lo vas a subir, con su botón: queda copiado en el teléfono.',
-      // Las cuatro redes de la tarjeta, Facebook incluida.
-      'Toca Compartir y elige Instagram (Reel), TikTok, YouTube o Facebook. Sube este mismo archivo a cada red: un video bajado de otra red lleva su marca de agua y se muestra menos.',
-      'En la app, pega el texto y ponle un audio de la biblioteca de la app: los videos en silencio se muestran menos. En TikTok activa "Contenido comercial" y elige "Contenido de marca".',
-      'Marca en qué redes lo subiste: lo que ya subiste no se vuelve a sugerir en 14 días.',
+      'Copia el texto de TikTok con su botón y después toca Compartir, TikTok. Sube este mismo archivo: un video bajado de otra red lleva su marca de agua y se muestra menos.',
+      'En la app, pega el texto y ponle un audio de la biblioteca. Activa "Contenido comercial" y elige "Contenido de marca".',
+      'Marca la red donde lo subiste: lo ya subido no se vuelve a sugerir en 14 días. Uno al día, todos los días, vale más que muchos de una vez.',
     ]);
+    // Ya no pide mirar la revisión en vivo en Mercado Libre: la tarjeta dice de dónde viene el precio.
+    expect(text(html)).not.toContain('Mismo precio que en Mercado Libre, súbelo');
+    expect(text(html)).toContain('A Instagram, Facebook y YouTube salen solos');
   });
 
-  it('avisa que el reel no lleva link, que el del perfil ya lleva a Lo de hoy y para qué sirve Copiar link', async () => {
+  it('avisa que el reel no lleva link y que el del perfil ya lleva a Lo de hoy', async () => {
     const html = await page();
     expect(text(html)).toContain(
-      'Un reel no lleva link que se pueda tocar. El link de tu perfil ya lleva a la página Lo de hoy del sitio, donde aparecen los productos de los videos que marcas como subidos: no lo cambies. Copiar link sirve para el sticker de la historia de este producto.'
+      'Un reel no lleva link que se pueda tocar. El link de tu perfil lleva a Lo de hoy, donde aparecen los productos de los videos marcados como subidos: no lo cambies.'
     );
     // La página Lo de hoy queda a un toque, para mirar que el producto esté.
     expect(html).toMatch(/<a[^>]*href="\/hoy"[^>]*>Lo de hoy<\/a>/);
     // No manda a la pestaña Historias: llevan otra selección y el producto del reel puede no estar ahí.
     expect(html).not.toContain('href="/admin/historias"');
-    // Después del método y antes de la lista.
+    // Después del método, dentro del mismo plegable.
     expect(html.indexOf('Un reel no lleva link')).toBeGreaterThan(html.indexOf('</ol>'));
   });
 
@@ -621,7 +620,7 @@ describe('/admin/videos: lo que la página le explica al dueño', () => {
         expect(read).not.toContain('porque el producto cambió');
         expect(read).not.toMatch(AVOIDED);
         // El método sigue a la vista.
-        expect(read).toContain('Elige uno o dos videos al día');
+        expect(read).toContain('Cómo subir un video a TikTok');
       }
     });
 
@@ -666,21 +665,17 @@ describe('/admin/videos: lo que la página le explica al dueño', () => {
     });
   });
 
-  it('al pie dice cuándo se generó el último, en hora de Chile, y con qué criterio se eligen', async () => {
+  it('al pie dice cuándo se generó el último, en hora de Chile, y de dónde salen (30-11-2026)', async () => {
     vi.mocked(readVideoBoard).mockResolvedValue(board({ videos: [video()], lastRenderedAt: '2026-10-13T21:40:00.000Z' }));
     const html = await page();
     const foot = text(html.slice(html.lastIndexOf('<p class="mt-6 text-xs text-muted">')));
     // 21:40 UTC son las 18:40 en Chile.
     expect(foot).toContain('Último video generado el 13/10 a las 18:40.');
-    expect(foot).toContain('Se eligen por lo que más puede interesar');
-    expect(foot).toContain('qué es, la marca, qué tan comprobada está la oferta y que el precio esté al alcance');
-    expect(foot).toContain('lo que figura entre los más vendidos de Mercado Libre');
-    expect(foot).toContain('lo que recibe más clics en el sitio');
-    expect(foot).toContain('Solo ofertas sin avisos y con el precio revisado en las últimas 6 horas');
-    // No solo el precio: también lo que el video dice de la oferta (precio de lista, descuento, envío).
-    expect(foot).toContain('Si un producto cambia de precio o de oferta, su video deja de mostrarse');
+    expect(foot).toContain('Se arman con los productos cuyo precio se revisó en las últimas 6 horas (Precios o el canal de afiliados), primero los que más pueden interesar.');
     // Un aviso que aparece después de armado el video no contradice lo anterior: se explica.
-    expect(foot).toContain('si después de armado aparece algo que mirar, la tarjeta lo dice con un "Ojo"');
+    expect(foot).toContain('Si después de armado aparece algo que mirar, la tarjeta lo dice con un "Ojo".');
+    // Ya no promete comparar cada video con su ficha de Mercado Libre: esa consulta está cerrada.
+    expect(foot).not.toContain('se compara con su ficha de Mercado Libre');
     expect(foot).not.toMatch(AVOIDED);
     // El pie va después de la lista.
     expect(html.lastIndexOf('<p class="mt-6 text-xs text-muted">')).toBeGreaterThan(html.lastIndexOf('</video>'));
@@ -701,7 +696,7 @@ describe('/admin/videos: lo que la página le explica al dueño', () => {
     expect(read).not.toContain('Ahora no hay videos listos');
     expect(read).not.toContain('Todavía no se ha generado');
     // El método sigue a la vista.
-    expect(read).toContain('Elige uno o dos videos al día');
+    expect(read).toContain('Cómo subir un video a TikTok');
   });
 
   it('sin Supabase lo dice y no intenta leer', async () => {
@@ -1119,18 +1114,12 @@ describe('/admin/videos: lo ya subido cuyo precio cambió', () => {
 });
 
 describe('/admin/videos: "¿Qué significa cada aviso?"', () => {
-  it('va plegada al final, sin el aviso del historial que en Videos nunca aparece', async () => {
+  it('ya no aparece: los avisos de vendedor no se calculan desde el 23-11-2026 (auditoría del 30-11-2026)', async () => {
     vi.mocked(readVideoBoard).mockResolvedValue(board({ videos: [video()] }));
     const html = await page();
-    expect(html).toMatch(/<details class="mt-6 [^"]*"><summary[^>]*>¿Qué significa cada aviso\?<\/summary>/);
-    const read = text(html);
-    expect(read).not.toContain(`"${HISTORY_UNREAD_EXAMPLE}"`);
-    for (const entry of WARNING_GLOSSARY) {
-      if (entry.example === HISTORY_UNREAD_EXAMPLE) expect(read).not.toContain(entry.meaning);
-      else expect(read, entry.example).toContain(`"${entry.example}"`);
-    }
-    // Después de la lista.
-    expect(html.indexOf('¿Qué significa cada aviso?')).toBeGreaterThan(html.lastIndexOf('</video>'));
+    expect(html).not.toContain('¿Qué significa cada aviso?');
+    expect(text(html)).not.toContain(`"${HISTORY_UNREAD_EXAMPLE}"`);
+    for (const entry of WARNING_GLOSSARY) expect(text(html)).not.toContain(entry.meaning);
   });
 
   it('si no se pudo leer el tablero, no se muestra', async () => {
