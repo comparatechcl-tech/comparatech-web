@@ -56,10 +56,13 @@ export function DealStrip({
                 />
               </div>
               <div className="flex flex-1 flex-col gap-1 p-3">
-                <h3 className="line-clamp-2 text-xs font-medium text-fg">{p.name}</h3>
+                <p className="line-clamp-2 text-xs font-medium text-fg">{p.name}</p>
                 <p className="mt-auto font-heading text-base font-bold text-fg">{formatCLP(p.price)}</p>
                 {p.original_price && discount && (
-                  <p className="text-[11px] text-muted line-through">{formatCLP(p.original_price)}</p>
+                  <p className="text-[11px] text-muted">
+                    <span className="sr-only">sin descuento </span>
+                    <s>{formatCLP(p.original_price)}</s>
+                  </p>
                 )}
                 {drop && <DropChip amount={drop.amount} className="mt-0.5 w-fit" />}
               </div>

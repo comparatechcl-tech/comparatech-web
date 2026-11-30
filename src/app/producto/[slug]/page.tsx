@@ -269,7 +269,7 @@ export default async function ProductoPage({
         <ProductJsonLd product={product} />
         {breadcrumbs}
         <div className="grid gap-8 sm:grid-cols-2">
-          <div className="relative aspect-square overflow-hidden rounded-2xl border border-border bg-white opacity-80">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-border bg-white opacity-80 sm:aspect-square">
             {heroImage}
           </div>
 
@@ -337,7 +337,8 @@ export default async function ProductoPage({
       <ProductJsonLd product={product} />
       {breadcrumbs}
       <div className="grid gap-8 sm:grid-cols-2">
-        <div className="relative aspect-square overflow-hidden rounded-2xl border border-border bg-white">
+        {/* 4:3 en el celular: con la foto cuadrada a todo el ancho, el precio y el botón quedaban abajo del pliegue (auditoría del 30-11-2026). */}
+        <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-border bg-white sm:aspect-square">
           {heroImage}
         </div>
 

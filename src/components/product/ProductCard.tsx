@@ -68,9 +68,9 @@ export function ProductCard({
           <span className="text-[11px] font-medium uppercase tracking-wide text-muted">
             {categoryName}
           </span>
-          <h3 className="line-clamp-2 font-heading text-sm font-medium text-fg transition group-hover:text-accent">
+          <p className="line-clamp-2 font-heading text-sm font-medium text-fg transition group-hover:text-accent">
             {product.name}
-          </h3>
+          </p>
           {badges && badges.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {badges.map((v) => (

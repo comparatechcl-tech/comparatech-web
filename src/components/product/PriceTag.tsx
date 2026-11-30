@@ -25,8 +25,9 @@ export function PriceTag({
       </span>
       {originalPrice && discount ? (
         <>
-          <span className="text-sm text-muted line-through">
-            {formatCLP(originalPrice)}
+          <span className="text-sm text-muted">
+            <span className="sr-only">sin descuento </span>
+            <s>{formatCLP(originalPrice)}</s>
           </span>
           {!hideDiscount && (
             <span className="rounded bg-accent/10 px-1.5 py-0.5 text-xs font-medium text-accent">
