@@ -8,16 +8,17 @@ import { resolveShortLink, type ShortLinkResult } from '@/lib/short-links';
 import { parseDealNotice, type NoticeDeal } from '@/lib/social/deal-notice';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { isChannelName, readChannel, type ChannelPost, type ChannelRead } from '@/lib/telegram-channel';
+import { isChannelNumber, readChannelAsUser, userSessionConfig } from '@/lib/telegram-user-channel';
 
 /**
  * Lleva al sitio los precios que Mercado Libre publica en su canal oficial
  * de afiliados.
  *
  * Los avisos llegan por dos lados y se tratan igual (processNotices):
- *  - pegados a mano en /admin/historias/aviso (el canal de Telegram es
- *    privado: sin una sesión no se puede leer solo);
- *  - leídos de la vista pública de un canal (lib/telegram-channel: un pedido
- *    a t.me), si algún día el canal tiene una. Eso es syncChannel.
+ *  - pegados a mano en /admin/historias/aviso;
+ *  - leídos solos cada media hora (syncChannel): con la sesión de Telegram
+ *    del dueño, porque el canal es privado (lib/telegram-user-channel), o de
+ *    la vista pública de un canal (lib/telegram-channel), si tuviera una.
  *
  * De cada aviso se sacan sus productos con precio (lib/social/deal-notice),
  * se le pregunta al acortador a qué ficha apunta cada link (lib/short-links:
@@ -44,7 +45,19 @@ export const DEFAULT_CHANNEL: string | null = null;
 
 export function channelName(env: Record<string, string | undefined> = process.env): string | null {
   const name = env.CANAL_AFILIADOS_TELEGRAM?.trim() || DEFAULT_CHANNEL;
-  return isChannelName(name) ? name : null;
+  if (isChannelName(name)) return name;
+  // Un canal privado se da por su número, y solo se puede leer con la sesión del dueño.
+  return name && isChannelNumber(name) && userSessionConfig(env) ? name : null;
+}
+
+/**
+ * Cómo se lee el canal: con la sesión del dueño si está configurada (el canal
+ * de afiliados es privado: lib/telegram-user-channel), si no por su vista
+ * pública.
+ */
+export function readConfiguredChannel(channel: string): Promise<ChannelRead> {
+  const session = userSessionConfig();
+  return session ? readChannelAsUser(channel, session) : readChannel(channel);
 }
 
 /** Avisos nuevos que se miran por pasada, como máximo: los más recientes. */
@@ -109,7 +122,7 @@ export interface ChannelSyncDeps {
   apply: (admin: SupabaseClient, outcomes: PricingOutcome[], concurrency: number) => Promise<number>;
 }
 
-const REAL_DEPS: ChannelSyncDeps = { read: readChannel, resolve: resolveShortLink, apply: applyPricing };
+const REAL_DEPS: ChannelSyncDeps = { read: readConfiguredChannel, resolve: resolveShortLink, apply: applyPricing };
 
 /** Un aviso con su hora: el del canal, o el que se pegó a mano (con la hora en que se pegó). */
 export interface Notice {

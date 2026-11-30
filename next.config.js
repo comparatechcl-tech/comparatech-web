@@ -131,6 +131,9 @@ const nextConfig = {
   // No anunciar con qué está hecho el sitio: solo ayuda a quien busca
   // versiones con vulnerabilidades conocidas.
   poweredByHeader: false,
+  // La librería de Telegram (lib/telegram-user-channel) se carga tal cual desde
+  // node_modules: trae dependencias nativas opcionales que el empaquetador no resuelve.
+  serverExternalPackages: ['telegram'],
   // Las piezas de historia se dibujan con fuentes que se leen del disco
   // (lib/content/og-fonts): hay que decir con qué rutas viajan, o en Vercel
   // el archivo no existe y la imagen falla.
