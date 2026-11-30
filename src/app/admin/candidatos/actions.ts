@@ -14,7 +14,7 @@ import type { PostgrestError } from '@supabase/supabase-js';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { getMlToken } from '@/lib/ml-enrichment';
-import { mapWithConcurrency } from '@/lib/ml-catalog';
+import { mapWithConcurrency, winnersClosure } from '@/lib/ml-catalog';
 import { requireAdmin } from '@/lib/admin-auth';
 import { logAdminEvent } from '@/lib/admin-audit';
 import { directLinksUsable } from '@/lib/admin-settings';
@@ -294,6 +294,10 @@ async function priceWithin(
 ): Promise<Map<string, PricingResult>> {
   const none = new Map<string, PricingResult>();
   if (productIds.length === 0) return none;
+  // Desde el 23-11-2026 Mercado Libre tiene cerrada la consulta de precios
+  // (lib/ml-catalog: winnersClosure): no se le pide nada y el producto queda
+  // con el precio del candidato (el del canal o el que tenía al entrar).
+  if (winnersClosure().closed) return none;
   const elapsed = () => Date.now() - startedAt;
 
   const pricing = (async () => {

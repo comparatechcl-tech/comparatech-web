@@ -34,10 +34,12 @@ function row(over: Partial<CandidateRow> = {}): CandidateRow {
     price: 50_000,
     original_price: null,
     image_url: 'https://http2.mlstatic.com/D_NQ_NP_1-MLA1_1-F.jpg',
+    seller_id: 123,
     seller_nickname: 'VENDEDOR',
     seller_reputation: 'verde',
     seller_sales_count: 100,
     prospected_at: '2026-10-01T12:00:00Z',
+    source: 'ml_api',
     ...over,
   };
 }

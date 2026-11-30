@@ -34,7 +34,7 @@ const CHANNEL_LATE_MS = 2 * 3_600_000;
 
 const NUMBER = new Intl.NumberFormat('es-CL');
 const TZ = 'America/Santiago';
-const timeFmt = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+const timeFmt = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const dayFmt = new Intl.DateTimeFormat('es-CL', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
 
 function num(value: number | null | undefined): string {
@@ -83,7 +83,7 @@ export default async function ResumenPage() {
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-8 sm:py-10">
-      <h1 className="font-heading text-2xl font-bold capitalize text-fg">{dayFmt.format(now)}</h1>
+      <h1 className="font-heading text-2xl font-bold text-fg">{capitalize(dayFmt.format(now))}</h1>
       <p className="mt-1 text-sm text-muted">
         {channel && channel.ok
           ? `Canal de afiliados leído a las ${timeOf(channel.at)}: ${plural(channel.avisosNuevos, 'aviso nuevo', 'avisos nuevos')}, ${plural(channel.precios, 'precio guardado', 'precios guardados')}, ${plural(channel.enCola, 'candidato nuevo', 'candidatos nuevos')}.`
@@ -215,6 +215,10 @@ export default async function ResumenPage() {
       </p>
     </main>
   );
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function plural(n: number, one: string, many: string): string {

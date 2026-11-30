@@ -127,10 +127,12 @@ function candidate(over: Partial<CandidateGroup> = {}): CandidateGroup {
     price: 49_990,
     original_price: 99_990,
     image_url: 'https://http2.mlstatic.com/D_NQ_NP_1-MLA1_1-F.webp',
+    seller_id: 55,
     seller_nickname: 'JBL TIENDA',
     seller_reputation: 'verde',
     seller_sales_count: 1200,
     prospected_at: '2026-10-14T12:00:00.000Z',
+    source: 'ml_api',
     siblings: [],
     ...over,
   };

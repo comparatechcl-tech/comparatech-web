@@ -33,7 +33,7 @@ export const SUPABASE_PAGE = 1000;
 
 /** Columnas que existen desde siempre. */
 export const BASE_CANDIDATE_COLUMNS =
-  'id, ml_product_id, ml_family_id, name, brand, category, price, original_price, image_url, seller_nickname, seller_reputation, seller_sales_count, prospected_at';
+  'id, ml_product_id, ml_family_id, name, brand, category, price, original_price, image_url, seller_id, seller_nickname, seller_reputation, seller_sales_count, prospected_at, source';
 
 /**
  * Columnas que agrega otra migración (posición en destacados, raíz, Full,
@@ -42,7 +42,7 @@ export const BASE_CANDIDATE_COLUMNS =
  * insignias.
  */
 export const OPTIONAL_CANDIDATE_COLUMNS =
-  'highlight_position, highlight_category_id, ml_root_category, is_full, official_store';
+  'highlight_position, highlight_category_id, ml_root_category, is_full, official_store, checked_at';
 
 export type CandidateRow = Pick<
   ProductCandidate,
@@ -55,17 +55,30 @@ export type CandidateRow = Pick<
   | 'price'
   | 'original_price'
   | 'image_url'
+  | 'seller_id'
   | 'seller_nickname'
   | 'seller_reputation'
   | 'seller_sales_count'
   | 'prospected_at'
+  | 'source'
 > &
   Partial<
     Pick<
       ProductCandidate,
-      'highlight_position' | 'highlight_category_id' | 'ml_root_category' | 'is_full' | 'official_store'
+      'highlight_position' | 'highlight_category_id' | 'ml_root_category' | 'is_full' | 'official_store' | 'checked_at'
     >
   >;
+
+/**
+ * ¿Entró desde el canal de afiliados (o se agregó a mano con un precio
+ * conocido)? De esos se sabe el precio y de cuándo es, nada del vendedor: la
+ * base guarda uno de relleno (lib/manual-add: UNKNOWN_SELLER_ID = 0 y
+ * CHANNEL_CANDIDATE_SOURCE = 'canal'; los literales se repiten acá porque
+ * esto lo importa un componente de cliente). Pura.
+ */
+export function isChannelCandidate(row: Pick<CandidateRow, 'source' | 'seller_id'>): boolean {
+  return row.source === 'canal' || row.seller_id === 0;
+}
 
 /** Un modelo: el color más barato representa a los demás. */
 export interface CandidateGroup extends CandidateRow {
@@ -109,7 +122,6 @@ export const ARRIVAL_OPTIONS: { value: Arrival; label: string }[] = [
 export const SORT_OPTIONS: { value: CandidateSort; label: string }[] = [
   { value: 'valor', label: 'Mayor comisión estimada' },
   { value: 'descuento', label: 'Mayor descuento' },
-  { value: 'vendidos', label: 'Más vendidos en ML' },
   { value: 'nuevos', label: 'Más nuevos' },
   { value: 'precio_asc', label: 'Precio menor a mayor' },
 ];
