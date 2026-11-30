@@ -8,7 +8,7 @@ import { fetchAllRows, readRefreshRuns, refreshStatusFromRuns } from '@/lib/admi
 import { enrichFromMlProduct, getMlToken, mlTokenError } from '@/lib/ml-enrichment';
 import { categoryFromDomain } from '@/lib/categories';
 import { gatherDigestInput } from '@/lib/digest-data';
-import { buildDigestHtml, buildDigestSubject, buildDigestText } from '@/lib/daily-digest';
+import { buildDigestHtml, buildDigestSubject, buildDigestText, isQuietDay } from '@/lib/daily-digest';
 import { parseRecipients, sendEmail } from '@/lib/email';
 import {
   buildPublishedCatalog,
@@ -492,6 +492,16 @@ async function sendDailyDigest(admin: SupabaseAdmin, sourceProblem: SourceProble
 
   try {
     const input = { ...(await gatherDigestInput(admin)), sourceProblem };
+    // Sin nada nuevo que hacer, el correo no se manda: queda anotado aquí.
+    if (isQuietDay(input)) {
+      return {
+        ok: true,
+        skipped:
+          input.pendingTotal > 0
+            ? `sin novedades: la cola solo tiene ${input.pendingTotal} con precio viejo y Mercado Libre no deja revisarlo`
+            : 'sin novedades: no hay nada que aprobar ni arreglar',
+      };
+    }
     const result = await sendEmail({
       to,
       subject: buildDigestSubject(input),

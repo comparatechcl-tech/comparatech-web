@@ -266,6 +266,31 @@ function isStale(days: number | null): days is number {
   return days !== null && days > STALE_APPROVAL_DAYS;
 }
 
+/**
+ * Un día sin nada que hacer: no entró ningún candidato, ningún producto
+ * necesita link nuevo, la búsqueda no falló y la cola está vacía o solo tiene
+ * candidatos con precio viejo que no se pueden volver a revisar (Mercado
+ * Libre tiene cerrados los precios). Ese día el correo no se manda: con la
+ * búsqueda en pausa, el mismo "1 por revisar" llegaba todas las mañanas sin
+ * que nada hubiera cambiado (dueño, 29-11-2026).
+ */
+export function isQuietDay(
+  input: Pick<
+    DigestInput,
+    'newCandidates' | 'needsLink' | 'pendingTotal' | 'pricesClosed' | 'sourceProblem' | 'errors' | 'daysSinceLastApproval'
+  >
+): boolean {
+  return (
+    !input.sourceProblem &&
+    input.newCandidates.length === 0 &&
+    input.needsLink.length === 0 &&
+    input.errors.length === 0 &&
+    (input.pendingTotal === 0 || input.pricesClosed === true) &&
+    // Con los precios abiertos, varios días sin publicar sí se avisan.
+    !(isStale(input.daysSinceLastApproval) && !input.pricesClosed)
+  );
+}
+
 export function buildDigestSubject(input: DigestInput): string {
   const { newCandidates, pendingTotal, needsLink, daysSinceLastApproval, sourceProblem } = input;
 

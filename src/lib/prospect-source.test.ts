@@ -50,7 +50,9 @@ vi.mock('@/lib/email', async (original) => ({
   ...(await original<typeof import('@/lib/email')>()),
   sendEmail: (...args: Parameters<typeof mocks.sendEmail>) => mocks.sendEmail(...args),
 }));
-// Los datos del correo se prueban en daily-digest.test.ts; acá, una cola vacía.
+// Los datos del correo se prueban en daily-digest.test.ts; acá, una cola vacía
+// (cada prueba puede cambiar algo con `digestOverrides`).
+const digestOverrides: Record<string, unknown> = {};
 vi.mock('@/lib/digest-data', () => ({
   gatherDigestInput: async () => ({
     newCandidates: [],
@@ -66,6 +68,7 @@ vi.mock('@/lib/digest-data', () => ({
     lastPriceCheckMinutes: 7,
     clicsAyer: null,
     errors: [],
+    ...digestOverrides,
   }),
 }));
 
@@ -384,6 +387,7 @@ describe('GET /api/cron/prospect', () => {
     mocks.ping = ping;
     mocks.sendEmail = sendEmail;
     vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const key of Object.keys(digestOverrides)) delete digestOverrides[key];
   });
 
   afterEach(() => {
@@ -487,8 +491,9 @@ describe('GET /api/cron/prospect', () => {
       },
     ];
 
-    it('queda en pausa: no le pide nada a ML, y el correo y el aviso al healthcheck salen igual', async () => {
+    it('queda en pausa: no le pide nada a ML, y sin novedades tampoco manda el correo', async () => {
       mocks.rows.cron_runs = closedRefresh();
+      digestOverrides.pricesClosed = true;
       const fetchMock = vi.fn(async () => {
         throw new Error('en pausa no se consulta a Mercado Libre');
       });
@@ -503,7 +508,7 @@ describe('GET /api/cron/prospect', () => {
         fuente: 'busquedas',
         inserted: 0,
         expired: { expired: 0 },
-        digest: { ok: true, sent_to: 1 },
+        digest: { ok: true, skipped: 'sin novedades: no hay nada que aprobar ni arreglar' },
         errores_ml: {},
       });
       expect(body.en_pausa).toContain('Mercado Libre tiene cerrada la consulta de precios');
@@ -512,14 +517,26 @@ describe('GET /api/cron/prospect', () => {
       expect(fetchMock).not.toHaveBeenCalled();
       expect(mocks.upserts).toEqual([]);
 
-      // Queda anotada como bien hecha (no es una falla) y el correo del día sale.
+      // Queda anotada como bien hecha (no es una falla); el correo no sale porque no hay nada que hacer.
       expect(finish).toHaveBeenCalledWith(true, body, undefined);
-      expect(sendEmail).toHaveBeenCalledTimes(1);
+      expect(sendEmail).not.toHaveBeenCalled();
       expect(ping).toHaveBeenCalledWith('https://hc.example.com/abc', true);
+    });
+
+    it('en pausa, un candidato viejo en la cola no hace que el correo llegue todos los días', async () => {
+      mocks.rows.cron_runs = closedRefresh();
+      Object.assign(digestOverrides, { pricesClosed: true, pendingTotal: 1, daysSinceLastApproval: 9 });
+      vi.stubGlobal('fetch', vi.fn());
+
+      const body = await (await prospectRoute(request())).json();
+      expect(body.digest).toEqual({ ok: true, skipped: 'sin novedades: la cola solo tiene 1 con precio viejo y Mercado Libre no deja revisarlo' });
+      expect(sendEmail).not.toHaveBeenCalled();
     });
 
     it('si el correo falla, la pausa lo anota y avisa al healthcheck', async () => {
       mocks.rows.cron_runs = closedRefresh();
+      // Un producto que necesita link nuevo: hay algo que contar, el correo sale.
+      Object.assign(digestOverrides, { pricesClosed: true, needsLink: [{ name: 'Parlante' }] });
       vi.stubGlobal('fetch', vi.fn());
       sendEmail.mockResolvedValueOnce({ ok: false, error: 'sin cupo' } as never);
 

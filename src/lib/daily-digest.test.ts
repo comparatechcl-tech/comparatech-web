@@ -7,6 +7,7 @@ import {
   candidatePriceDate,
   errorsLine,
   healthLine,
+  isQuietDay,
   linkModeLine,
   pausedLine,
   pickTopToApprove,
@@ -67,6 +68,34 @@ function input(overrides: Partial<DigestInput> = {}): DigestInput {
 // ---------------------------------------------------------------------------
 // Asunto
 // ---------------------------------------------------------------------------
+
+describe('isQuietDay', () => {
+  it('con la cola vacía y nada que arreglar, el día es tranquilo: no se manda el correo', () => {
+    expect(isQuietDay(input())).toBe(true);
+  });
+
+  it('con los precios cerrados por Mercado Libre, un candidato viejo en la cola no justifica el correo de cada día', () => {
+    expect(isQuietDay(input({ pendingTotal: 1, pricesClosed: true }))).toBe(true);
+  });
+
+  it('con los precios abiertos, lo que queda por revisar sí se avisa', () => {
+    expect(isQuietDay(input({ pendingTotal: 1, pricesClosed: false }))).toBe(false);
+    expect(isQuietDay(input({ pendingTotal: 1 }))).toBe(false);
+  });
+
+  it('con los precios abiertos, varios días sin publicar se avisan aunque la cola esté vacía', () => {
+    expect(isQuietDay(input({ daysSinceLastApproval: 4 }))).toBe(false);
+    expect(isQuietDay(input({ daysSinceLastApproval: 4, pricesClosed: true }))).toBe(true);
+  });
+
+  it('algo nuevo, un link por arreglar, un error de datos o una búsqueda fallida sí ameritan el correo', () => {
+    const candidate = { name: 'Nuevo', price: 10000, original_price: null, category: 'gaming', image_url: 'https://x/y.jpg', seller_nickname: null } as unknown as DigestCandidate;
+    expect(isQuietDay(input({ newCandidates: [candidate], pricesClosed: true }))).toBe(false);
+    expect(isQuietDay(input({ needsLink: [{ name: 'X' }], pricesClosed: true }))).toBe(false);
+    expect(isQuietDay(input({ errors: ['clics de ayer'], pricesClosed: true }))).toBe(false);
+    expect(isQuietDay(input({ sourceProblem: { kind: 'blocked' } as unknown as SourceProblem, pricesClosed: true }))).toBe(false);
+  });
+});
 
 describe('buildDigestSubject', () => {
   it('avisa los días sin publicar cuando pasan de 3', () => {
