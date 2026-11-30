@@ -179,6 +179,40 @@ describe('syncChannel', () => {
     expect(d.resolve).toHaveBeenCalledTimes(2);
   });
 
+  it('lo que no está en el sitio entra solo a Candidatos con el precio del aviso, y el resumen dice qué pasó (30-11-2026)', async () => {
+    const { admin } = fakeAdmin([ps5()]);
+    const queue = vi.fn(async () => ({ outcome: 'en_cola' as const }));
+    const { d } = deps([DEALS], { queue });
+    const { summary } = await syncChannel(admin, options(), d);
+
+    expect(queue).toHaveBeenCalledTimes(1);
+    expect(queue).toHaveBeenCalledWith(
+      admin,
+      {
+        mlId: 'MLC50000001',
+        deal: expect.objectContaining({ name: 'Auriculares inalámbricos Pulse Elite Sony', price: 109_990 }),
+        postedAt: '2026-11-25T21:01:13.000Z',
+      },
+      CHANNEL_ACTOR
+    );
+    expect(summary.no_estan).toEqual([
+      { ml_id: 'MLC50000001', nombre: 'Auriculares inalámbricos Pulse Elite Sony', precio: 109_990, cola: { outcome: 'en_cola' } },
+    ]);
+  });
+
+  it('en modo prueba, o con un aviso pegado a mano (sin cola), lo que falta solo se anota', async () => {
+    const { admin } = fakeAdmin([ps5()]);
+    const queue = vi.fn(async () => ({ outcome: 'en_cola' as const }));
+    const { d } = deps([DEALS], { queue });
+    const { summary } = await syncChannel(admin, options({ write: false }), d);
+    expect(queue).not.toHaveBeenCalled();
+    expect(summary.no_estan?.[0]).toEqual({ ml_id: 'MLC50000001', nombre: 'Auriculares inalámbricos Pulse Elite Sony', precio: 109_990 });
+
+    const hand = await processNotices(admin, [{ id: 0, postedAt: NOW.toISOString(), text: DEALS_TEXT }], { now: NOW.getTime(), write: true, actor: 'dueño' }, { resolve: d.resolve, apply: d.apply });
+    expect(hand.missing[0].cola).toBeUndefined();
+    expect(queue).not.toHaveBeenCalled();
+  });
+
   it('mismo precio y sin tachado: solo queda la hora del aviso', async () => {
     const { admin } = fakeAdmin([ps5()]);
     const { d, applied } = deps([DEALS]);

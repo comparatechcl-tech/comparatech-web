@@ -9,6 +9,7 @@ import { parseDealNotice, type NoticeDeal } from '@/lib/social/deal-notice';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { isChannelName, readChannel, type ChannelPost, type ChannelRead } from '@/lib/telegram-channel';
 import { isChannelNumber, readChannelAsUser, userSessionConfig } from '@/lib/telegram-user-channel';
+import { queueChannelCandidate, type QueueItem, type QueueResult } from '@/lib/channel-queue';
 
 /**
  * Lleva al sitio los precios que Mercado Libre publica en su canal oficial
@@ -25,10 +26,12 @@ import { isChannelNumber, readChannelAsUser, userSessionConfig } from '@/lib/tel
  * nunca a Mercado Libre) y, para los productos que ya están en el sitio, se
  * guarda ese precio con la hora del aviso (lib/channel-price).
  *
- * No se le pide nada a Mercado Libre en ningún paso.
+ * Para guardar precios no se le pide nada a Mercado Libre.
  *
  * Los productos del aviso que no están en el sitio quedan anotados
- * (`no_estan`): agregarlos lo decide una persona.
+ * (`no_estan`) y, en la pasada automática, entran solos a Candidatos con el
+ * precio del aviso (lib/channel-queue, desde el 30-11-2026; ahí sí se lee la
+ * ficha /products/{id}, de a una): aprobarlos lo decide una persona.
  */
 
 /** Quién firma en Actividad los cambios de la pasada automática. */
@@ -120,9 +123,17 @@ export interface ChannelSyncDeps {
   read: (channel: string) => Promise<ChannelRead>;
   resolve: (link: string) => Promise<ShortLinkResult>;
   apply: (admin: SupabaseClient, outcomes: PricingOutcome[], concurrency: number) => Promise<number>;
+  /**
+   * Mete a Candidatos un producto del aviso que no está en el sitio
+   * (lib/channel-queue). Sin esto (un aviso pegado a mano) solo se anota.
+   */
+  queue?: (admin: SupabaseClient, item: QueueItem, actor: string) => Promise<QueueResult>;
 }
 
-const REAL_DEPS: ChannelSyncDeps = { read: readConfiguredChannel, resolve: resolveShortLink, apply: applyPricing };
+const REAL_DEPS: ChannelSyncDeps = { read: readConfiguredChannel, resolve: resolveShortLink, apply: applyPricing, queue: queueChannelCandidate };
+
+/** Productos nuevos que se meten a Candidatos por pasada, como máximo: una ficha de ML cada uno. */
+const MAX_QUEUE = 5;
 
 /** Un aviso con su hora: el del canal, o el que se pegó a mano (con la hora en que se pegó). */
 export interface Notice {
@@ -152,9 +163,17 @@ export interface ProcessResult {
   /** De esos, cuántos cambiaron el precio o el precio sin descuento. */
   changed: number;
   skipped: Partial<Record<SkipReason, number>>;
-  missing: { ml_id: string; nombre: string; precio: number | null }[];
+  /** Productos del aviso que no están en el sitio; `cola`: qué pasó al meterlos a Candidatos. */
+  missing: MissingProduct[];
   /** Avisos con algo que quedó a medias por una falla pasajera (el acortador, la base). */
   pending: Set<number>;
+}
+
+export interface MissingProduct {
+  ml_id: string;
+  nombre: string;
+  precio: number | null;
+  cola?: QueueResult;
 }
 
 interface Item {
@@ -173,7 +192,7 @@ export async function processNotices(
   admin: SupabaseClient,
   notices: Notice[],
   opts: ProcessOptions,
-  deps: Pick<ChannelSyncDeps, 'resolve' | 'apply'> = REAL_DEPS
+  deps: Pick<ChannelSyncDeps, 'resolve' | 'apply' | 'queue'> = REAL_DEPS
 ): Promise<ProcessResult> {
   const skipped: Partial<Record<SkipReason, number>> = {};
   const deals: DealOutcome[] = [];
@@ -239,6 +258,7 @@ export async function processNotices(
   for (const row of rows) byMlId.set(row.ml_product_id, [...(byMlId.get(row.ml_product_id) ?? []), row]);
 
   const missing: ProcessResult['missing'] = [];
+  let queued = 0;
   const written: ChannelWrite[] = [];
   let saved = 0;
   let changed = 0;
@@ -248,7 +268,15 @@ export async function processNotices(
     const row = matches.find((r) => r.is_active && !r.is_hidden && !r.deleted_at) ?? matches[0];
     if (!row) {
       skip(item.detail, 'no_esta_en_el_sitio');
-      if (missing.length < MAX_MISSING) missing.push({ ml_id: item.mlId, nombre: item.deal.name, precio: item.deal.price });
+      if (missing.length < MAX_MISSING) {
+        const entry: MissingProduct = { ml_id: item.mlId, nombre: item.deal.name, precio: item.deal.price };
+        missing.push(entry);
+        // A Candidatos, de a pocos por pasada (una ficha de ML cada uno). En modo prueba solo se anota.
+        if (opts.write && deps.queue && queued < MAX_QUEUE) {
+          queued += 1;
+          entry.cola = await deps.queue(admin, { mlId: item.mlId, deal: item.deal, postedAt: item.postedAt }, opts.actor);
+        }
+      }
       continue;
     }
     const decision = channelPriceDecision(row, item.deal, item.postedAt, opts.now);
@@ -342,8 +370,8 @@ export interface ChannelSyncSummary {
   cambios?: number;
   /** Lo que no se llevó al sitio, por motivo. */
   saltados?: Partial<Record<SkipReason, number>>;
-  /** Productos del canal que no están en el sitio. */
-  no_estan?: { ml_id: string; nombre: string; precio: number | null }[];
+  /** Productos del canal que no están en el sitio (con `cola`: qué pasó al meterlos a Candidatos). */
+  no_estan?: MissingProduct[];
   /** El último aviso que quedó visto: la pasada siguiente parte del que sigue. */
   ultimo_aviso?: number | null;
   /** Modo prueba: nada se escribió. */
