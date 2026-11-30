@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Product } from '@/lib/types';
 import type { PriceStats } from '@/lib/deals';
-import { BLACK_FRIDAY, blackFridayPhase, blackFridayPicks, daysUntilBlackFriday, dealsByCategory } from './black-friday';
+import { BLACK_FRIDAY, blackFridayPhase, blackFridayPicks, daysUntilBlackFriday, dealsByCategory, isGiftSeason } from './black-friday';
+
+describe('isGiftSeason: del 1 al 24 de diciembre en Chile', () => {
+  it('entra el 1 a las 00:00 de Chile y sale después del 24', () => {
+    expect(isGiftSeason(Date.parse('2026-11-30T23:00:00-03:00'))).toBe(false);
+    expect(isGiftSeason(Date.parse('2026-12-01T00:00:00-03:00'))).toBe(true);
+    expect(isGiftSeason(Date.parse('2026-12-24T23:59:00-03:00'))).toBe(true);
+    expect(isGiftSeason(Date.parse('2026-12-25T00:00:00-03:00'))).toBe(false);
+  });
+});
 
 describe('fechas', () => {
   it('2026: del viernes 27 a las 00:00 al lunes 30 de noviembre, en hora de Chile', () => {

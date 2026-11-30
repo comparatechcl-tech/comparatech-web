@@ -8,6 +8,7 @@ import { latestDate, productLastModified } from '@/lib/sitemap-dates';
 import { MODELS, getModel, modelPath, versionsOf } from '@/lib/models';
 import { COMPARISONS, comparisonPath } from '@/lib/comparisons';
 import { LISTING_FILTERS, MIN_FILTER_PAGE, filterPath, productsOfFilter } from '@/lib/listing-filters';
+import { blackFridayPhase } from '@/lib/black-friday';
 import { THERMOMETER_PATH, thermometerLastModified } from '@/lib/black-friday-thermometer';
 import { GUIDES, guidePath } from '@/lib/guides';
 import { getGuideView } from '@/lib/queries/guides';
@@ -49,11 +50,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.9,
       ...withDate(latestOf(deals.length > 0 ? deals : products)),
     },
-    // Dirección fija para todos los años (lib/black-friday); cambia con las ofertas del día.
+    // Dirección fija para todos los años (lib/black-friday); cambia con las ofertas del día
+    // mientras dura el evento; después, poco.
     {
       url: `${SITE_URL}/black-friday`,
-      changeFrequency: 'daily',
-      priority: 0.8,
+      changeFrequency: blackFridayPhase() === 'despues' ? 'monthly' : 'daily',
+      priority: blackFridayPhase() === 'despues' ? 0.4 : 0.8,
       ...withDate(latestOf(deals.length > 0 ? deals : products)),
     },
     // El termómetro: su fecha es la del último dato que muestra (lib/black-friday-thermometer).

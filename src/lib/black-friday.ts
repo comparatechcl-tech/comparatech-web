@@ -34,6 +34,19 @@ export const BLACK_FRIDAY = {
 
 export type BlackFridayPhase = 'antes' | 'durante' | 'despues';
 
+/**
+ * Del 1 al 24 de diciembre (hora de Chile): terminado el Black Friday, la
+ * portada y /black-friday mandan a la guía de regalos de Navidad en vez de
+ * quedarse sin gancho (auditoría del 30-11-2026).
+ */
+export function isGiftSeason(now: number = Date.now()): boolean {
+  const [, month, day] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date(now))
+    .split('-')
+    .map(Number);
+  return month === 12 && day >= 1 && day <= 24;
+}
+
 export function blackFridayPhase(now: number = Date.now()): BlackFridayPhase {
   if (now < BLACK_FRIDAY.start) return 'antes';
   return now < BLACK_FRIDAY.end ? 'durante' : 'despues';

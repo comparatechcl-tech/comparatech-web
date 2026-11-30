@@ -115,10 +115,16 @@ describe('/black-friday', () => {
     expect(t).not.toMatch(AVOIDED);
   });
 
-  it('después del evento: el enlace lleva al balance', async () => {
-    const t = text(await render(cl('2026-12-02 10:00'), []));
+  it('después del evento: el enlace lleva al balance, el chip dice que terminó y manda a la guía de regalos hasta el 24-12', async () => {
+    const html = await render(cl('2026-12-02 10:00'), []);
+    const t = text(html);
     expect(t).toContain('el balance de qué bajó de verdad');
     expect(t).not.toContain('Lo que estamos vigilando');
+    expect(t).toContain('· terminó');
+    expect(html).toContain('href="/guias/regalos-tecnologicos"');
+    expect(t).toContain('Regalos de Navidad: ideas de tecnología por presupuesto');
+    // Pasada la Navidad, la guía deja de ir arriba.
+    expect(text(await render(cl('2026-12-26 10:00'), []))).not.toContain('Regalos de Navidad: ideas');
   });
 });
 

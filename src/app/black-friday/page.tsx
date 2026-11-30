@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { CalendarDays, Eye, TrendingDown, TrendingUp } from 'lucide-react';
+import { CalendarDays, Eye, Gift, TrendingDown, TrendingUp } from 'lucide-react';
 import { getDealsWithStats } from '@/lib/queries/deals';
 import { getCatalogProducts } from '@/lib/queries/products';
 import { getSiteCategories } from '@/lib/queries/site-categories';
 import { getWatchList } from '@/lib/queries/black-friday-thermometer';
-import { BLACK_FRIDAY, blackFridayPhase, blackFridayPicks, daysUntilBlackFriday, dealsByCategory } from '@/lib/black-friday';
+import { BLACK_FRIDAY, blackFridayPhase, blackFridayPicks, daysUntilBlackFriday, dealsByCategory, isGiftSeason } from '@/lib/black-friday';
 import {
   EVENT_WINDOWS,
   THERMOMETER_PATH,
@@ -109,9 +109,25 @@ export default async function BlackFridayPage() {
         <CalendarDays size={13} aria-hidden /> {BLACK_FRIDAY.label.replace(/^del /, 'Del ')} de {year}
         {phase === 'antes' && <> · {days === 1 ? 'falta 1 día' : `faltan ${days} días`}</>}
         {phase === 'durante' && <> · en curso</>}
+        {phase === 'despues' && <> · terminó</>}
       </span>
       <h1 className="mt-3 font-heading text-2xl font-bold sm:text-3xl">Black Friday {year} en Mercado Libre</h1>
       <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted">{lead}</p>
+      {/* Terminado el evento, lo que sigue es Navidad: la guía de regalos por presupuesto. */}
+      {phase === 'despues' && isGiftSeason(now) && (
+        <Link
+          href={guidePath('regalos-tecnologicos')}
+          className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-accent/40 bg-accent/10 px-4 py-3 text-sm font-medium text-fg transition hover:bg-accent/15"
+        >
+          <span className="flex items-center gap-2.5">
+            <Gift size={18} className="shrink-0 text-accent" aria-hidden />
+            Regalos de Navidad: ideas de tecnología por presupuesto, con el precio de hoy en Mercado Libre
+          </span>
+          <span className="shrink-0 text-accent" aria-hidden>
+            →
+          </span>
+        </Link>
+      )}
       {/* Sin precios de hoy, las ofertas del día están en Mercado Libre: el botón lleva allá. */}
       {!today && (
         <div className="mt-5">

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { priceState } from '@/lib/price-freshness';
 import Image from 'next/image';
-import { CalendarDays, Search, Check, Tags, ChartNoAxesColumn, Link2, Flame, Sparkles, TrendingUp } from 'lucide-react';
+import { CalendarDays, Gift, Search, Check, Tags, ChartNoAxesColumn, Link2, Flame, Sparkles, TrendingUp } from 'lucide-react';
 import { getAllProducts, getCatalogProducts } from '@/lib/queries/products';
 import { getDealsWithStats } from '@/lib/queries/deals';
 import { getPopularProducts } from '@/lib/queries/popular';
@@ -11,7 +11,7 @@ import { mlOffersUrl } from '@/lib/outbound';
 import { AffiliateButton } from '@/components/product/AffiliateButton';
 import { POPULAR_MIN } from '@/lib/popular';
 import { dropsById } from '@/lib/deal-rank';
-import { blackFridayPhase } from '@/lib/black-friday';
+import { blackFridayPhase, isGiftSeason } from '@/lib/black-friday';
 import { selectHomeDeals } from '@/lib/home-deals';
 import { selectTodayShowcase } from '@/lib/home-today';
 import { ProductGrid } from '@/components/product/ProductGrid';
@@ -300,6 +300,23 @@ export default async function HomePage() {
           )}
         </div>
       </section>
+
+      {/* Del 1 al 24 de diciembre, la guía de regalos (auditoría del 30-11-2026: terminado el Black Friday nada reemplazaba el aviso). */}
+      {blackFridayPhase(now) === 'despues' && isGiftSeason(now) && (
+        <Link
+          href="/guias/regalos-tecnologicos"
+          prefetch={false}
+          className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-accent/40 bg-accent/10 px-4 py-3 text-sm font-medium text-fg transition hover:bg-accent/15 sm:mb-12"
+        >
+          <span className="flex items-center gap-2.5">
+            <Gift size={18} className="shrink-0 text-accent" aria-hidden />
+            Regalos de Navidad: ideas de tecnología por presupuesto, con el precio de hoy en Mercado Libre
+          </span>
+          <span className="shrink-0 text-accent" aria-hidden>
+            →
+          </span>
+        </Link>
+      )}
 
       {/* Texto aprobado por el dueño el 22-11-2026. Se va sola al terminar el
           evento: la portada se regenera cada hora. */}
