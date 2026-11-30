@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { expectedAffiliateParams, readAffiliateSettingsWithDate } from '@/lib/settings';
 import { readAttributionTest } from '@/lib/admin-settings';
 import { readMetaConnection } from '@/lib/social/meta';
+import { readYoutubeConnection } from '@/lib/social/youtube';
 import { directAffiliateUrl, isMeliLaUrl } from '@/lib/outbound';
 import { AffiliateSettingsForm } from './AffiliateSettingsForm';
 import { AttributionTestForm } from './AttributionTestForm';
@@ -72,7 +73,10 @@ export default async function ConfiguracionPage() {
   const sample = sampleRes.data;
   const testUrl = sample ? directAffiliateUrl(sample.ml_product_id, settings) : null;
   const attributionLabel = ATTRIBUTION_LABELS[attribution.test.status];
-  const meta = (await readMetaConnection(admin)).connection;
+  const [meta, youtube] = await Promise.all([
+    readMetaConnection(admin).then((r) => r.connection),
+    readYoutubeConnection(admin).then((r) => r.connection),
+  ]);
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-10">
@@ -92,6 +96,17 @@ export default async function ConfiguracionPage() {
           <span className="block text-sm text-muted">
             {meta ? `Conectado: ${meta.pageName}${meta.igUsername ? ` · @${meta.igUsername}` : ''}` : 'Sin conectar'}
           </span>
+        </span>
+        <span className="text-sm font-medium text-accent">Abrir →</span>
+      </Link>
+
+      <Link
+        href="/admin/configuracion/youtube"
+        className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border bg-surface px-5 py-4 transition hover:border-accent"
+      >
+        <span>
+          <span className="block font-heading text-base font-semibold text-fg">YouTube (Shorts solos)</span>
+          <span className="block text-sm text-muted">{youtube ? `Conectado: ${youtube.channelTitle}` : 'Sin conectar'}</span>
         </span>
         <span className="text-sm font-medium text-accent">Abrir →</span>
       </Link>

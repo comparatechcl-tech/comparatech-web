@@ -14,6 +14,7 @@ import {
   type PublishDeps,
 } from './meta-publish';
 import { VIDEO_MARK, VIDEO_RULES, VIDEO_WARNING_MARK, type ReadyVideo, type VideoBoard } from './videos';
+import { readYoutubeConnection, uploadShort, youtubeCredentials, youtubeErrorMessage } from './youtube';
 
 /**
  * La publicación diaria automática en Instagram y Facebook: reels de oferta
@@ -40,6 +41,13 @@ import { VIDEO_MARK, VIDEO_RULES, VIDEO_WARNING_MARK, type ReadyVideo, type Vide
  * corra de más; en la actividad del admin; y como marca de video en
  * social_posts, así /admin/videos lo muestra subido a esas redes y /hoy lo
  * lista.
+ *
+ * Desde el 30-11-2026, si YouTube está conectado (lib/social/youtube), el
+ * mismo reel sube como Short en la misma pasada, apenas salió en Facebook o
+ * Instagram. Un error de YouTube no frena el día ni cambia el resultado de
+ * la pasada: queda anotado en el estado y en la actividad. Con la marca
+ * `youtube` en social_posts, la tarea de Metricool (lib/social/shorts) ya no
+ * lo programa de nuevo.
  */
 
 export const META_DAILY_KEY = 'meta_daily';
@@ -73,6 +81,8 @@ export interface DailyState {
   videoUrl: string;
   instagram: DailyNetwork;
   facebook: DailyNetwork;
+  /** El Short en YouTube, si la conexión existe (desde el 30-11-2026). */
+  youtube?: DailyNetwork;
   /** Los reels anteriores del mismo día (sin su propio `earlier`), del primero al último. */
   earlier?: DailyState[];
 }
@@ -167,7 +177,9 @@ async function writeState(admin: SupabaseClient, state: DailyState): Promise<boo
 }
 
 /** La marca de video (como "Ya lo subí" en /admin/videos), con el id de lo publicado. */
-async function markPosted(admin: SupabaseClient, state: DailyState, network: 'instagram' | 'facebook', externalId: string) {
+type DailyNetworkName = 'instagram' | 'facebook' | 'youtube';
+
+async function markPosted(admin: SupabaseClient, state: DailyState, network: DailyNetworkName, externalId: string) {
   const { error } = await admin.from('social_posts').insert({
     product_id: state.productId,
     channel: network,
@@ -337,8 +349,45 @@ export async function runMetaDaily(admin: SupabaseClient, at: Date, deps: DailyD
   if (state.instagram.status !== 'procesando') await logResult(admin, state, 'instagram');
   await markInstagram(admin, state);
 
+  // El Short en YouTube, con el mismo video, si el reel salió (o va saliendo) en alguna red de Meta.
+  const out = state.facebook.status === 'publicado' || state.instagram.status === 'publicado' || state.instagram.status === 'procesando';
+  if (out) {
+    const yt = await publishYoutubeShort(admin, state, video, deps);
+    if (yt) {
+      state = { ...state, youtube: yt };
+      await writeState(admin, state);
+      await logResult(admin, state, 'youtube');
+      if (yt.status === 'publicado' && yt.id) await markPosted(admin, state, 'youtube', yt.id);
+    }
+  }
+
   const bad = (s: NetworkStatus) => s === 'error' || s === 'incierto';
   return { ok: !bad(state.facebook.status) || !bad(state.instagram.status), state };
+}
+
+/**
+ * Sube el reel a YouTube como Short. null si YouTube no está conectado (no
+ * es un error: es lo normal hasta que el dueño conecte el canal). Nunca lanza.
+ */
+async function publishYoutubeShort(admin: SupabaseClient, state: DailyState, video: ReadyVideo, deps: DailyDeps): Promise<DailyNetwork | null> {
+  const creds = youtubeCredentials();
+  if (!creds) return null;
+  const { connection } = await readYoutubeConnection(admin);
+  if (!connection) return null;
+  const now = deps.now ?? Date.now;
+  try {
+    const short = await uploadShort(
+      connection,
+      creds,
+      { videoUrl: video.videoUrl, title: video.texts.youtubeTitle, description: video.texts.youtubeDescription },
+      { fetchImpl: deps.fetchImpl }
+    );
+    return { status: 'publicado', id: short.videoId, permalink: short.url, at: new Date(now()).toISOString() };
+  } catch (err) {
+    // Sin respuesta en la subida misma no se sabe si quedó: se avisa como incierto.
+    const uncertain = err instanceof Error && err.name === 'AbortError';
+    return { status: uncertain ? 'incierto' : 'error', error: youtubeErrorMessage(err).slice(0, 300), at: new Date(now()).toISOString() };
+  }
 }
 
 /**
@@ -353,8 +402,9 @@ async function markInstagram(admin: SupabaseClient, state: DailyState) {
   if (id) await markPosted(admin, state, 'instagram', id);
 }
 
-async function logResult(admin: SupabaseClient, state: DailyState, network: 'instagram' | 'facebook') {
+async function logResult(admin: SupabaseClient, state: DailyState, network: DailyNetworkName) {
   const n = state[network];
+  if (!n) return;
   await logAdminEvent(admin, {
     actor: DAILY_ACTOR,
     action: 'publicar_meta',

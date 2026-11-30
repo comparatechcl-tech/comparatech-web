@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LiveCheck } from './live-price';
 import type { ReadyVideo, VideoBoard } from './videos';
 
@@ -131,6 +131,10 @@ describe('runMetaDaily', () => {
     store.events = [];
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('elige el primer video que cumple las reglas y tiene el precio confirmado, y lo publica en las dos redes', async () => {
     const { runMetaDaily } = await import('./meta-daily');
     const { fetchImpl, calls } = graph(['FINISHED']);
@@ -168,6 +172,55 @@ describe('runMetaDaily', () => {
       expect.objectContaining({ product_id: 'c', channel: 'facebook', caption: 'video', posted_price: 100_000, external_id: '555' }),
       expect.objectContaining({ product_id: 'c', channel: 'instagram', caption: 'video', posted_price: 100_000, external_id: 'media9' }),
     ]);
+  });
+
+  it('con YouTube conectado, el mismo reel sube como Short en la misma pasada y queda marcado (30-11-2026)', async () => {
+    const { runMetaDaily } = await import('./meta-daily');
+    vi.stubEnv('YOUTUBE_CLIENT_ID', 'cliente');
+    vi.stubEnv('YOUTUBE_CLIENT_SECRET', 'secreto-yt');
+    store.settings.youtube_connection = { channelId: 'UC1', channelTitle: 'ComparaTech', refreshToken: '1//' + 'r'.repeat(40), scopes: [] };
+    const meta = graph(['FINISHED']);
+    const google: string[] = [];
+    const fetchImpl = async (input: string, init?: RequestInit) => {
+      if (input.startsWith('https://oauth2.googleapis.com/token')) {
+        google.push('token');
+        return new Response(JSON.stringify({ access_token: 'ya29.' + 'a'.repeat(40) }), { status: 200 });
+      }
+      if (input.includes('/reels/2026-10-25/c.mp4')) return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
+      if (input.startsWith('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable')) {
+        google.push(`abrir:${(JSON.parse(String(init?.body)) as { snippet: { title: string } }).snippet.title}`);
+        return new Response('{}', { status: 200, headers: { location: 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=u1' } });
+      }
+      if (input === 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=u1') {
+        google.push('subir');
+        return new Response(JSON.stringify({ id: 'yt9' }), { status: 200 });
+      }
+      return meta.fetchImpl(input, init);
+    };
+    const summary = await runMetaDaily(fakeAdmin(), day1, { readBoard: async () => board([video('c')]), liveCheck: async () => ({ c: same }), fetchImpl, sleep: async () => {} });
+    expect(summary.ok).toBe(true);
+    expect(summary.state?.youtube).toMatchObject({ status: 'publicado', id: 'yt9', permalink: 'https://www.youtube.com/shorts/yt9' });
+    expect(google).toEqual(['token', 'abrir:y', 'subir']);
+    expect(store.posts).toContainEqual(expect.objectContaining({ product_id: 'c', channel: 'youtube', caption: 'video', external_id: 'yt9' }));
+    expect(JSON.stringify(store.settings)).not.toContain('ya29.');
+    expect(JSON.stringify(store.events)).not.toContain('ya29.');
+  });
+
+  it('si YouTube falla, el reel de Meta queda igual y el error se anota sin frenar el día', async () => {
+    const { runMetaDaily } = await import('./meta-daily');
+    vi.stubEnv('YOUTUBE_CLIENT_ID', 'cliente');
+    vi.stubEnv('YOUTUBE_CLIENT_SECRET', 'secreto-yt');
+    store.settings.youtube_connection = { channelId: 'UC1', channelTitle: 'ComparaTech', refreshToken: '1//' + 'r'.repeat(40), scopes: [] };
+    const meta = graph(['FINISHED']);
+    const fetchImpl = async (input: string, init?: RequestInit) =>
+      input.startsWith('https://oauth2.googleapis.com/token')
+        ? new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'revoked' }), { status: 400 })
+        : meta.fetchImpl(input, init);
+    const summary = await runMetaDaily(fakeAdmin(), day1, { readBoard: async () => board([video('c')]), liveCheck: async () => ({ c: same }), fetchImpl, sleep: async () => {} });
+    expect(summary.ok).toBe(true);
+    expect(summary.state?.facebook.status).toBe('publicado');
+    expect(summary.state?.youtube).toMatchObject({ status: 'error', error: expect.stringContaining('Vuelve a conectar') });
+    expect(store.posts.some((p) => p.channel === 'youtube')).toBe(false);
   });
 
   it('el token va solo a la dirección de subida de Meta, nunca a otra, y no queda escrito', async () => {
