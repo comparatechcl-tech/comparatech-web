@@ -277,8 +277,7 @@ describe('líneas fijas', () => {
     expect(healthLine(5)).toBe('Salud: precios revisados hace 5 min');
     // Con la consulta de precios cerrada por Mercado Libre no se alarma por los precios viejos: se dice la causa.
     const closed = healthLine(1400, 1400, true);
-    expect(closed).toContain('Mercado Libre cerró la consulta automática el 23-11-2026');
-    expect(closed).toContain('No hay nada que arreglar');
+    expect(closed).toBe('Precios: los de hoy son los que revisas a mano y los que llegan del canal de afiliados.');
     expect(closed).not.toContain('⚠');
     expect(healthLine(null)).toContain('no se sabe');
     expect(healthLine(5, 40)).toBe('Salud: precios revisados hace 5 min · el más viejo de lo que está a la venta, hace 40 min');

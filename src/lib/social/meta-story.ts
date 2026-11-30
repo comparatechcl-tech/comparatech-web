@@ -106,9 +106,15 @@ export function isStoryPaused(pause: StoryPause | null, today: number): boolean 
   return pause.mode === 'hoy' && pause.day === today;
 }
 
-/** Las ofertas que pueden salir solas: sin un "Ojo" que mirar, en el orden de la lista. Puro. */
+/**
+ * Las ofertas que pueden salir solas, en el orden de la lista: sin un "Ojo"
+ * que mirar, salvo que el precio lo haya revisado el dueño o venga del canal
+ * (`handChecked`): ahí el aviso es información para él, no un freno, igual
+ * que en el reel (meta-daily: dailyCandidates; auditoría del 30-11-2026,
+ * antes la historia descartaba lo que el reel sí publicaba). Puro.
+ */
 export function storyCandidates(items: StoryItem[]): StoryItem[] {
-  return items.filter((item) => item.warning === null && item.price > 0).slice(0, STORY_CANDIDATES);
+  return items.filter((item) => (item.warning === null || item.handChecked === true) && item.price > 0).slice(0, STORY_CANDIDATES);
 }
 
 /** Lo que la imagen muestra de la oferta: con esto se compara en Mercado Libre. */

@@ -146,41 +146,35 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
         </div>
       )}
       <p className="mt-3 text-sm text-muted">
-        Mercado Libre ya no le entrega precios al sitio. Acá puedes revisar a mano los productos que más conviene
-        revisar: miras la ficha, confirmas o corriges el precio y queda como{' '}
-        <strong className="text-fg">precio de hoy</strong> por 12 horas. No es una obligación: lo que no revises sigue
-        mostrando el precio de su última revisión, con su fecha.
+        Mira la ficha con <strong className="text-fg">Ver en Mercado Libre</strong>, escribe el precio que muestra y
+        toca <strong className="text-fg">Guardar precio de hoy</strong>. Queda como precio de hoy por 12 horas; lo que
+        no revises sigue con el precio de su última revisión, con su fecha.
+        {!onlyPaused && ' Van primero los que más se abren hacia Mercado Libre; lo que ya revisaste hoy queda al final.'}
       </p>
-      {!onlyPaused && (
-        <p className="mt-2 text-sm text-muted">
-          Van primero los que más se abren hacia Mercado Libre (los clics de esta semana cuentan doble) y, entre los
-          que se abren parecido, los que dejan más comisión por venta. Lo que ya revisaste hoy queda al final.
-        </p>
-      )}
 
-      <ol className="mt-5 list-decimal space-y-1.5 rounded-xl border border-border bg-surface py-4 pl-9 pr-4 text-sm text-fg">
-        <li>
-          Toca <strong>Ver en Mercado Libre</strong>. Se abre la ficha sin tu link de afiliado: mirar no cuenta como
-          clic.
-        </li>
-        <li>
-          Escribe en el primer cuadro el precio que muestra la ficha (el número grande). Si es el mismo que está
-          guardado, toca <strong>Sigue igual</strong>. Después, <strong>Guardar precio de hoy</strong>.
-        </li>
-        <li>
-          Si la ficha muestra un precio tachado, escríbelo en <strong>Precio tachado</strong>: con eso el sitio muestra
-          el descuento. Si no muestra ninguno, deja ese cuadro vacío.
-        </li>
-        <li>
-          Si la ficha no muestra ningún precio (solo &quot;Productos relacionados&quot;), hoy nadie lo vende ahí: toca{' '}
-          <strong>Ya no se vende</strong>. Queda en pausa en el sitio; si vuelve a venderse, guardas su precio desde
-          los productos en pausa y vuelve solo.
-        </li>
-        <li>
-          Si guardaste algo mal, toca <strong>Me equivoqué: deshacer y corregir</strong> en la misma tarjeta. El sitio
-          vuelve al precio de antes y el monto equivocado no queda en el historial.
-        </li>
-      </ol>
+      {/* El detalle, plegado: después de la primera vez ya se sabe (auditoría del 30-11-2026). */}
+      <details className="mt-4 rounded-xl border border-border bg-surface">
+        <summary className="min-h-11 cursor-pointer list-none px-4 py-3 text-sm font-medium text-fg">Los casos especiales</summary>
+        <ul className="list-disc space-y-1.5 border-t border-border py-3 pl-9 pr-4 text-sm text-fg">
+          <li>
+            Mirar la ficha no cuenta como clic: se abre sin tu link de afiliado. Si el precio es el mismo que está
+            guardado, toca <strong>Sigue igual</strong>.
+          </li>
+          <li>
+            Si la ficha muestra un precio tachado, escríbelo en <strong>Precio tachado</strong>: con eso el sitio
+            muestra el descuento. Si no muestra ninguno, deja ese cuadro vacío.
+          </li>
+          <li>
+            Si la ficha no muestra ningún precio (solo &quot;Productos relacionados&quot;), hoy nadie lo vende ahí: toca{' '}
+            <strong>Ya no se vende</strong>. Queda en pausa; si vuelve a venderse, guardas su precio desde los
+            productos en pausa y vuelve solo.
+          </li>
+          <li>
+            Si guardaste algo mal, toca <strong>Me equivoqué: deshacer y corregir</strong> en la misma tarjeta: el
+            sitio vuelve al precio de antes y el monto equivocado no queda en el historial.
+          </li>
+        </ul>
+      </details>
 
       <p className="mt-4 text-sm text-muted">
         {validatedToday !== null && (

@@ -177,6 +177,14 @@ describe('runMetaStory', () => {
     store.failPosts = false;
   });
 
+  it('un "Ojo" no frena una oferta cuyo precio revisó el dueño o llegó del canal, igual que en el reel (30-11-2026)', async () => {
+    const { storyCandidates } = await import('./meta-story');
+    const warnedHand = item(ID_A, { warning: 'Ojo: estuvo más barato', handChecked: true });
+    const warnedMl = item(ID_B, { warning: 'Ojo: estuvo más barato' });
+    const clean = item(ID_C);
+    expect(storyCandidates([warnedHand, warnedMl, clean]).map((i) => i.id)).toEqual([ID_A, ID_C]);
+  });
+
   it('publica como historia la primera oferta sin "Ojo" y con el precio confirmado, con la imagen "perfil", y la marca', async () => {
     const { runMetaStory } = await import('./meta-story');
     const g = graph();

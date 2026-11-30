@@ -220,10 +220,8 @@ const OLDEST_PRICE_ALERT_MIN = 240;
 /** "Salud: precios revisados hace 12 min · el más viejo de lo que está a la venta, hace 40 min". */
 export function healthLine(minutes: number | null, oldestMinutes: number | null = null, pricesClosed = false): string {
   if (pricesClosed) {
-    return (
-      'Precios: Mercado Libre cerró la consulta automática el 23-11-2026. El sitio muestra cada precio con su fecha ' +
-      'y la búsqueda diaria no puede revisar productos nuevos. No hay nada que arreglar.'
-    );
+    // Desde el 23-11-2026 Mercado Libre no entrega precios: el correo no lo repite cada día como si fuera noticia.
+    return 'Precios: los de hoy son los que revisas a mano y los que llegan del canal de afiliados.';
   }
   if (minutes === null) return 'Salud: no se sabe cuándo se revisaron los precios por última vez';
   const latest = `Salud: precios revisados hace ${minutes} min`;
