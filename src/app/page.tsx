@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { priceState } from '@/lib/price-freshness';
 import Image from 'next/image';
 import { CalendarDays, Search, Check, Tags, ChartNoAxesColumn, Link2, Flame, Sparkles, TrendingUp } from 'lucide-react';
 import { getAllProducts, getCatalogProducts } from '@/lib/queries/products';
@@ -159,10 +160,12 @@ export default async function HomePage() {
   // el bloque no aparece: mejor nada que una sección vacía.
   const picks = catalog.filter((p) => p.is_featured).slice(0, PICKS_LIMIT);
 
-  // "Recién agregados" no repite lo que ya está más arriba: con un catálogo
-  // chico, las mismas tarjetas dos veces en la portada parecían un relleno.
+  // "Precios revisados hoy": lo que tiene precio de hoy (a mano o del canal)
+  // y no está más arriba. Hasta el 30-11-2026 acá iba "Recién agregados",
+  // ocho productos con el precio del 23/11: lo único fresco del sitio es lo
+  // que se revisa cada día, y es lo que más clics al botón trae.
   const shownAbove = new Set([...mobileDeals, ...desktopDeals, ...popular, ...picks].map((p) => p.id));
-  const fresh = catalog.filter((p) => !shownAbove.has(p.id)).slice(0, NEW_LIMIT);
+  const fresh = catalog.filter((p) => !shownAbove.has(p.id) && priceState(p.price_checked_at, now) === 'hoy').slice(0, NEW_LIMIT);
 
   // El comparador rápido recibe solo lo que usa para elegir, y solo lo más
   // vendido de cada categoría: con el catálogo entero la portada llevaba dos
@@ -432,11 +435,11 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* Recién agregados */}
+      {/* Precios revisados hoy */}
       {fresh.length > 0 && (
         <section className="mb-16">
           <div className="mb-5 flex items-baseline justify-between">
-            <h2 className="font-heading text-2xl font-bold">Recién agregados</h2>
+            <h2 className="font-heading text-2xl font-bold">Precios revisados hoy</h2>
             <span className="text-sm text-muted">{fresh.length} productos</span>
           </div>
           <ProductGrid products={fresh} placement="home-nuevos" />

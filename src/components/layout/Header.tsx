@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+// prefetch={false} en todos: cada página precargaba las 12 rutas del menú y del pie (auditoría del 30-11-2026).
 import Form from 'next/form';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type Ref } from 'react';
@@ -99,7 +100,7 @@ export function Header({ categories, dealsCount = 0 }: { categories: CategoryInf
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-bg/80 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 lg:gap-6 lg:py-3">
-        <Link
+        <Link prefetch={false}
           href="/"
           className="flex shrink-0 items-center gap-2.5 font-heading text-xl font-extrabold tracking-tight text-fg"
         >
@@ -122,7 +123,7 @@ export function Header({ categories, dealsCount = 0 }: { categories: CategoryInf
         <div className="flex items-center gap-3 lg:hidden">
           {/* Las ofertas a un toque desde cualquier página: en el celular
               estaban dentro del menú, dos toques más lejos. */}
-          <Link
+          <Link prefetch={false}
             href="/ofertas"
             aria-label={dealsCount > 0 ? `Ofertas (${dealsCount})` : 'Ofertas'}
             className="flex items-center gap-1 text-orange-600 transition hover:text-orange-500 dark:text-orange-400"
@@ -169,7 +170,7 @@ export function Header({ categories, dealsCount = 0 }: { categories: CategoryInf
       <nav aria-label="Categorías y secciones" className="hidden border-t border-border/60 lg:block">
         <div className="mx-auto flex max-w-6xl items-center gap-x-5 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {categoryLinks.map((l) => (
-            <Link
+            <Link prefetch={false}
               key={l.href}
               href={l.href}
               className={`shrink-0 whitespace-nowrap text-sm font-medium transition ${
@@ -182,7 +183,7 @@ export function Header({ categories, dealsCount = 0 }: { categories: CategoryInf
           {FIXED_LINKS.map((l, i) => {
             const isDeals = l.href === '/ofertas';
             return (
-              <Link
+              <Link prefetch={false}
                 key={l.href}
                 href={l.href}
                 className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-medium transition ${
@@ -219,7 +220,7 @@ export function Header({ categories, dealsCount = 0 }: { categories: CategoryInf
         {links.map((l) => {
           const active = pathname === l.href;
           return (
-            <Link
+            <Link prefetch={false}
               key={l.href}
               href={l.href}
               className={`flex items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium transition ${

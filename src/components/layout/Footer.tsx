@@ -1,4 +1,5 @@
 import Link from 'next/link';
+// prefetch={false} en todos: cada página precargaba las 12 rutas del menú y del pie (auditoría del 30-11-2026).
 import { Send } from 'lucide-react';
 import { CategoryInfo } from '@/lib/types';
 import { GUIDES, guidePath } from '@/lib/guides';
@@ -61,7 +62,7 @@ export function Footer({ categories }: { categories: CategoryInfo[] }) {
             <ul className="space-y-1">
               {categories.map((c) => (
                 <li key={c.slug}>
-                  <Link href={`/categoria/${c.slug}`} className="transition hover:text-accent">
+                  <Link prefetch={false} href={`/categoria/${c.slug}`} className="transition hover:text-accent">
                     {c.name}
                   </Link>
                 </li>
@@ -74,7 +75,7 @@ export function Footer({ categories }: { categories: CategoryInfo[] }) {
             <ul className="space-y-1">
               {GUIDES.map((g) => (
                 <li key={g.slug}>
-                  <Link href={guidePath(g.slug)} className="transition hover:text-accent">
+                  <Link prefetch={false} href={guidePath(g.slug)} className="transition hover:text-accent">
                     {g.name}
                   </Link>
                 </li>
@@ -86,47 +87,47 @@ export function Footer({ categories }: { categories: CategoryInfo[] }) {
             <p className="mb-2 font-medium text-fg">Sitio</p>
             <ul className="space-y-1">
               <li>
-                <Link href="/black-friday" className="transition hover:text-accent">
+                <Link prefetch={false} href="/black-friday" className="transition hover:text-accent">
                   Black Friday
                 </Link>
               </li>
               <li>
-                <Link href="/historial-de-precios" className="transition hover:text-accent">
+                <Link prefetch={false} href="/historial-de-precios" className="transition hover:text-accent">
                   Historial de precios
                 </Link>
               </li>
               <li>
-                <Link href="/comparador" className="transition hover:text-accent">
+                <Link prefetch={false} href="/comparador" className="transition hover:text-accent">
                   Comparador
                 </Link>
               </li>
               <li>
-                <Link href="/buscar" className="transition hover:text-accent">
+                <Link prefetch={false} href="/buscar" className="transition hover:text-accent">
                   Buscar
                 </Link>
               </li>
               <li>
-                <Link href="/nosotros" className="transition hover:text-accent">
+                <Link prefetch={false} href="/nosotros" className="transition hover:text-accent">
                   Nosotros
                 </Link>
               </li>
               <li>
-                <Link href="/como-funciona" className="transition hover:text-accent">
+                <Link prefetch={false} href="/como-funciona" className="transition hover:text-accent">
                   Cómo funciona
                 </Link>
               </li>
               <li>
-                <Link href="/contacto" className="transition hover:text-accent">
+                <Link prefetch={false} href="/contacto" className="transition hover:text-accent">
                   Contacto
                 </Link>
               </li>
               <li>
-                <Link href="/privacidad" className="transition hover:text-accent">
+                <Link prefetch={false} href="/privacidad" className="transition hover:text-accent">
                   Privacidad
                 </Link>
               </li>
               <li>
-                <Link href="/terminos" className="transition hover:text-accent">
+                <Link prefetch={false} href="/terminos" className="transition hover:text-accent">
                   Términos
                 </Link>
               </li>

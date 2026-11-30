@@ -76,7 +76,9 @@ const catalog = [
 describe('parseSortOrder', () => {
   it('acepta los valores conocidos y cae a relevancia', () => {
     expect(parseSortOrder('descuento')).toBe('descuento');
-    expect(parseSortOrder(['vendidos', 'precio'])).toBe('vendidos');
+    expect(parseSortOrder(['precio', 'descuento'])).toBe('precio');
+    // Un link viejo con el orden por vendedor (sacado el 30-11-2026) cae a relevancia.
+    expect(parseSortOrder('vendidos')).toBe('relevancia');
     expect(parseSortOrder('cualquiera')).toBe('relevancia');
     expect(parseSortOrder(undefined)).toBe('relevancia');
   });
@@ -107,8 +109,18 @@ describe('parsePageCount', () => {
 });
 
 describe('sortProducts', () => {
-  it('relevancia conserva el orden del catálogo', () => {
+  it('relevancia conserva el orden del catálogo cuando todos tienen precio de hoy', () => {
     expect(sortProducts(catalog, 'relevancia').map((p) => p.slug)).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('relevancia: precio de hoy primero, después referencia, al final sin precio; estable dentro de cada grupo (30-11-2026)', () => {
+    const now = Date.parse('2026-11-30T15:00:00Z');
+    const mixed = catalog.map((p, i) => ({
+      ...p,
+      // a: de hace 20 días (referencia); b: hoy; c: nunca; d: de hace 2 horas (hoy); e: de hace 3 días.
+      price_checked_at: [new Date(now - 20 * 86_400_000), new Date(now - 3_600_000), null, new Date(now - 2 * 3_600_000), new Date(now - 3 * 86_400_000)][i]?.toISOString() ?? null,
+    }));
+    expect(sortProducts(mixed, 'relevancia', now).map((p) => p.slug)).toEqual(['b', 'd', 'a', 'e', 'c']);
   });
 
   it('descuento: mayor primero, sin descuento al final, empates por precio', () => {
@@ -118,10 +130,6 @@ describe('sortProducts', () => {
 
   it('precio: menor primero', () => {
     expect(sortProducts(catalog, 'precio').map((p) => p.slug)).toEqual(['b', 'e', 'a', 'd', 'c']);
-  });
-
-  it('vendidos: seller_sales_count de mayor a menor, estable', () => {
-    expect(sortProducts(catalog, 'vendidos').map((p) => p.slug)).toEqual(['b', 'c', 'd', 'a', 'e']);
   });
 
   it('no muta la lista original', () => {

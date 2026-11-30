@@ -17,14 +17,17 @@ import { normalizeName } from '@/lib/text';
 export { domainLabel, isTypeSlug, OTHER_TYPE_LABEL, typeSlug };
 
 // Los valores van en ?orden= y no se cambian (hay links publicados); el
-// rótulo dice lo que el orden hace de verdad: 'relevancia' es lo agregado
-// más recientemente y 'vendidos' son las ventas totales del vendedor, no
-// las del producto.
+// rótulo dice lo que el orden hace de verdad. 'relevancia' pone primero lo
+// que tiene precio de hoy, después lo de referencia y al final lo sin
+// precio; dentro de cada grupo, el orden del catálogo (lo más nuevo
+// primero). Hasta el 30-11-2026 había también 'vendidos' (ventas totales
+// del vendedor): ese dato quedó congelado el 23-11 y el sitio dice no
+// conocer al vendedor, así que ya no se ofrece (un ?orden=vendidos viejo cae
+// a relevancia).
 export const SORT_OPTIONS = [
-  { value: 'relevancia', label: 'Más recientes' },
+  { value: 'relevancia', label: 'Precio de hoy primero' },
   { value: 'descuento', label: 'Mayor descuento' },
   { value: 'precio', label: 'Menor precio' },
-  { value: 'vendidos', label: 'Vendedor con más ventas' },
 ] as const;
 
 export type SortOrder = (typeof SORT_OPTIONS)[number]['value'];
@@ -35,22 +38,27 @@ export function parseSortOrder(value: string | string[] | undefined): SortOrder 
   return SORT_OPTIONS.some((o) => o.value === v) ? (v as SortOrder) : 'relevancia';
 }
 
+const STATE_RANK: Record<ReturnType<typeof priceState>, number> = { hoy: 0, referencia: 1, sin_precio: 2 };
+
 /**
- * Ordena sin mutar. 'relevancia' es el orden en que llega el catálogo (lo
- * más nuevo primero), el mismo que tenía la página antes de los chips.
- * Los empates conservan ese orden.
+ * Ordena sin mutar. 'relevancia' pone primero lo que tiene precio de hoy
+ * (el botón que más se abre: desde el 23-11-2026 los precios de hoy son
+ * pocos y quedaban mezclados con los del 23/11), después lo de referencia y
+ * al final lo sin precio; los empates conservan el orden del catálogo (lo
+ * más nuevo primero). `now` es la hora de la página: las páginas se guardan
+ * armadas y lo que depende del tiempo se prueba con el reloj movido.
  */
-export function sortProducts(products: Product[], order: SortOrder): Product[] {
+export function sortProducts(products: Product[], order: SortOrder, now: number = Date.now()): Product[] {
   const list = [...products];
   switch (order) {
     case 'descuento':
       return list.sort((a, b) => discountPercent(b) - discountPercent(a) || a.price - b.price);
     case 'precio':
       return list.sort((a, b) => a.price - b.price);
-    case 'vendidos':
-      return list.sort((a, b) => (b.seller_sales_count ?? 0) - (a.seller_sales_count ?? 0));
-    default:
-      return list;
+    default: {
+      const rank = new Map(list.map((p) => [p.id, STATE_RANK[priceState(p.price_checked_at, now)]]));
+      return list.sort((a, b) => (rank.get(a.id) ?? 2) - (rank.get(b.id) ?? 2));
+    }
   }
 }
 
