@@ -65,6 +65,8 @@ export const metadata: Metadata = {
     images: [{ url: '/og-image.png', width: 1200, height: 630 }],
   },
   twitter: { card: 'summary_large_image', images: ['/og-image.png'] },
+  // Bing Webmaster Tools: comprueba que el sitio es del dueño (30-11-2026). No es un secreto.
+  verification: { other: { 'msvalidate.01': '24DA6BCE138B3FF11A6F96322E8F4238' } },
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
