@@ -385,9 +385,9 @@ describe('rankForValidation', () => {
 describe('reviewedRecently', () => {
   const now = Date.parse('2026-11-28T15:00:00Z');
 
-  it('a la venta: solo si el precio es de hoy (12 horas)', () => {
+  it('a la venta: solo si el precio es de hoy (24 horas)', () => {
     expect(reviewedRecently({ is_active: true, price_checked_at: '2026-11-28T09:00:00Z' }, now)).toBe(true);
-    expect(reviewedRecently({ is_active: true, price_checked_at: '2026-11-28T02:59:00Z' }, now)).toBe(false);
+    expect(reviewedRecently({ is_active: true, price_checked_at: '2026-11-27T14:59:00Z' }, now)).toBe(false);
     expect(reviewedRecently({ is_active: true, price_checked_at: null }, now)).toBe(false);
   });
 

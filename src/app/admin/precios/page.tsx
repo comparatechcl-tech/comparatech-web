@@ -147,7 +147,7 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
       )}
       <p className="mt-3 text-sm text-muted">
         Mira la ficha con <strong className="text-fg">Ver en Mercado Libre</strong>, escribe el precio que muestra y
-        toca <strong className="text-fg">Guardar precio de hoy</strong>. Queda como precio de hoy por 12 horas; lo que
+        toca <strong className="text-fg">Guardar precio de hoy</strong>. Queda como precio de hoy por 24 horas; lo que
         no revises sigue con el precio de su última revisión, con su fecha.
         {!onlyPaused && ' Van primero los que más se abren hacia Mercado Libre; lo que ya revisaste hoy queda al final.'}
       </p>

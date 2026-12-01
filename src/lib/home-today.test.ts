@@ -27,7 +27,7 @@ describe('selectTodayShowcase', () => {
         product('canal', { offer_info: { source: 'canal' } }),
         // Un precio de la revisión automática (antes del 23-11) no es "solo el precio": no va.
         product('automatico', { offer_info: { free_shipping: true } }),
-        product('viejo', { price_checked_at: new Date(NOW - 13 * HOURS).toISOString() }),
+        product('viejo', { price_checked_at: new Date(NOW - 25 * HOURS).toISOString() }),
         product('sin-fecha', { price_checked_at: null }),
         product('futuro', { price_checked_at: new Date(NOW + 2 * HOURS).toISOString() }),
       ],

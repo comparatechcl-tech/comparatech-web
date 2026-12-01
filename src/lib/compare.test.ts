@@ -301,7 +301,7 @@ describe('lo que viaja al navegador', () => {
    * lleva el día de la revisión, y pasado un mes ni el precio.
    */
   it('con el precio sin revisar hoy no lleva vendedor, envío, garantía ni cambios: solo de qué día es', () => {
-    const now = Date.parse('2026-11-25T15:00:00Z');
+    const now = Date.parse('2026-11-26T15:00:00Z');
     const at = (days: number) => new Date(now - days * 86_400_000).toISOString();
     const dropped = priceStats(
       [
@@ -328,7 +328,7 @@ describe('lo que viaja al navegador', () => {
     // El precio sigue viajando: se muestra con su día.
     expect(toCompareDetail(dated, dropped, now).price).toBe(product.price);
 
-    for (const checkedAt of [null, '2026-10-01T12:00:00Z']) {
+    for (const checkedAt of [null, '2026-08-01T12:00:00Z']) {
       expect(toCompareDetail({ ...product, price_checked_at: checkedAt, offer_info: info }, dropped, now).offer).toMatchObject({
         seller: '',
         change: null,

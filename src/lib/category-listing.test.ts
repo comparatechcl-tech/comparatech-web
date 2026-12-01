@@ -219,7 +219,7 @@ describe('textos', () => {
   /*
    * Desde el 23-11-2026 Mercado Libre no entrega precios. Con los precios sin
    * revisar hoy, los textos dicen de qué día son y no hablan de "hoy" ni de
-   * descuentos; con precios de hace más de un mes (o sin fecha), no dan cifras.
+   * descuentos; con precios de hace más de 90 días (o sin fecha), no dan cifras.
    */
   describe('con precios que no son de hoy', () => {
     // Revisados el 23-11 a las 13:33 de Chile; se leen el 25-11.
@@ -248,8 +248,8 @@ describe('textos', () => {
       );
     });
 
-    it('sin ningún precio que mostrar (más de un mes, o sin fecha), no dan cifras', () => {
-      const old = catalog.map((p) => ({ ...p, price_checked_at: '2026-10-01T12:00:00Z' }));
+    it('sin ningún precio que mostrar (más de 90 días, o sin fecha), no dan cifras', () => {
+      const old = catalog.map((p) => ({ ...p, price_checked_at: '2026-08-01T12:00:00Z' }));
       const none = catalog.map((p) => ({ ...p, price_checked_at: null }));
       for (const list of [old, none]) {
         const summary = summarizeCategory(list, NOW);

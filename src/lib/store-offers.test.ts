@@ -217,15 +217,15 @@ describe('publicStoreOffers', () => {
       row({ price: 0 }),
       row({ checked_at: null }),
       row({ checked_at: 'ayer' }),
-      // Más de un mes: ya no sirve ni de referencia.
-      row({ checked_at: '2026-10-20T12:00:00Z' }),
+      // Más de 90 días: ya no sirve ni de referencia.
+      row({ checked_at: '2026-08-20T12:00:00Z' }),
       // Del futuro.
       row({ checked_at: '2026-11-27T12:00:00Z' }),
     ]) {
       expect(publicStoreOffers([hidden], now)).toEqual([]);
     }
-    // Hace 29 días todavía sirve, con su fecha.
-    expect(publicStoreOffers([row({ checked_at: '2026-10-28T16:00:00Z' })], now)).toHaveLength(1);
+    // Hace 89 días todavía sirve, con su fecha.
+    expect(publicStoreOffers([row({ checked_at: '2026-08-29T16:00:00Z' })], now)).toHaveLength(1);
   });
 
   it('una tienda que no está en la lista, o una dirección que no es de esa tienda, no se muestra', () => {

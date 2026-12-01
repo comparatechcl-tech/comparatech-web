@@ -39,7 +39,7 @@ export interface CardProduct {
    * revisión (lib/price-freshness). Sin este dato ni `no_price`, es el de hoy.
    */
   price_date?: string;
-  /** No hay un precio que mostrar: nunca se revisó, o hace más de un mes. */
+  /** No hay un precio que mostrar: nunca se revisó, o hace más de 90 días. */
   no_price?: true;
 }
 

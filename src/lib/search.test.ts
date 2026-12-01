@@ -315,7 +315,7 @@ describe('productOffer', () => {
     offer_info: null,
   } as unknown as Product;
 
-  it('un precio de hoy declara hasta cuándo vale: 12 horas desde su revisión', () => {
+  it('un precio de hoy declara hasta cuándo vale: 24 horas desde su revisión', () => {
     const checked = new Date(Date.now() - 3_600_000).toISOString();
     const offer = productOffer({ ...base, price_checked_at: checked }) as { priceValidUntil?: string };
     expect(offer).not.toBeNull();

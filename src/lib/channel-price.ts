@@ -6,7 +6,7 @@
  * precio y un link que identifica la ficha exacta (lib/short-links). Cuando
  * uno de esos productos ya está en el sitio, ese es su precio a la hora del
  * aviso: se guarda con esa hora, igual que un precio revisado a mano
- * (lib/manual-price), y el sitio lo muestra como el de hoy por 12 horas y
+ * (lib/manual-price), y el sitio lo muestra como el de hoy por 24 horas y
  * después con su fecha.
  *
  * Solo se toma un precio sin condiciones. Si el aviso lo ata a un cupón, a

@@ -186,7 +186,7 @@ type PublicRow = Pick<StoreOfferRow, 'store' | 'url' | 'external_id' | 'seller' 
 
 /**
  * Las ofertas que se pueden mostrar: de una tienda de la lista, activas, con
- * precio y con una fecha que todavía sirve de referencia (un mes, como los
+ * precio y con una fecha que todavía sirve de referencia (90 días, como los
  * precios de Mercado Libre). Ordenadas de menor a mayor precio. Puro.
  */
 export function publicStoreOffers(rows: PublicRow[], now: number = Date.now()): PublicStoreOffer[] {

@@ -6,7 +6,7 @@
  * el de su última revisión y nada más. Un precio sin revisar hoy no se
  * muestra como si fuera el de hoy: va con su fecha, sin descuento, envío ni
  * vendedor (eso también cambia), y el botón manda a ver el precio de hoy en
- * Mercado Libre. Pasado un mes ya ni sirve de referencia y no se muestra.
+ * Mercado Libre. Pasados 90 días ya ni sirve de referencia y no se muestra.
  *
  * Si un precio vuelve a revisarse (ML reabre la consulta, u otra fuente), el
  * producto vuelve solo al estado 'hoy'.
@@ -18,21 +18,28 @@ import { formatDayMonth } from '@/lib/format';
 const HOUR_MS = 3_600_000;
 
 /**
- * Hasta cuándo un precio revisado cuenta como el de hoy. La revisión normal
- * es cada hora: con 12 horas sin revisar ya no se puede decir que ese precio
- * es el de hoy, y en días de ofertas menos.
+ * Hasta cuándo un precio revisado cuenta como el de hoy: 24 horas. Con la
+ * revisión automática eran 12 (se revisaba cada hora); desde que los precios
+ * los pone el dueño a mano o llegan del canal de afiliados, un día entero
+ * (decisión del dueño, 30-11-2026: así un precio revisado en la tarde sigue
+ * siendo "de hoy" a la mañana siguiente, cuando sale la historia).
  */
-export const PRICE_TODAY_MS = 12 * HOUR_MS;
+export const PRICE_TODAY_MS = 24 * HOUR_MS;
 
-/** Hasta cuándo un precio revisado se muestra como referencia, con su fecha. */
-export const PRICE_REFERENCE_MS = 30 * 24 * HOUR_MS;
+/**
+ * Hasta cuándo un precio revisado se muestra como referencia, con su fecha:
+ * 90 días. Eran 30 hasta el 30-11-2026; con los precios revisados a mano, a
+ * los 30 días casi todo el catálogo habría quedado sin precio el 23-12-2026
+ * (decisión del dueño, 30-11-2026).
+ */
+export const PRICE_REFERENCE_MS = 90 * 24 * HOUR_MS;
 
 export type PriceState =
-  /** Revisado en las últimas 12 horas: se muestra como siempre. */
+  /** Revisado en las últimas 24 horas: se muestra como siempre. */
   | 'hoy'
-  /** Revisado hace más de 12 horas y menos de un mes: se muestra con su fecha. */
+  /** Revisado hace más de 24 horas y menos de 90 días: se muestra con su fecha. */
   | 'referencia'
-  /** Nunca revisado, o hace más de un mes: no se muestra un precio. */
+  /** Nunca revisado, o hace más de 90 días: no se muestra un precio. */
   | 'sin_precio';
 
 export function priceState(checkedAt: string | null | undefined, now: number = Date.now()): PriceState {

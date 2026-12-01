@@ -143,10 +143,10 @@ describe('toCardProduct', () => {
       expect(Object.keys(card)).not.toContain('no_price');
     });
 
-    it('nunca revisado, o hace más de un mes: no hay precio que mostrar', () => {
+    it('nunca revisado, o hace más de 90 días: no hay precio que mostrar', () => {
       for (const card of [
         toCardProduct(product({ price_checked_at: null, offer_info: offer }), drop, NOW),
-        toCardProduct(product({ offer_info: offer }), drop, Date.parse('2026-11-05T00:00:00Z')),
+        toCardProduct(product({ offer_info: offer }), drop, Date.parse('2027-03-05T00:00:00Z')),
       ]) {
         expect(card.no_price).toBe(true);
         expect(card.original_price).toBeNull();

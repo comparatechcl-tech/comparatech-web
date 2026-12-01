@@ -12,27 +12,28 @@ import {
  * Desde el 23-11-2026 Mercado Libre no entrega precios a la aplicación y cada
  * producto queda con el de su última revisión. Lo que importa: que ese precio
  * no se muestre como el de hoy, ni con un descuento o un envío que nadie
- * volvió a mirar, y que pasado un mes ya no se muestre.
+ * volvió a mirar, y que pasados 90 días ya no se muestre.
  */
 
 const NOW = Date.parse('2026-11-24T15:00:00Z');
 const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
 
 describe('priceState', () => {
-  it('revisado en las últimas 12 horas es el precio de hoy', () => {
+  it('revisado en las últimas 24 horas es el precio de hoy (eran 12 hasta el 30-11-2026)', () => {
     expect(priceState(hoursAgo(0), NOW)).toBe('hoy');
     expect(priceState(hoursAgo(11), NOW)).toBe('hoy');
+    // El precio de ayer en la tarde, visto hoy en la mañana: sigue siendo el de hoy.
+    expect(priceState(hoursAgo(22), NOW)).toBe('hoy');
   });
 
-  it('entre 12 horas y un mes sirve de referencia, con su fecha', () => {
-    expect(priceState(hoursAgo(13), NOW)).toBe('referencia');
-    // El precio de ayer a las 13:33, visto hoy a las 11: ya no es "el de hoy".
-    expect(priceState(hoursAgo(22), NOW)).toBe('referencia');
+  it('entre 24 horas y 90 días sirve de referencia, con su fecha', () => {
+    expect(priceState(hoursAgo(25), NOW)).toBe('referencia');
     expect(priceState(hoursAgo(29 * 24), NOW)).toBe('referencia');
+    expect(priceState(hoursAgo(89 * 24), NOW)).toBe('referencia');
   });
 
-  it('nunca revisado, hace más de un mes o con una fecha que no sirve: sin precio', () => {
-    expect(priceState(hoursAgo(31 * 24), NOW)).toBe('sin_precio');
+  it('nunca revisado, hace más de 90 días o con una fecha que no sirve: sin precio', () => {
+    expect(priceState(hoursAgo(91 * 24), NOW)).toBe('sin_precio');
     expect(priceState(null, NOW)).toBe('sin_precio');
     expect(priceState(undefined, NOW)).toBe('sin_precio');
     expect(priceState('no es una fecha', NOW)).toBe('sin_precio');
@@ -46,14 +47,14 @@ describe('priceStateChangedSince', () => {
   const twoHoursAgo = NOW - 2 * 3_600_000;
 
   it('avisa cuando un precio dejó de ser el de hoy o dejó de servir de referencia', () => {
-    // Hace 13 horas: hace dos horas todavía era "de hoy".
-    expect(priceStateChangedSince([hoursAgo(1), hoursAgo(13)], twoHoursAgo, NOW)).toBe(true);
-    // Hace 30 días y una hora: hace dos horas todavía era referencia.
-    expect(priceStateChangedSince([hoursAgo(30 * 24 + 1)], twoHoursAgo, NOW)).toBe(true);
+    // Hace 25 horas: hace dos horas todavía era "de hoy".
+    expect(priceStateChangedSince([hoursAgo(1), hoursAgo(25)], twoHoursAgo, NOW)).toBe(true);
+    // Hace 90 días y una hora: hace dos horas todavía era referencia.
+    expect(priceStateChangedSince([hoursAgo(90 * 24 + 1)], twoHoursAgo, NOW)).toBe(true);
   });
 
   it('sin cambios de estado no avisa', () => {
-    expect(priceStateChangedSince([hoursAgo(1), hoursAgo(30), hoursAgo(40 * 24), null], twoHoursAgo, NOW)).toBe(false);
+    expect(priceStateChangedSince([hoursAgo(1), hoursAgo(30), hoursAgo(100 * 24), null], twoHoursAgo, NOW)).toBe(false);
     expect(priceStateChangedSince([], twoHoursAgo, NOW)).toBe(false);
   });
 });

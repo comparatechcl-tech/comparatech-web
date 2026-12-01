@@ -65,7 +65,7 @@ export interface CompareOffer {
    * false o null. null si el precio es de hoy.
    */
   price_date: string | null;
-  /** No hay un precio que mostrar: nunca se revisó, o hace más de un mes. */
+  /** No hay un precio que mostrar: nunca se revisó, o hace más de 90 días. */
   no_price: boolean;
 }
 

@@ -213,7 +213,7 @@ export interface CategorySummary {
 }
 
 export function summarizeCategory(products: Product[], now: number = Date.now()): CategorySummary {
-  // Un precio sin revisar hace más de un mes no se muestra: tampoco entra al rango.
+  // Un precio sin revisar hace más de 90 días no se muestra: tampoco entra al rango.
   const prices = products
     .filter((p) => priceState(p.price_checked_at, now) !== 'sin_precio')
     .map((p) => p.price)

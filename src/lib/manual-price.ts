@@ -5,7 +5,7 @@
  * el dueño no puede revisarlos todos los días. Lo que sí puede, cuando tiene
  * un rato, es abrir la ficha de los productos que más se abren, mirar el
  * precio y confirmarlo o corregirlo. Eso queda como el precio de hoy
- * (lib/price-freshness: 12 horas), entra al historial igual que un cambio
+ * (lib/price-freshness: 24 horas), entra al historial igual que un cambio
  * que hubiera visto la revisión automática, y deja al producto listo para
  * las historias y los videos.
  *
@@ -389,7 +389,7 @@ export function rankForValidation(
 export const PAUSED_RECHECK_MS = 7 * 86_400_000;
 
 /**
- * ¿Ya se revisó hace poco? A la venta: si su precio es de hoy (12 horas; lo
+ * ¿Ya se revisó hace poco? A la venta: si su precio es de hoy (24 horas; lo
  * revisó el dueño o lo informó el canal de afiliados). En pausa: si se miró
  * en la última semana (por ejemplo, se marcó "Ya no se vende"). Lo que ya se
  * revisó va al final de la lista, para que arriba quede lo que falta. Puro.

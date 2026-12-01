@@ -31,7 +31,7 @@ type ShowcaseProduct = Omit<Product, 'description'>;
  * movimiento en su equipo. Todas las tarjetas van en el HTML, una sobre
  * otra: el bloque no cambia de alto al pasar de una a otra.
  *
- * La página se sirve armada y un precio deja de ser de hoy a las 12 horas:
+ * La página se sirve armada y un precio deja de ser de hoy a las 24 horas:
  * ya en el navegador, lo que dejó de ser de hoy se saca.
  */
 export function TodayPriceShowcase({ products }: { products: ShowcaseProduct[] }) {

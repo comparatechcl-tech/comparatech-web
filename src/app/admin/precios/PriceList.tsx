@@ -27,7 +27,7 @@ export interface PriceItem {
   /** El precio tachado guardado, de la última revisión (sirve de referencia, no se rellena solo). */
   listPrice: number | null;
   checkedAt: string | null;
-  /** El precio ya es de hoy (revisado en las últimas 12 horas). */
+  /** El precio ya es de hoy (revisado en las últimas 24 horas). */
   today: boolean;
   /** El precio de hoy lo guardó una persona en esta pestaña: se puede deshacer. */
   manualToday: boolean;
