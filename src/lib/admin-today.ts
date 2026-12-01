@@ -80,13 +80,45 @@ export interface TodaySocial {
   /** Un reel con error en las dos redes hoy, si lo hubo: el texto del error. */
   failed: string | null;
   story: StoryAutoStatus | null;
+  /** Los cupones que salieron hoy (códigos) y en qué redes; null si ninguno. */
+  coupons: { codes: string[]; networks: string[]; permalink: string | null } | null;
+}
+
+/** Los cupones publicados hoy, desde Actividad ('publicar_meta', target cupones:{día}:…). Nunca lanza. */
+async function readTodayCoupons(admin: SupabaseClient, today: number): Promise<TodaySocial['coupons']> {
+  try {
+    const { data, error } = await admin
+      .from('admin_audit_log')
+      .select('target, after')
+      .eq('action', 'publicar_meta')
+      .like('target', `cupones:${today}:%`)
+      .order('at', { ascending: false })
+      .limit(50);
+    if (error || !Array.isArray(data) || data.length === 0) return null;
+    const codes = new Set<string>();
+    const networks = new Set<string>();
+    let permalink: string | null = null;
+    const label: Record<string, string> = { instagram: 'Instagram', historia: 'historia', facebook: 'Facebook' };
+    for (const row of data as { target: string; after: unknown }[]) {
+      const after = (row.after ?? {}) as { estado?: unknown; red?: unknown; permalink?: unknown };
+      if (after.estado !== 'publicado') continue;
+      for (const code of row.target.slice(`cupones:${today}:`.length).split('.')) if (code) codes.add(code === 'SINCODIGO' ? 'sin código' : code);
+      if (typeof after.red === 'string') networks.add(label[after.red] ?? after.red);
+      if (after.red === 'instagram' && typeof after.permalink === 'string') permalink = after.permalink;
+    }
+    if (networks.size === 0) return null;
+    return { codes: [...codes], networks: ['Instagram', 'historia', 'Facebook'].filter((n) => networks.has(n)), permalink };
+  } catch {
+    return null;
+  }
 }
 
 /** Qué salió solo a redes hoy (reels y la historia). null si no se pudo leer nada. */
 export async function readTodaySocial(admin: SupabaseClient, at: Date, today: number): Promise<TodaySocial | null> {
-  const [daily, story] = await Promise.all([
+  const [daily, story, coupons] = await Promise.all([
     admin.from('admin_private_settings').select('value').eq('key', META_DAILY_KEY).maybeSingle(),
     readStoryAutoStatus(admin, at).catch(() => null),
+    readTodayCoupons(admin, today),
   ]);
   if (daily.error && !story) return null;
   const state = (daily.data?.value ?? null) as DailyState | null;
@@ -101,5 +133,5 @@ export async function readTodaySocial(admin: SupabaseClient, at: Date, today: nu
       permalink: r.instagram.permalink ?? null,
     }));
   const bad = reels.find((r) => r.instagram.status === 'error' && r.facebook.status === 'error');
-  return { reels: out, failed: bad ? (bad.instagram.error ?? bad.facebook.error ?? 'falló') : null, story };
+  return { reels: out, failed: bad ? (bad.instagram.error ?? bad.facebook.error ?? 'falló') : null, story, coupons };
 }

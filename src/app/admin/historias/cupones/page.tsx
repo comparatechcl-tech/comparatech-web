@@ -24,8 +24,10 @@ export default async function CuponesPage() {
       </Link>
       <h1 className="mt-2 font-heading text-2xl font-bold text-fg">Cupones del canal</h1>
       <p className="mt-1 text-sm text-muted">
-        Cuando el canal de afiliados mande cupones de Mercado Libre, publícalos desde aquí en un minuto: en el feed de
-        Instagram, en una historia y en Facebook.
+        El resumen de cupones del canal de afiliados se publica solo en la media hora siguiente al aviso (de 9:00 a
+        21:00), una vez al día: feed de Instagram, historia y Facebook. Lo ves en el Resumen, en &quot;Hoy en redes&quot;.
+        Esta página es para el resto: un cupón que llegó después, uno que el sitio no leyó bien o cuando quieras
+        publicar otro juego de cupones.
       </p>
 
       <ol className="mt-5 list-decimal space-y-1.5 rounded-xl border border-border bg-surface py-4 pl-9 pr-4 text-sm text-fg">

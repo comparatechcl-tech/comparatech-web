@@ -13,6 +13,7 @@ import {
   CHANNEL_ACTOR,
   channelName,
   dealOutcomeText,
+  pickCouponNotice,
   postsToProcess,
   processNotices,
   readLastChannelPost,
@@ -47,6 +48,7 @@ const DEALS_TEXT = [
 
 const post = (id: number, postedAt: string, text: string): ChannelPost => ({ id, postedAt, text });
 const TIP = post(120, '2026-11-25T15:30:00.000Z', 'Recuerda revisar tus ganancias en la Central.');
+const RESUMEN_TEXT = ['🔥 *¡RESUMEN CUPONES DISPONIBLES!* 🔥', '', '🎟️ *LOCURA* : $45.000 en compras desde $500.000', '🎟️ *PICK11* : $30.000 en compras desde $300.000'].join('\n');
 const DEALS = post(122, '2026-11-25T21:01:13.000Z', DEALS_TEXT);
 
 const LINKS: Record<string, ShortLinkResult> = {
@@ -198,6 +200,30 @@ describe('syncChannel', () => {
     expect(summary.no_estan).toEqual([
       { ml_id: 'MLC50000001', nombre: 'Auriculares inalámbricos Pulse Elite Sony', precio: 109_990, cola: { outcome: 'en_cola' } },
     ]);
+  });
+
+  it('un aviso de cupones se publica solo (30-11-2026): el que trae más cupones, y el resumen dice qué pasó', async () => {
+    const { admin } = fakeAdmin([]);
+    const one = post(130, '2026-11-25T21:05:00.000Z', 'Se activó el cupón FRENESI: $15.000 en compras desde $125.000');
+    const resumen = post(131, '2026-11-25T21:10:00.000Z', RESUMEN_TEXT);
+    const coupons = vi.fn(async () => ({ outcome: 'publicado' as const, codigos: ['LOCURA', 'PICK11'], redes: { instagram: 'publicado' as const } }));
+    const { d } = deps([TIP, one, resumen], { coupons });
+    const { summary } = await syncChannel(admin, options(), d);
+
+    expect(coupons).toHaveBeenCalledTimes(1);
+    expect(coupons).toHaveBeenCalledWith(admin, RESUMEN_TEXT, NOW);
+    expect(summary.cupones).toEqual({ aviso: 131, outcome: 'publicado', codigos: ['LOCURA', 'PICK11'], redes: { instagram: 'publicado' } });
+    expect(pickCouponNotice([TIP, one, resumen])?.id).toBe(131);
+    expect(pickCouponNotice([TIP, DEALS])).toBeNull();
+  });
+
+  it('en modo prueba los cupones no se publican, solo se anotan', async () => {
+    const { admin } = fakeAdmin([]);
+    const coupons = vi.fn();
+    const { d } = deps([post(131, '2026-11-25T21:10:00.000Z', RESUMEN_TEXT)], { coupons });
+    const { summary } = await syncChannel(admin, options({ write: false }), d);
+    expect(coupons).not.toHaveBeenCalled();
+    expect(summary.cupones).toMatchObject({ aviso: 131, outcome: 'sin_cupones', codigos: ['LOCURA', 'PICK11'], detalle: 'modo prueba' });
   });
 
   it('en modo prueba, o con un aviso pegado a mano (sin cola), lo que falta solo se anota', async () => {

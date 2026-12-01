@@ -160,9 +160,10 @@ export default async function ResumenPage() {
         <h2 className="font-heading text-lg font-semibold text-fg">Hoy en redes</h2>
         {!social ? (
           <p className="mt-2 text-sm text-muted">No se pudo leer qué salió hoy.</p>
-        ) : reels.length === 0 && !storyToday ? (
+        ) : reels.length === 0 && !storyToday && !social.coupons ? (
           <p className="mt-2 text-sm text-muted">
-            Nada todavía. El reel y la historia salen solos en la media hora siguiente a un precio de hoy, de 9:00 a 21:00.
+            Nada todavía. El reel y la historia salen solos en la media hora siguiente a un precio de hoy, de 9:00 a 21:00; los
+            cupones del canal, en la media hora siguiente al aviso.
           </p>
         ) : (
           <ul className="mt-3 divide-y divide-border rounded-xl border border-border bg-surface">
@@ -182,6 +183,19 @@ export default async function ResumenPage() {
                 )}
               </li>
             ))}
+            {social.coupons && (
+              <li className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium text-fg">Cupones: {social.coupons.codes.join(', ')}</span>
+                  <span className="block text-xs text-muted">{social.coupons.networks.join(' · ')}</span>
+                </span>
+                {social.coupons.permalink && (
+                  <a href={social.coupons.permalink} target="_blank" rel="noopener noreferrer" className="shrink-0 text-xs font-medium text-accent hover:underline">
+                    Ver
+                  </a>
+                )}
+              </li>
+            )}
             {storyToday && (
               <li className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
                 <span className="min-w-0">

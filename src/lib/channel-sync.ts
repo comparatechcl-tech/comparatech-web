@@ -10,6 +10,7 @@ import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { isChannelName, readChannel, type ChannelPost, type ChannelRead } from '@/lib/telegram-channel';
 import { isChannelNumber, readChannelAsUser, userSessionConfig } from '@/lib/telegram-user-channel';
 import { queueChannelCandidate, type QueueItem, type QueueResult } from '@/lib/channel-queue';
+import { autoPublishCoupons, couponsOfNotice, type CouponAutoResult, type CouponPublishDeps } from '@/lib/social/coupons-publish';
 
 /**
  * Lleva al sitio los precios que Mercado Libre publica en su canal oficial
@@ -29,9 +30,13 @@ import { queueChannelCandidate, type QueueItem, type QueueResult } from '@/lib/c
  * Para guardar precios no se le pide nada a Mercado Libre.
  *
  * Los productos del aviso que no están en el sitio quedan anotados
- * (`no_estan`) y, en la pasada automática, entran solos a Candidatos con el
- * precio del aviso (lib/channel-queue, desde el 30-11-2026; ahí sí se lee la
- * ficha /products/{id}, de a una): aprobarlos lo decide una persona.
+ * (`no_estan`) y, en la pasada automática, se publican solos con el precio
+ * del aviso (lib/channel-queue, desde el 30-11-2026; ahí sí se lee la ficha
+ * /products/{id}, de a una); lo que no se puede publicar queda en Candidatos.
+ *
+ * Los avisos de cupones (el resumen diario del canal) se publican solos en
+ * Instagram y Facebook (lib/social/coupons-publish, desde la noche del
+ * 30-11-2026): uno por día, el aviso con más cupones de la pasada.
  */
 
 /** Quién firma en Actividad los cambios de la pasada automática. */
@@ -128,9 +133,20 @@ export interface ChannelSyncDeps {
    * (lib/channel-queue). Sin esto (un aviso pegado a mano) solo se anota.
    */
   queue?: (admin: SupabaseClient, item: QueueItem, actor: string) => Promise<QueueResult>;
+  /**
+   * Publica solos los cupones de un aviso (lib/social/coupons-publish). Sin
+   * esto (un aviso pegado a mano, el modo prueba) no se publica nada.
+   */
+  coupons?: (admin: SupabaseClient, text: string, now: Date, deps?: CouponPublishDeps) => Promise<CouponAutoResult>;
 }
 
-const REAL_DEPS: ChannelSyncDeps = { read: readConfiguredChannel, resolve: resolveShortLink, apply: applyPricing, queue: queueChannelCandidate };
+const REAL_DEPS: ChannelSyncDeps = {
+  read: readConfiguredChannel,
+  resolve: resolveShortLink,
+  apply: applyPricing,
+  queue: queueChannelCandidate,
+  coupons: autoPublishCoupons,
+};
 
 /** Productos nuevos que se meten a Candidatos por pasada, como máximo: una ficha de ML cada uno. */
 const MAX_QUEUE = 5;
@@ -372,6 +388,8 @@ export interface ChannelSyncSummary {
   saltados?: Partial<Record<SkipReason, number>>;
   /** Productos del canal que no están en el sitio (con `cola`: qué pasó al meterlos a Candidatos). */
   no_estan?: MissingProduct[];
+  /** Qué pasó con los cupones del aviso de cupones de la pasada, si hubo uno. */
+  cupones?: CouponAutoResult & { aviso: number };
   /** El último aviso que quedó visto: la pasada siguiente parte del que sigue. */
   ultimo_aviso?: number | null;
   /** Modo prueba: nada se escribió. */
@@ -416,6 +434,17 @@ export function postsToProcess(posts: ChannelPost[], since: number | null, now: 
     .slice(-MAX_POSTS);
 }
 
+/** El aviso de cupones de la pasada: el que trae más cupones completos; si empatan, el más nuevo. Puro. */
+export function pickCouponNotice(posts: ChannelPost[]): ChannelPost | null {
+  let best: { post: ChannelPost; count: number } | null = null;
+  for (const post of posts) {
+    const count = couponsOfNotice(post.text).length;
+    if (count === 0) continue;
+    if (!best || count > best.count || (count === best.count && post.id > best.post.id)) best = { post, count };
+  }
+  return best?.post ?? null;
+}
+
 /**
  * Una pasada automática sobre la vista pública del canal. Nunca lanza por
  * Telegram ni por el acortador (quedan en el resumen); sí por la base, que la
@@ -439,6 +468,16 @@ export async function syncChannel(
   const fresh = postsToProcess(read.posts, opts.since, now);
   const result = await processNotices(admin, fresh, { now, write: opts.write, actor: CHANNEL_ACTOR }, deps);
 
+  // Los cupones: el aviso de la pasada que trae más (el resumen del canal), y
+  // si empatan el más nuevo. Uno por día (lo decide autoPublishCoupons).
+  let cupones: ChannelSyncSummary['cupones'];
+  const couponNotice = pickCouponNotice(fresh);
+  if (couponNotice && opts.write && deps.coupons) {
+    cupones = { aviso: couponNotice.id, ...(await deps.coupons(admin, couponNotice.text, opts.now)) };
+  } else if (couponNotice) {
+    cupones = { aviso: couponNotice.id, outcome: 'sin_cupones', codigos: couponsOfNotice(couponNotice.text).map((c) => c.code), detalle: 'modo prueba' };
+  }
+
   // Hasta dónde queda visto: el aviso anterior al primero que quedó pendiente
   // (si todavía es reciente); si no hay pendientes, el último de la página.
   const seenAll = read.posts.reduce((max, p) => Math.max(max, p.id), opts.since ?? 0) || null;
@@ -456,6 +495,7 @@ export async function syncChannel(
       cambios: result.changed,
       saltados: result.skipped,
       no_estan: result.missing,
+      ...(cupones ? { cupones } : {}),
       ultimo_aviso: last,
       ...(opts.write ? {} : { prueba: true as const }),
     },
