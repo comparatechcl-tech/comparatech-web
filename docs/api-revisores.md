@@ -15,7 +15,7 @@ Las dos formas conviven: un precio guardado por cualquiera de ellas queda igual
 
 ## Clave
 
-Las tres direcciones piden la cabecera `Authorization: Bearer <clave>`. La clave
+Las cuatro direcciones piden la cabecera `Authorization: Bearer <clave>`. La clave
 la entrega el dueño del sitio por un canal privado. Sin la cabecera, o con otra
 clave, responden `401`.
 
@@ -78,6 +78,32 @@ Ejemplo de respuesta JSON (recortado):
   ]
 }
 ```
+
+## Pedir solo el avance (cuántos faltan)
+
+```
+GET https://www.comparatech.cl/api/revisores/productos/count
+```
+
+Los mismos productos de la lista anterior, pero solo contados: sirve para
+mostrar el avance del día sin bajar la lista. Acepta `revisor=nombre` para
+contar solo la parte que le toca hoy a esa persona.
+
+```json
+{
+  "generado_el": "2026-12-02T19:30:00.000Z",
+  "revisor": null,
+  "total": 181,
+  "revisados_hoy": 58,
+  "pendientes": 123,
+  "en_pausa": 19,
+  "revisores": ["ana", "juan"]
+}
+```
+
+`total` son los productos a la venta; `revisados_hoy` los que ya tienen
+precio de hoy (revisado hace menos de 24 horas); `pendientes` la resta.
+`en_pausa` no entra en `total`.
 
 ## Pedir el catálogo completo
 
