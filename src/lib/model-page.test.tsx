@@ -145,7 +145,7 @@ describe('productGroupJsonLd', () => {
   it('si cambia la capacidad, va como size; si nada cambia, sin variesBy', () => {
     const a = product({ specs: { Color: 'Negro', 'Memoria interna': '256 GB' } });
     const b = product({ specs: { Color: 'Negro', 'Memoria interna': '512 GB' } });
-    const data = productGroupJsonLd(getModel('iphone-18-pro-max')!, [a, b], SITE, '');
+    const data = productGroupJsonLd(getModel('iphone-18-pro-max')!, [a, b], SITE, '')!;
     expect(data.variesBy).toEqual(['https://schema.org/size']);
     expect(data.hasVariant.map((v) => v.size)).toEqual(['256 GB', '512 GB']);
     expect(data.hasVariant[0]).not.toHaveProperty('color');
