@@ -3,18 +3,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { adminIdentity } from '@/lib/admin-auth';
 import { assignedReviewer, chileDayIndex, getReviewerNames } from '@/lib/admin-roles';
-import { isMissingSchemaError } from '@/lib/supabase/errors';
-import { CLICK_DAYS, readClickCounts } from '@/lib/click-counts';
+import { CLICK_DAYS } from '@/lib/click-counts';
 import { startOfChileDay } from '@/lib/clicks';
-import {
-  canValidateByHand,
-  pausedNote,
-  rankForValidation,
-  reviewedRecently,
-  type ClickCounts,
-  type ValidationCandidate,
-  type ValidationRow,
-} from '@/lib/manual-price';
+import { pausedNote, reviewedRecently, type ValidationCandidate } from '@/lib/manual-price';
+import { readValidationList } from '@/lib/validation-list';
 import { mlProductUrl } from '@/lib/ml-urls';
 import { MANUAL_PRICE_SOURCE, isManualPrice, priceState } from '@/lib/price-freshness';
 import { PriceList, type PriceItem } from './PriceList';
@@ -24,34 +16,6 @@ export const dynamic = 'force-dynamic';
 /** Productos por tanda: los 50 que el dueño pidió para revisar de una vez. */
 const PAGE = 50;
 const MAX_SHOWN = 150;
-/**
- * Cuántos de los productos con clics se leen para ordenar: todos, con un tope
- * de sobra (a fines de noviembre de 2026 eran unos 200 en 30 días).
- */
-const MAX_CLICKED = 1000;
-/** Ids por consulta: viajan en la URL. */
-const ID_CHUNK = 100;
-
-type DbError = { code?: string; message: string } | null;
-
-const BASE_COLUMNS =
-  'id, slug, name, brand, image_url, price, original_price, price_checked_at, ml_product_id, ml_root_category, is_active, is_hidden, inactive_reason, inactive_since, offer_info';
-/** deleted_at es de la migración 0017: sin ella se lee sin él. */
-const FULL_COLUMNS = `${BASE_COLUMNS}, deleted_at`;
-
-async function readProducts(admin: SupabaseClient, ids: string[]): Promise<{ rows: ValidationRow[]; error: string | null }> {
-  const rows: ValidationRow[] = [];
-  for (let i = 0; i < ids.length; i += ID_CHUNK) {
-    const part = ids.slice(i, i + ID_CHUNK);
-    let read: { data: unknown; error: DbError } = await admin.from('products').select(FULL_COLUMNS).in('id', part);
-    if (read.error && isMissingSchemaError(read.error)) {
-      read = await admin.from('products').select(BASE_COLUMNS).in('id', part);
-    }
-    if (read.error) return { rows, error: read.error.message };
-    rows.push(...((read.data ?? []) as ValidationRow[]));
-  }
-  return { rows, error: null };
-}
 
 /** Cuántos precios se revisaron a mano hoy (hora de Chile). null si no se pudo contar. */
 async function countValidatedToday(admin: SupabaseClient, now: Date): Promise<number | null> {
@@ -105,22 +69,14 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
     return <main className="mx-auto max-w-4xl px-4 py-8 text-sm text-red-400">Supabase admin no configurado.</main>;
   }
 
-  const clicks = await readClickCounts(admin, now);
-  // Todos los que tuvieron clics (con un tope de sobra): el orden depende también del precio, que está en el
-  // producto, y entre los más abiertos hay ocultos, eliminados y productos de la otra lista.
-  const clickedIds = [...clicks.counts.entries()]
-    .sort((a, b) => b[1].month - a[1].month)
-    .slice(0, MAX_CLICKED)
-    .map(([id]) => id);
-  const [products, validatedToday] = await Promise.all([
-    readProducts(admin, clickedIds),
+  const [list, validatedToday] = await Promise.all([
+    readValidationList(admin, now),
     reviewer ? countValidatedTodayBy(admin, reviewer, now) : countValidatedToday(admin, now),
   ]);
 
   const nowMs = now.getTime();
   const dayIndex = chileDayIndex(now);
-  const ranked = rankForValidation(products.rows, clicks.counts)
-    .filter((r) => canValidateByHand(r.row))
+  const ranked = list.ranked
     .filter((r) => (onlyPaused ? !r.row.is_active : r.row.is_active))
     // La parte de este revisor (por id de producto y día: estable todo el día, rota a medianoche).
     .filter((r) => !reviewer || assignedReviewer(r.row.id, dayIndex, reviewers) === reviewer);
@@ -129,7 +85,7 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
   const pending = ranked.filter((r) => !reviewedRecently(r.row, nowMs));
   const checkedMs = (r: ValidationCandidate) => Date.parse(r.row.price_checked_at ?? '') || 0;
   const reviewed = ranked.filter((r) => reviewedRecently(r.row, nowMs)).sort((a, b) => checkedMs(b) - checkedMs(a));
-  const totalClicks = [...clicks.counts.values()].reduce((sum, c) => sum + c.month, 0);
+  const totalClicks = list.totalClicks;
   const visible = pending.slice(0, shown);
   const coveredClicks = visible.reduce((sum, r) => sum + r.clicks, 0);
 
@@ -240,8 +196,8 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
         </p>
       )}
 
-      {clicks.error && <p className="mt-3 text-sm text-amber-400">No pude leer todos los clics: el orden puede no ser exacto.</p>}
-      {products.error && <p className="mt-3 text-sm text-red-400">No se pudo leer el catálogo: {products.error}</p>}
+      {list.clicksError && <p className="mt-3 text-sm text-amber-400">No pude leer todos los clics: el orden puede no ser exacto.</p>}
+      {list.productsError && <p className="mt-3 text-sm text-red-400">No se pudo leer el catálogo: {list.productsError}</p>}
 
       {/* Una lista nueva al cambiar de lista o de tanda; dentro de una misma visita las tarjetas no se mueven. */}
       <PriceList

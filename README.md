@@ -157,6 +157,7 @@ La lista completa, con la explicación de cada una, está en
 | `SUPABASE_SERVICE_ROLE_KEY` | Escribir desde los crons y el admin. Solo en el servidor. |
 | `ADMIN_USERS` | Claves del admin, una por persona: `nombre:clave,nombre2:clave2`. |
 | `ADMIN_REVISORES` | Opcional. Nombres de `ADMIN_USERS` que solo ven la página Precios (revisores de precios a mano); la lista se reparte entre ellos. |
+| `REVISORES_TOKEN` | Opcional. Clave de la puerta para un sistema externo de revisores: `GET /api/revisores/productos` (lista en JSON o CSV) y `POST /api/revisores/precios` (precios de vuelta). Ver [docs/api-revisores.md](docs/api-revisores.md). |
 | `CRON_SECRET` | Secreto de los crons, 16 caracteres o más (idealmente 32). |
 | `ML_CLIENT_ID` / `ML_CLIENT_SECRET` | App de Mercado Libre para leer precios y fichas. |
 | `AFFILIATE_TOOL` / `AFFILIATE_WORD` | `AFFILIATE_TOOL` (matt_tool) identifica la cuenta de afiliado: el admin rechaza links con otro matt_tool (sin la variable, compara con el guardado en /admin/configuracion). `AFFILIATE_WORD` solo fija el matt_word de los links directos y no se usa para decidir de quién es un link. |

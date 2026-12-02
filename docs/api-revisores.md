@@ -1,0 +1,136 @@
+# Revisión de precios desde un sistema externo
+
+ComparaTech muestra cada precio con la fecha de su última revisión. Desde el
+23-11-2026 Mercado Libre no entrega precios a la aplicación, así que los
+precios se revisan a mano: una persona abre la ficha de Mercado Libre, mira el
+precio y lo anota. Hay dos formas de hacerlo:
+
+1. **En el admin del sitio**: la página Precios (`/admin/precios`), con un
+   usuario de rol revisor (ver `ADMIN_REVISORES` en el README). No necesita nada
+   más.
+2. **Desde un sistema propio o un Excel**, con las dos direcciones de abajo.
+
+Las dos formas conviven: un precio guardado por cualquiera de ellas queda igual
+(24 horas como precio de hoy, con el nombre de quien lo revisó).
+
+## Clave
+
+Las dos direcciones piden la cabecera `Authorization: Bearer <clave>`. La clave
+la entrega el dueño del sitio por un canal privado. Sin la cabecera, o con otra
+clave, responden `401`.
+
+## Pedir la lista de productos a revisar
+
+```
+GET https://www.comparatech.cl/api/revisores/productos
+```
+
+Parámetros opcionales en la dirección:
+
+| Parámetro | Qué hace |
+|---|---|
+| `formato=csv` | Entrega un archivo CSV (se abre en Excel) en vez de JSON. |
+| `cuantos=100` | Cuántos productos, de 1 a 500. Sin él, 50. |
+| `revisor=ana` | Solo la parte que le toca hoy a esa persona. El reparto cambia cada día. |
+| `en_pausa=1` | Agrega al final los productos en pausa (su ficha puede no mostrar precio). |
+
+La lista va en orden de prioridad: primero lo que más conviene revisar (lo que
+más se abre hacia Mercado Libre). Se arma al momento: pedirla una vez al día
+basta. Cada producto trae:
+
+| Campo | Significado |
+|---|---|
+| `prioridad` | 1 es el que más conviene revisar. |
+| `id` | Id del producto en el sitio. Es el que se manda de vuelta. |
+| `ml_id` | Id de la ficha en Mercado Libre (`MLC…`). También sirve para mandar de vuelta. |
+| `nombre`, `marca` | Para reconocerlo. |
+| `link` | La ficha de Mercado Libre, limpia (sin link de afiliado): abrirla no cuenta como clic. |
+| `precio`, `tachado` | Lo que el sitio tiene guardado hoy, en pesos. |
+| `revisado_el` | Cuándo se revisó por última vez. |
+| `estado` | `hoy` (revisado en las últimas 24 horas), `referencia` o `sin_precio`. |
+| `a_la_venta` | `false` si está en pausa. |
+| `clics_30d` | Clics hacia Mercado Libre en los últimos 30 días. |
+| `revisor` | A quién le toca hoy, si hay revisores configurados. |
+
+Ejemplo de respuesta JSON (recortado):
+
+```json
+{
+  "generado_el": "2026-12-02T13:00:00.000Z",
+  "total": 50,
+  "revisores": ["ana", "juan", "pedro"],
+  "productos": [
+    {
+      "prioridad": 1,
+      "id": "0e69da95-b999-48cb-a65c-6945bf8eb4d4",
+      "ml_id": "MLC41251575",
+      "nombre": "Pack Viral Look Lifter Gloss + Sky High",
+      "marca": "Maybelline",
+      "link": "https://www.mercadolibre.cl/p/MLC41251575",
+      "precio": 16990,
+      "tachado": 19990,
+      "revisado_el": "2026-12-01T17:25:00.000Z",
+      "estado": "hoy",
+      "a_la_venta": true,
+      "clics_30d": 12,
+      "revisor": "ana"
+    }
+  ]
+}
+```
+
+## Devolver los precios vistos
+
+```
+POST https://www.comparatech.cl/api/revisores/precios
+Content-Type: application/json
+```
+
+```json
+{
+  "revisor": "ana",
+  "precios": [
+    { "id": "0e69da95-b999-48cb-a65c-6945bf8eb4d4", "precio": 16990, "tachado": 19990 },
+    { "ml_id": "MLC41251575", "precio": 17990, "confirmar": true },
+    { "ml_id": "MLC63063977", "ya_no_se_vende": true }
+  ]
+}
+```
+
+- `revisor`: el nombre de la persona, tal como está en la lista de revisores
+  del sitio. Queda en el registro de actividad y en el conteo del día.
+- Cada elemento lleva `id` (del sitio) o `ml_id` (`MLC…`), y:
+  - `precio`: el precio que muestra la ficha, en pesos (número, o texto como
+    `"17.990"`). Obligatorio salvo con `ya_no_se_vende`.
+  - `tachado`: el precio tachado que muestra la ficha, si muestra uno. Tiene que
+    ser mayor que `precio`.
+  - `ya_no_se_vende: true`: la ficha no muestra ningún precio (solo "Productos
+    relacionados"). El producto queda en pausa en el sitio.
+  - `confirmar: true`: guardar aunque el cambio respecto del precio guardado sea
+    muy grande. Sin esto, un salto grande vuelve como `confirmar` y no se guarda
+    (casi siempre es un dígito de más o de menos).
+- Hasta 200 precios por llamada.
+
+La respuesta dice qué pasó con cada uno:
+
+```json
+{
+  "revisor": "ana",
+  "guardados": 1, "en_pausa": 1, "confirmar": 1, "errores": 0,
+  "resultados": [
+    { "estado": "guardado", "id": "0e69…", "precio": 16990, "tachado": 19990, "cambio": false, "volvio_al_sitio": false },
+    { "estado": "confirmar", "id": "…", "mensaje": "El precio nuevo es muy distinto del guardado…" },
+    { "estado": "en_pausa", "id": "…", "estaba_a_la_venta": true }
+  ]
+}
+```
+
+`estado` puede ser `guardado`, `en_pausa`, `confirmar` o `error` (con `mensaje`).
+
+## Reglas
+
+- El precio que se anota es el que paga cualquier persona en la ficha de
+  Mercado Libre, sin cuotas ni tarjetas específicas.
+- La lista y las fichas se revisan a mano, por personas. Mercado Libre prohíbe
+  leer su sitio con programas: esta puerta no sirve para eso y no se debe usar
+  con lecturas automáticas de mercadolibre.cl.

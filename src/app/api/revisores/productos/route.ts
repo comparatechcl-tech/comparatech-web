@@ -1,0 +1,67 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getSupabaseAdmin } from '@/lib/supabase/server';
+import { assignedReviewer, chileDayIndex, getReviewerNames } from '@/lib/admin-roles';
+import { EXPORT_DEFAULT, EXPORT_MAX, exportRows, isReviewerApiAuthorized, toCsv } from '@/lib/reviewer-api';
+import { readValidationList } from '@/lib/validation-list';
+
+/**
+ * La lista de productos a revisar, para un sistema externo de revisores
+ * (lib/reviewer-api). La misma lista y el mismo orden que /admin/precios:
+ * los productos que más se abren hacia Mercado Libre, con su ficha limpia.
+ *
+ *   GET /api/revisores/productos?formato=json|csv&cuantos=50&revisor=ana
+ *   Authorization: Bearer <REVISORES_TOKEN>
+ *
+ * `cuantos`: 1 a 500 (50 si no viene). `revisor`: solo la parte que le toca
+ * hoy a esa persona (lib/admin-roles). `en_pausa=1` agrega los productos en
+ * pausa al final. Se arma al momento: pedirla una vez al día basta.
+ */
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+export async function GET(req: NextRequest) {
+  if (!isReviewerApiAuthorized(req)) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  const admin = getSupabaseAdmin();
+  if (!admin) return NextResponse.json({ error: 'Supabase admin no configurado' }, { status: 500 });
+
+  const sp = req.nextUrl.searchParams;
+  const wanted = Number(sp.get('cuantos'));
+  const limit = Number.isFinite(wanted) && wanted >= 1 ? Math.min(Math.floor(wanted), EXPORT_MAX) : EXPORT_DEFAULT;
+  const format = sp.get('formato') === 'csv' ? 'csv' : 'json';
+  const onlyFor = sp.get('revisor')?.trim() || null;
+  const withPaused = sp.get('en_pausa') === '1';
+
+  const now = new Date();
+  const reviewers = getReviewerNames();
+  if (onlyFor && !reviewers.includes(onlyFor)) {
+    return NextResponse.json({ error: `"${onlyFor}" no está en la lista de revisores.` }, { status: 400 });
+  }
+  const dayIndex = chileDayIndex(now);
+  const assign = (id: string) => assignedReviewer(id, dayIndex, reviewers);
+
+  const list = await readValidationList(admin, now);
+  const ranked = list.ranked.filter((r) => withPaused || r.row.is_active).filter((r) => !onlyFor || assign(r.row.id) === onlyFor);
+  const rows = exportRows(ranked, now.getTime(), limit, assign);
+
+  if (format === 'csv') {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(now);
+    return new NextResponse(toCsv(rows), {
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="comparatech-precios-${day}${onlyFor ? `-${onlyFor}` : ''}.csv"`,
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+  return NextResponse.json(
+    {
+      generado_el: now.toISOString(),
+      total: rows.length,
+      revisores: reviewers,
+      aviso: list.productsError ?? list.clicksError ?? null,
+      productos: rows,
+    },
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
+}
