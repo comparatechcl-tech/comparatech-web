@@ -32,7 +32,8 @@ Parámetros opcionales en la dirección:
 | `formato=csv` | Entrega un archivo CSV (se abre en Excel) en vez de JSON. |
 | `cuantos=100` | Cuántos productos, de 1 a 500. Sin él, 50. |
 | `revisor=ana` | Solo la parte que le toca hoy a esa persona. El reparto cambia cada día. |
-| `en_pausa=1` | Agrega al final los productos en pausa (su ficha puede no mostrar precio). |
+| `pendientes=1` | Deja fuera los productos que ya tienen precio de hoy (revisados en las últimas 24 horas, por quien sea). Con esto la lista siempre es lo que falta, aunque otra persona u otro computador haya revisado una parte. |
+| `en_pausa=1` | Agrega al final los productos en pausa (su ficha puede no mostrar precio). Sin él, los productos dados de baja no van. |
 
 La lista va en orden de prioridad: primero lo que más conviene revisar (lo que
 más se abre hacia Mercado Libre). Se arma al momento: pedirla una vez al día

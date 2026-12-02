@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { assignedReviewer, chileDayIndex, getReviewerNames } from '@/lib/admin-roles';
 import { EXPORT_DEFAULT, EXPORT_MAX, exportRows, isReviewerApiAuthorized, toCsv } from '@/lib/reviewer-api';
+import { priceState } from '@/lib/price-freshness';
 import { readValidationList } from '@/lib/validation-list';
 
 /**
@@ -13,7 +14,9 @@ import { readValidationList } from '@/lib/validation-list';
  *   Authorization: Bearer <REVISORES_TOKEN>
  *
  * `cuantos`: 1 a 500 (50 si no viene). `revisor`: solo la parte que le toca
- * hoy a esa persona (lib/admin-roles). `en_pausa=1` agrega los productos en
+ * hoy a esa persona (lib/admin-roles). `pendientes=1` deja fuera los que ya
+ * tienen precio de hoy (así varias personas o computadores no repiten lo
+ * revisado por otro). `en_pausa=1` agrega los productos en
  * pausa al final. Se arma al momento: pedirla una vez al día basta.
  */
 
@@ -31,6 +34,7 @@ export async function GET(req: NextRequest) {
   const format = sp.get('formato') === 'csv' ? 'csv' : 'json';
   const onlyFor = sp.get('revisor')?.trim() || null;
   const withPaused = sp.get('en_pausa') === '1';
+  const onlyPending = sp.get('pendientes') === '1';
 
   const now = new Date();
   const reviewers = getReviewerNames();
@@ -41,7 +45,10 @@ export async function GET(req: NextRequest) {
   const assign = (id: string) => assignedReviewer(id, dayIndex, reviewers);
 
   const list = await readValidationList(admin, now);
-  const ranked = list.ranked.filter((r) => withPaused || r.row.is_active).filter((r) => !onlyFor || assign(r.row.id) === onlyFor);
+  const ranked = list.ranked
+    .filter((r) => withPaused || r.row.is_active)
+    .filter((r) => !onlyPending || priceState(r.row.price_checked_at, now.getTime()) !== 'hoy')
+    .filter((r) => !onlyFor || assign(r.row.id) === onlyFor);
   const rows = exportRows(ranked, now.getTime(), limit, assign);
 
   if (format === 'csv') {
