@@ -15,7 +15,7 @@ Las dos formas conviven: un precio guardado por cualquiera de ellas queda igual
 
 ## Clave
 
-Las dos direcciones piden la cabecera `Authorization: Bearer <clave>`. La clave
+Las tres direcciones piden la cabecera `Authorization: Bearer <clave>`. La clave
 la entrega el dueño del sitio por un canal privado. Sin la cabecera, o con otra
 clave, responden `401`.
 
@@ -76,6 +76,34 @@ Ejemplo de respuesta JSON (recortado):
       "revisor": "ana"
     }
   ]
+}
+```
+
+## Pedir el catálogo completo
+
+```
+GET https://www.comparatech.cl/api/revisores/catalogo?pagina=1
+```
+
+La base de productos del sitio tal como está en este momento (solo lectura),
+sin orden de prioridad: todo lo visible en el sitio, a la venta o en pausa.
+Va de a 500 por página; `siguiente` trae el número de la página que sigue, o
+`null` en la última. Con `formato=csv` entrega cada página como archivo.
+
+Cada producto trae `id`, `ml_id`, `nombre`, `marca`, `categoria`, `link` (la
+ficha limpia de Mercado Libre, sin afiliado), `ficha` (la página en
+comparatech.cl), `precio`, `tachado`, `revisado_el`, `estado`, `a_la_venta` y
+`agregado_el`. Los precios que se devuelven se mandan igual que los de la
+lista diaria, con el mismo `id` o `ml_id`.
+
+```json
+{
+  "generado_el": "2026-12-02T15:30:00.000Z",
+  "pagina": 1,
+  "por_pagina": 500,
+  "total_pagina": 500,
+  "siguiente": 2,
+  "productos": [ { "id": "…", "ml_id": "MLC41251575", "nombre": "…", "precio": 16990, "a_la_venta": true } ]
 }
 ```
 

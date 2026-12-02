@@ -111,11 +111,42 @@ function csvCell(value: unknown): string {
   return /[",\r\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+function csvOf<T extends object>(columns: readonly (keyof T)[], rows: readonly T[]): string {
+  const lines = [columns.join(',')];
+  for (const row of rows) lines.push(columns.map((c) => csvCell(row[c])).join(','));
+  return `﻿${lines.join('\r\n')}\r\n`;
+}
+
 /** CSV con coma, comillas donde hace falta, saltos CRLF y BOM: Excel lo abre con tildes bien. */
 export function toCsv(rows: readonly ExportRow[]): string {
-  const lines = [CSV_COLUMNS.join(',')];
-  for (const row of rows) lines.push(CSV_COLUMNS.map((c) => csvCell(row[c])).join(','));
-  return `﻿${lines.join('\r\n')}\r\n`;
+  return csvOf(CSV_COLUMNS, rows);
+}
+
+/** Una fila del catálogo completo (GET /api/revisores/catalogo). */
+export interface CatalogRow {
+  id: string;
+  ml_id: string;
+  nombre: string;
+  marca: string | null;
+  /** Categoría del sitio (celulares, notebooks…). */
+  categoria: string;
+  /** La ficha limpia de Mercado Libre, sin afiliado; vacío si no tiene. */
+  link: string;
+  /** La ficha en comparatech.cl. */
+  ficha: string;
+  precio: number;
+  tachado: number | null;
+  revisado_el: string | null;
+  estado: PriceState;
+  a_la_venta: boolean;
+  /** Cuándo entró al catálogo (ISO). */
+  agregado_el: string;
+}
+
+const CATALOG_COLUMNS: (keyof CatalogRow)[] = ['id', 'ml_id', 'nombre', 'marca', 'categoria', 'link', 'ficha', 'precio', 'tachado', 'revisado_el', 'estado', 'a_la_venta', 'agregado_el'];
+
+export function toCatalogCsv(rows: readonly CatalogRow[]): string {
+  return csvOf(CATALOG_COLUMNS, rows);
 }
 
 /** Un precio que manda el sistema externo. `id` o `ml_id`, al menos uno. */
