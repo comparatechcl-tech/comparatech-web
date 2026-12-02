@@ -77,7 +77,7 @@ export type CandidateRow = Pick<
  * esto lo importa un componente de cliente). Pura.
  */
 export function isChannelCandidate(row: Pick<CandidateRow, 'source' | 'seller_id'>): boolean {
-  return row.source === 'canal' || row.seller_id === 0;
+  return row.source === 'canal' || row.source === 'revisor' || row.seller_id === 0;
 }
 
 /** Un modelo: el color más barato representa a los demás. */

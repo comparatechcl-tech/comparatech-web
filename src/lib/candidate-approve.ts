@@ -13,7 +13,8 @@ import { directAffiliateUrl, isAllowedAffiliateUrl, isMeliLaUrl } from '@/lib/ou
 import { assignSlugs, baseSlug, suffixedSlug } from '@/lib/candidate-slugs';
 import { knownRootForCategory } from '@/lib/categories';
 import { CHANNEL_OFFER_INFO } from '@/lib/channel-price';
-import { CHANNEL_CANDIDATE_SOURCE } from '@/lib/manual-add';
+import { CHANNEL_CANDIDATE_SOURCE, REVIEWER_CANDIDATE_SOURCE } from '@/lib/manual-add';
+import { MANUAL_OFFER_INFO } from '@/lib/manual-price';
 import type { ApproveResult } from '@/lib/batch-result';
 
 /**
@@ -225,6 +226,8 @@ export async function promote(
     // la marca del canal el sitio no muestra vendedor, envío ni garantía, también si se aprueba desde la cola.
     // Si Mercado Libre volviera a dar precios, la revisión de la aprobación deja después los datos de verdad.
     const fromChannel = candidate.source === CHANNEL_CANDIDATE_SOURCE;
+    // Lo que propuso un revisor externo tampoco trae vendedor: su precio es uno revisado a mano.
+    const fromReviewer = candidate.source === REVIEWER_CANDIDATE_SOURCE;
     await admin
       .from('products')
       .update({
@@ -233,7 +236,7 @@ export async function promote(
         link_checked_at: linkVerified ? new Date().toISOString() : null,
         ...(seenAt ? { price_checked_at: seenAt } : {}),
         ...(root ? { ml_root_category: root } : {}),
-        ...(fromChannel ? { offer_info: CHANNEL_OFFER_INFO } : {}),
+        ...(fromChannel ? { offer_info: CHANNEL_OFFER_INFO } : fromReviewer ? { offer_info: MANUAL_OFFER_INFO } : {}),
       })
       .eq('id', newProductId);
   }

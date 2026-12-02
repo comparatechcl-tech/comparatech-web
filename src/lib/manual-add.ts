@@ -113,6 +113,13 @@ export const UNKNOWN_SELLER_ID = 0;
 
 /** De dónde viene un candidato que entra con el precio de un aviso del canal. */
 export const CHANNEL_CANDIDATE_SOURCE = 'canal';
+/**
+ * De dónde viene un candidato que propuso un revisor externo con el precio
+ * que vio en la ficha (api/revisores/propuestas). Entra igual que uno del
+ * canal (sin vendedor conocido), pero al publicarlo su precio queda como
+ * revisado a mano, no como del canal.
+ */
+export const REVIEWER_CANDIDATE_SOURCE = 'revisor';
 
 const FROM_NOTICE_WARNING =
   'Entra con el precio del aviso del canal. Mercado Libre no deja ver quién lo vende: el sitio no dirá nada del vendedor.';

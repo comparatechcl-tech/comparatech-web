@@ -1,7 +1,8 @@
 import { safeEqual } from '@/lib/safe-equal';
 import { mlProductUrl } from '@/lib/ml-urls';
 import { priceState, type PriceState } from '@/lib/price-freshness';
-import type { ValidationCandidate } from '@/lib/manual-price';
+import { parsePesos, type ValidationCandidate } from '@/lib/manual-price';
+import { parseMlInput } from '@/lib/ml-links';
 
 /**
  * La puerta para un sistema externo de revisores de precios (02-12-2026).
@@ -204,4 +205,77 @@ export function parseImportBody(body: unknown, reviewers: readonly string[]): Im
     });
   }
   return { ok: true, revisor, items };
+}
+
+/** Un producto nuevo que propone el sistema externo (POST /api/revisores/propuestas). */
+export interface ProposalItem {
+  /** El código de la ficha (MLC…), sacado de `ml_id` o del `link`. */
+  ml_id: string;
+  /** Lo que mandaron, para contestar con lo mismo. */
+  raw: string;
+  /** El precio que la persona vio en la ficha, en pesos. */
+  precio: number;
+  /** El precio tachado de la ficha, si muestra uno más alto. */
+  tachado: number | null;
+}
+
+export type ProposalBody =
+  | { ok: true; revisor: string; soloRevisar: boolean; items: ProposalItem[]; rechazados: { raw: string; mensaje: string }[] }
+  | { ok: false; error: string };
+
+/** Propuestas por llamada: cada una son dos consultas a Mercado Libre. */
+export const PROPOSAL_MAX = 20;
+
+/**
+ * Lee el cuerpo de las propuestas: `{ revisor, solo_revisar?, productos:
+ * [{ ml_id | link, precio, tachado? }] }`. Un producto que no se entiende
+ * (link corto, publicación de un vendedor, precio raro) no bota la llamada:
+ * va en `rechazados` con su motivo y los demás siguen.
+ */
+export function parseProposalBody(body: unknown, reviewers: readonly string[]): ProposalBody {
+  if (!body || typeof body !== 'object') return { ok: false, error: 'El cuerpo tiene que ser un objeto JSON.' };
+  const b = body as { revisor?: unknown; productos?: unknown; solo_revisar?: unknown };
+  const revisor = typeof b.revisor === 'string' ? b.revisor.trim() : '';
+  if (!revisor) return { ok: false, error: 'Falta "revisor": el nombre de quien propone.' };
+  if (!reviewers.includes(revisor)) {
+    return { ok: false, error: `"${revisor}" no está en la lista de revisores (ADMIN_REVISORES).` };
+  }
+  if (!Array.isArray(b.productos) || b.productos.length === 0) {
+    return { ok: false, error: 'Falta "productos": una lista con al menos un producto.' };
+  }
+  if (b.productos.length > PROPOSAL_MAX) return { ok: false, error: `Como máximo ${PROPOSAL_MAX} productos por llamada.` };
+
+  const items: ProposalItem[] = [];
+  const rechazados: { raw: string; mensaje: string }[] = [];
+  for (const [i, raw] of b.productos.entries()) {
+    if (!raw || typeof raw !== 'object') return { ok: false, error: `El producto ${i + 1} no es un objeto.` };
+    const r = raw as Record<string, unknown>;
+    const text = typeof r.ml_id === 'string' && r.ml_id.trim() ? r.ml_id.trim() : typeof r.link === 'string' ? r.link.trim() : '';
+    if (!text) return { ok: false, error: `El producto ${i + 1} necesita "ml_id" (MLC…) o "link" (la ficha de Mercado Libre).` };
+    const input = parseMlInput(text)[0];
+    if (!input || input.kind === 'otro') {
+      rechazados.push({ raw: text, mensaje: 'No es un código ni un link de una ficha de Mercado Libre Chile.' });
+      continue;
+    }
+    if (input.kind === 'corto') {
+      rechazados.push({ raw: text, mensaje: 'Es un link corto (meli.la): manda el link largo de la ficha, el que empieza con mercadolibre.cl/p/.' });
+      continue;
+    }
+    if (input.kind === 'publicacion') {
+      rechazados.push({ raw: text, mensaje: 'Es la publicación de un vendedor, no la ficha: en la página, el link de la ficha es el que lleva /p/MLC….' });
+      continue;
+    }
+    const precio = parsePesos(r.precio);
+    if (typeof precio !== 'number') {
+      rechazados.push({ raw: text, mensaje: 'El precio no se entiende: va en pesos, sin puntos ni signo (por ejemplo 129990).' });
+      continue;
+    }
+    const tachado = parsePesos(r.tachado);
+    if (tachado === undefined) {
+      rechazados.push({ raw: text, mensaje: 'El precio tachado no se entiende: va en pesos, sin puntos ni signo.' });
+      continue;
+    }
+    items.push({ ml_id: input.id, raw: text, precio, tachado: tachado && tachado > precio ? tachado : null });
+  }
+  return { ok: true, revisor, soloRevisar: b.solo_revisar === true, items, rechazados };
 }

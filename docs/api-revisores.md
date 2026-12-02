@@ -15,7 +15,7 @@ Las dos formas conviven: un precio guardado por cualquiera de ellas queda igual
 
 ## Clave
 
-Las cuatro direcciones piden la cabecera `Authorization: Bearer <clave>`. La clave
+Las cinco direcciones piden la cabecera `Authorization: Bearer <clave>`. La clave
 la entrega el dueño del sitio por un canal privado. Sin la cabecera, o con otra
 clave, responden `401`.
 
@@ -181,6 +181,47 @@ La respuesta dice qué pasó con cada uno:
 ```
 
 `estado` puede ser `guardado`, `en_pausa`, `confirmar` o `error` (con `mensaje`).
+
+## Proponer productos nuevos
+
+```
+POST https://www.comparatech.cl/api/revisores/propuestas
+Content-Type: application/json
+```
+
+```json
+{
+  "revisor": "ana",
+  "productos": [
+    { "ml_id": "MLC41251575", "precio": 129990, "tachado": 149990 },
+    { "link": "https://www.mercadolibre.cl/p/MLC12345678", "precio": 59990 }
+  ]
+}
+```
+
+Cada producto va con el código de su ficha (`ml_id`, el `MLC…` de la
+dirección `mercadolibre.cl/p/MLC…`) o con ese `link`, más el `precio` que la
+persona vio en la ficha y, si muestra uno más alto tachado, el `tachado`.
+Hasta 20 por llamada. Los links cortos (`meli.la`) y las publicaciones de un
+vendedor (`articulo.mercadolibre.cl/MLC-…`) no sirven: hay que mandar la ficha.
+
+El sitio revisa cada ficha en Mercado Libre (que exista, tenga foto y caiga
+en una categoría del sitio) y la deja en la cola de **Candidatos**, con ese
+precio, para que el dueño la apruebe o la rechace. **Nada se publica solo.**
+
+Con `"solo_revisar": true` contesta lo mismo sin guardar nada: sirve para
+probar.
+
+La respuesta trae un resultado por producto, con `estado`:
+
+| Estado | Significado |
+|---|---|
+| `en_cola` | Quedó en Candidatos, a la espera del dueño. |
+| `ya_en_cola` | Ya estaba propuesto; se puso al día con este precio. |
+| `ya_en_sitio` | El producto ya está publicado en el sitio. |
+| `no_existe` | Mercado Libre no tiene una ficha con ese código. |
+| `no_se_puede` | No pasa los filtros del sitio (`mensaje` dice por qué). |
+| `error` | Falló al guardar (`mensaje`). |
 
 ## Reglas
 

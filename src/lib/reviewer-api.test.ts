@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ValidationCandidate } from './manual-price';
-import { exportRows, isReviewerApiAuthorized, parseImportBody, toCsv } from './reviewer-api';
+import { PROPOSAL_MAX, exportRows, isReviewerApiAuthorized, parseImportBody, parseProposalBody, toCsv } from './reviewer-api';
 
 /** La puerta para el sistema externo de revisores (02-12-2026): lo puro. */
 
@@ -119,5 +119,57 @@ describe('parseImportBody', () => {
     expect(bad({ revisor: 'ana', precios: [{ id: 'no-es-uuid', precio: 1 }] })).toMatch(/necesita "id"/);
     expect(bad({ revisor: 'ana', precios: [{ ml_id: 'MLC1' }] })).toMatch(/no trae "precio"/);
     expect(bad({ revisor: 'ana', precios: ['x'] })).toMatch(/no es un objeto/);
+  });
+});
+
+describe('parseProposalBody', () => {
+  const R = ['ana', 'juan'];
+
+  it('lee productos por ml_id o link de ficha, con precio y tachado, y separa lo que no se entiende', () => {
+    const r = parseProposalBody(
+      {
+        revisor: 'ana',
+        solo_revisar: true,
+        productos: [
+          { ml_id: ' mlc123456 ', precio: 129990, tachado: 149990 },
+          { link: 'https://www.mercadolibre.cl/p/MLC654321?pdp_filters=x', precio: '59.990', tachado: 50000 },
+          { link: 'https://meli.la/abc', precio: 1000 },
+          { link: 'https://articulo.mercadolibre.cl/MLC-1618906261-cosa-_JM', precio: 1000 },
+          { ml_id: 'MLC222222', precio: 'caro' },
+          { ml_id: 'MLC333333', precio: 1000, tachado: 'x' },
+          { link: 'https://www.falabella.com/p/1', precio: 1000 },
+        ],
+      },
+      R
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.revisor).toBe('ana');
+    expect(r.soloRevisar).toBe(true);
+    expect(r.items).toEqual([
+      { ml_id: 'MLC123456', raw: 'mlc123456', precio: 129990, tachado: 149990 },
+      // Un tachado que no es mayor que el precio no se guarda.
+      { ml_id: 'MLC654321', raw: 'https://www.mercadolibre.cl/p/MLC654321?pdp_filters=x', precio: 59990, tachado: null },
+    ]);
+    expect(r.rechazados.map((x) => x.raw)).toEqual([
+      'https://meli.la/abc',
+      'https://articulo.mercadolibre.cl/MLC-1618906261-cosa-_JM',
+      'MLC222222',
+      'MLC333333',
+      'https://www.falabella.com/p/1',
+    ]);
+    expect(r.rechazados[0].mensaje).toMatch(/link corto/);
+    expect(r.rechazados[1].mensaje).toMatch(/publicación de un vendedor/);
+    expect(r.rechazados[2].mensaje).toMatch(/precio no se entiende/);
+  });
+
+  it('rechaza la llamada entera cuando falta lo básico', () => {
+    expect(parseProposalBody(null, R)).toMatchObject({ ok: false });
+    expect(parseProposalBody({ productos: [{ ml_id: 'MLC1', precio: 1 }] }, R)).toMatchObject({ ok: false, error: expect.stringMatching(/revisor/) });
+    expect(parseProposalBody({ revisor: 'zoe', productos: [{ ml_id: 'MLC1', precio: 1 }] }, R)).toMatchObject({ ok: false, error: expect.stringMatching(/zoe/) });
+    expect(parseProposalBody({ revisor: 'ana', productos: [] }, R)).toMatchObject({ ok: false, error: expect.stringMatching(/productos/) });
+    expect(parseProposalBody({ revisor: 'ana', productos: [{ precio: 1 }] }, R)).toMatchObject({ ok: false, error: expect.stringMatching(/ml_id/) });
+    const many = Array.from({ length: PROPOSAL_MAX + 1 }, () => ({ ml_id: 'MLC1', precio: 1 }));
+    expect(parseProposalBody({ revisor: 'ana', productos: many }, R)).toMatchObject({ ok: false, error: expect.stringMatching(/máximo/) });
   });
 });
