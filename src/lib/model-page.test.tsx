@@ -102,7 +102,7 @@ describe('productGroupJsonLd', () => {
   it('un ProductGroup con cada versión como variante, con la dirección de su ficha y su oferta', () => {
     const onSale = product();
     const paused = product({ is_active: false, inactive_since: '2026-10-16T00:00:00Z' });
-    const data = productGroupJsonLd(model, [onSale, paused], SITE, 'descripción');
+    const data = productGroupJsonLd(model, [onSale, paused], SITE, 'descripción')!;
 
     expect(data).toMatchObject({
       '@context': 'https://schema.org',
@@ -132,6 +132,14 @@ describe('productGroupJsonLd', () => {
     expect(data.hasVariant[1].offers).not.toHaveProperty('url');
     // Sin reseñas ni estrellas.
     expect(JSON.stringify(data)).not.toMatch(/aggregateRating|review/);
+  });
+
+  it('una versión a la venta sin precio de hoy no se declara; sin ninguna oferta no va el bloque (Search Console 01-12-2026)', () => {
+    const stale = product({ price_checked_at: ago(3 * 86_400_000) });
+    const fresh = product({ slug: 'fresca' });
+    const data = productGroupJsonLd(model, [stale, fresh], SITE, 'descripción');
+    expect(data?.hasVariant.map((v) => v.url)).toEqual([`${SITE}/producto/fresca`]);
+    expect(productGroupJsonLd(model, [stale], SITE, 'descripción')).toBeNull();
   });
 
   it('si cambia la capacidad, va como size; si nada cambia, sin variesBy', () => {

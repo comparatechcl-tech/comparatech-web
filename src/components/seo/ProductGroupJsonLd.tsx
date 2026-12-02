@@ -13,9 +13,15 @@ import { jsonLdString, productOffer } from '@/components/seo/ProductJsonLd';
  * como `size` (así lo usan las tiendas para el almacenamiento de un celular).
  * Las ediciones de una consola no tienen propiedad propia: van en el nombre.
  *
- * Sin reseñas ni estrellas, igual que la ficha.
+ * Sin reseñas ni estrellas, igual que la ficha. Y como en la ficha, una
+ * versión sin oferta (a la venta, pero con precio que no es de hoy) no se
+ * declara: un Product sin oferta es error para Google. Si ninguna versión
+ * tiene oferta, no va el bloque: null.
  */
-export function productGroupJsonLd(model: ModelDef, versions: Product[], siteUrl: string, description: string) {
+export function productGroupJsonLd(model: ModelDef, allVersions: Product[], siteUrl: string, description: string) {
+  const withOffer = allVersions.map((v) => ({ v, offer: productOffer(v) })).filter((x) => x.offer !== null);
+  if (withOffer.length === 0) return null;
+  const versions = withOffer.map((x) => x.v);
   const colors = new Set(versions.map((v) => versionColor(v.specs)?.toLowerCase()).filter(Boolean));
   const sizes = new Set(versions.map((v) => versionCapacity(v.specs)?.toLowerCase()).filter(Boolean));
   const variesBy = [
@@ -33,11 +39,9 @@ export function productGroupJsonLd(model: ModelDef, versions: Product[], siteUrl
     brand: { '@type': 'Brand', name: model.brand },
     productGroupID: model.slug,
     ...(variesBy.length > 0 ? { variesBy } : {}),
-    hasVariant: versions.map((v) => {
+    hasVariant: withOffer.map(({ v, offer }) => {
       const color = versionColor(v.specs);
       const size = versionCapacity(v.specs);
-      // Sin oferta si el precio no se revisó hoy (ver productOffer).
-      const offer = productOffer(v);
       return {
         '@type': 'Product',
         name: v.name,
@@ -48,7 +52,7 @@ export function productGroupJsonLd(model: ModelDef, versions: Product[], siteUrl
         ...(color && colors.size > 1 ? { color } : {}),
         ...(size && sizes.size > 1 ? { size } : {}),
         inProductGroupWithID: model.slug,
-        ...(offer ? { offers: offer } : {}),
+        offers: offer,
       };
     }),
   };
@@ -60,13 +64,13 @@ export function ProductGroupJsonLd(props: {
   siteUrl: string;
   description: string;
 }) {
+  const data = productGroupJsonLd(props.model, props.versions, props.siteUrl, props.description);
+  if (!data) return null;
   return (
     <script
       type="application/ld+json"
       // eslint-disable-next-line react/no-danger
-      dangerouslySetInnerHTML={{
-        __html: jsonLdString(productGroupJsonLd(props.model, props.versions, props.siteUrl, props.description)),
-      }}
+      dangerouslySetInnerHTML={{ __html: jsonLdString(data) }}
     />
   );
 }

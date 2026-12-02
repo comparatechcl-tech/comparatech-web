@@ -58,9 +58,16 @@ export function productOffer(product: Product) {
 /**
  * Dato estructurado de la ficha. Nunca aggregateRating ni review: no tenemos
  * reseñas propias, y copiar las de ML sería inventarlas.
+ *
+ * Sin oferta no va nada: Google exige que un Product traiga oferta, reseña o
+ * puntuación, y un Product pelado cuenta como error de "Fragmentos de
+ * producto" en Search Console (aviso del 01-12-2026, una semana después de
+ * dejar de declarar los precios que no son de hoy). La ficha sigue indexable
+ * con sus migas; el fragmento con precio vuelve cuando el precio se revisa.
  */
 export function ProductJsonLd({ product }: { product: Product }) {
   const offer = productOffer(product);
+  if (!offer) return null;
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -76,7 +83,7 @@ export function ProductJsonLd({ product }: { product: Product }) {
     // Google marca el dato estructurado como inválido si `brand.name` viene
     // vacío — mejor omitir la propiedad completa cuando no sabemos la marca.
     ...(product.brand?.trim() ? { brand: { '@type': 'Brand', name: product.brand } } : {}),
-    ...(offer ? { offers: offer } : {}),
+    offers: offer,
   };
 
   return (
