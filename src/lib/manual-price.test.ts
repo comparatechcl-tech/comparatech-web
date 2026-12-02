@@ -70,14 +70,14 @@ vi.mock('@/lib/supabase/server', () => {
   return { getSupabaseAdmin: () => ({ from }) };
 });
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
-vi.mock('@/lib/admin-auth', () => ({ requireAdmin: vi.fn(async () => 'cristopher') }));
+vi.mock('@/lib/admin-auth', () => ({ requirePriceReviewer: vi.fn(async () => 'cristopher') }));
 vi.mock('@/lib/admin-audit', () => ({ logAdminEvent: vi.fn(async () => {}) }));
 vi.mock('@/lib/indexnow', () => ({ notifyIndexNow: vi.fn(async () => ({ omitido: 'prueba' })) }));
 // lib/pricing importa la lectura de la configuración, que usa cache() de React.
 vi.mock('@/lib/settings', () => ({ readAffiliateSettings: vi.fn(async () => ({ directLinks: true })) }));
 
 import { revalidatePath, revalidateTag } from 'next/cache';
-import { requireAdmin } from '@/lib/admin-auth';
+import { requirePriceReviewer } from '@/lib/admin-auth';
 import { logAdminEvent } from '@/lib/admin-audit';
 import { notifyIndexNow } from '@/lib/indexnow';
 import { markUnavailable, saveManualPrice, undoManualPrice } from '@/app/admin/precios/actions';
@@ -451,8 +451,8 @@ describe('saveManualPrice', () => {
     db.ops = [];
     db.failUpdate = false;
     db.audit = [];
-    vi.mocked(requireAdmin).mockReset();
-    vi.mocked(requireAdmin).mockResolvedValue('cristopher');
+    vi.mocked(requirePriceReviewer).mockReset();
+    vi.mocked(requirePriceReviewer).mockResolvedValue('cristopher');
     vi.mocked(logAdminEvent).mockClear();
     vi.mocked(notifyIndexNow).mockClear();
     vi.mocked(revalidatePath).mockClear();
@@ -551,7 +551,7 @@ describe('saveManualPrice', () => {
   });
 
   it('sin sesión de admin no lee ni escribe', async () => {
-    vi.mocked(requireAdmin).mockRejectedValue(new Error('No autorizado'));
+    vi.mocked(requirePriceReviewer).mockRejectedValue(new Error('No autorizado'));
     await expect(saveManualPrice(ID, '545337', '')).rejects.toThrow('No autorizado');
     await expect(markUnavailable(ID)).rejects.toThrow('No autorizado');
     expect(db.ops).toHaveLength(0);
@@ -702,8 +702,8 @@ describe('undoManualPrice', () => {
     db.history = [{ id: 1 }];
     db.ops = [];
     db.failUpdate = false;
-    vi.mocked(requireAdmin).mockReset();
-    vi.mocked(requireAdmin).mockResolvedValue('cristopher');
+    vi.mocked(requirePriceReviewer).mockReset();
+    vi.mocked(requirePriceReviewer).mockResolvedValue('cristopher');
     vi.mocked(logAdminEvent).mockClear();
     vi.mocked(notifyIndexNow).mockClear();
     vi.mocked(revalidatePath).mockClear();
@@ -787,7 +787,7 @@ describe('undoManualPrice', () => {
     db.product = null;
     expect(await undoManualPrice(ID)).toEqual({ ok: false, error: 'Ese producto ya no existe.' });
     db.ops = [];
-    vi.mocked(requireAdmin).mockRejectedValue(new Error('No autorizado'));
+    vi.mocked(requirePriceReviewer).mockRejectedValue(new Error('No autorizado'));
     await expect(undoManualPrice(ID)).rejects.toThrow('No autorizado');
     expect(db.ops).toHaveLength(0);
   });

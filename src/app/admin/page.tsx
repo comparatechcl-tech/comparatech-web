@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { readCandidateStats, readClickCounts } from '@/lib/admin-stats';
-import { countTodayPrices, readLastChannelPass, readTodaySocial } from '@/lib/admin-today';
+import { countTodayPrices, readLastChannelPass, readReviewersToday, readTodaySocial } from '@/lib/admin-today';
 import { chileDay } from '@/lib/social/carousel-url';
 import { readMetaConnection } from '@/lib/social/meta';
 import { REELS_PER_DAY } from '@/lib/social/meta-daily';
@@ -55,7 +55,7 @@ export default async function ResumenPage() {
   const now = new Date();
   const today = chileDay(now);
 
-  const [prices, candidates, clicks, channel, social, meta, youtube] = await Promise.all([
+  const [prices, candidates, clicks, channel, social, meta, youtube, reviewers] = await Promise.all([
     admin ? countTodayPrices(admin, now) : null,
     readCandidateStats(admin, now),
     readClickCounts(admin, now),
@@ -63,6 +63,7 @@ export default async function ResumenPage() {
     admin ? readTodaySocial(admin, now, today) : null,
     admin ? readMetaConnection(admin).catch(() => ({ connection: null })) : { connection: null },
     admin ? readYoutubeConnection(admin).catch(() => ({ connection: null })) : { connection: null },
+    admin ? readReviewersToday(admin, now) : null,
   ]);
 
   const pending = candidates.data?.porRevisar ?? null;
@@ -127,6 +128,19 @@ export default async function ResumenPage() {
           href="/admin/videos"
         />
       </section>
+
+      {/* Los revisores de precios (lib/admin-roles), si los hay: cuánto anotó cada uno hoy. */}
+      {reviewers && reviewers.length > 0 && (
+        <p className="mt-3 text-sm text-muted">
+          Revisores hoy:{' '}
+          {reviewers.map((r, i) => (
+            <span key={r.name}>
+              {i > 0 && ' · '}
+              {r.name} <strong className="text-fg">{num(r.count)}</strong>
+            </span>
+          ))}
+        </p>
+      )}
 
       {/* La rutina, en el orden del día. */}
       <section className="mt-6 flex flex-col gap-2" aria-label="Rutina del día">

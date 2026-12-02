@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getReviewerNames } from '@/lib/admin-roles';
 import { CHANNEL_JOB } from '@/lib/channel-sync';
+import { startOfChileDay } from '@/lib/clicks';
 import { CHANNEL_PRICE_SOURCE, MANUAL_PRICE_SOURCE, PRICE_TODAY_MS } from '@/lib/price-freshness';
 import { META_DAILY_KEY, reelsOfDay, type DailyState } from '@/lib/social/meta-daily';
 import { readStoryAutoStatus, type StoryAutoStatus } from '@/lib/social/meta-story';
@@ -134,4 +136,31 @@ export async function readTodaySocial(admin: SupabaseClient, at: Date, today: nu
     }));
   const bad = reels.find((r) => r.instagram.status === 'error' && r.facebook.status === 'error');
   return { reels: out, failed: bad ? (bad.instagram.error ?? bad.facebook.error ?? 'falló') : null, story, coupons };
+}
+
+export interface ReviewerToday {
+  name: string;
+  /** Precios guardados a mano hoy por esa persona (Actividad: 'precio_manual'). */
+  count: number;
+}
+
+/**
+ * Cuántos precios anotó hoy cada revisor de ADMIN_REVISORES (lib/admin-roles),
+ * con 0 para quien no anotó nada. [] si no hay revisores configurados; null
+ * si no se pudo leer la actividad.
+ */
+export async function readReviewersToday(admin: SupabaseClient, now: Date): Promise<ReviewerToday[] | null> {
+  const reviewers = getReviewerNames();
+  if (reviewers.length === 0) return [];
+  const { data, error } = await admin
+    .from('admin_audit_log')
+    .select('actor')
+    .eq('action', 'precio_manual')
+    .in('actor', reviewers)
+    .gte('at', startOfChileDay(now).toISOString())
+    .limit(2000);
+  if (error || !Array.isArray(data)) return null;
+  const counts = new Map(reviewers.map((r) => [r, 0]));
+  for (const row of data as { actor: string }[]) counts.set(row.actor, (counts.get(row.actor) ?? 0) + 1);
+  return reviewers.map((name) => ({ name, count: counts.get(name) ?? 0 }));
 }

@@ -13,7 +13,7 @@
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
-import { requireAdmin } from '@/lib/admin-auth';
+import { requirePriceReviewer } from '@/lib/admin-auth';
 import { logAdminEvent } from '@/lib/admin-audit';
 import { notifyIndexNow } from '@/lib/indexnow';
 import { PRICED_COLUMNS, applyPricing, type PricedProduct, type PricingOutcome } from '@/lib/pricing';
@@ -120,7 +120,7 @@ export async function saveManualPrice(
   rawList: string,
   confirmed = false
 ): Promise<SavePriceResult> {
-  const actor = await requireAdmin();
+  const actor = await requirePriceReviewer();
   if (typeof productId !== 'string' || !UUID_RE.test(productId)) return { ok: false, error: 'Producto no válido.' };
 
   const admin = getSupabaseAdmin();
@@ -165,7 +165,7 @@ export async function saveManualPrice(
 
 /** El dueño abrió la ficha y el producto ya no se vende: queda en pausa. */
 export async function markUnavailable(productId: string): Promise<UnavailableResult> {
-  const actor = await requireAdmin();
+  const actor = await requirePriceReviewer();
   if (typeof productId !== 'string' || !UUID_RE.test(productId)) return { ok: false, error: 'Producto no válido.' };
 
   const admin = getSupabaseAdmin();
@@ -219,7 +219,7 @@ const NOTHING_TO_UNDO =
  * (canUndoManual): lo anotado en Actividad dice cómo estaba antes.
  */
 export async function undoManualPrice(productId: string): Promise<UndoResult> {
-  const actor = await requireAdmin();
+  const actor = await requirePriceReviewer();
   if (typeof productId !== 'string' || !UUID_RE.test(productId)) return { ok: false, error: 'Producto no válido.' };
 
   const admin = getSupabaseAdmin();

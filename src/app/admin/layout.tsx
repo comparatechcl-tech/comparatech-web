@@ -7,7 +7,10 @@ import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { readAffiliateSettings } from '@/lib/settings';
 import { readAttributionStatus } from '@/lib/admin-settings';
 import { countPendingModels } from '@/lib/candidate-queue';
+import { adminIdentity } from '@/lib/admin-auth';
+import { REVIEWER_HOME } from '@/lib/admin-roles';
 import { AdminTabs } from './AdminTabs';
+import { logout } from './entrar/actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +33,29 @@ export const metadata: Metadata = {
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   // La página de entrada es pública: sin pestañas ni contadores (que dicen cuánto hay por hacer).
   if ((await headers()).get(LOGIN_PAGE_HEADER) === '1') return <div>{children}</div>;
+
+  // Un revisor (lib/admin-roles) solo ve Precios: una barra con su nombre y Salir, sin pestañas ni contadores.
+  const who = await adminIdentity();
+  if (who?.role === 'revisor') {
+    return (
+      <div>
+        <div className="sticky top-0 z-50 border-b border-border bg-surface">
+          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4">
+            <Link href={REVIEWER_HOME} className="border-b-2 border-accent py-3 text-sm font-medium text-fg">
+              Precios
+            </Link>
+            <form action={logout} className="flex items-center gap-3 text-sm text-muted">
+              <span className="truncate">{who.name}</span>
+              <button type="submit" className="min-h-11 px-1 font-medium hover:text-fg">
+                Salir
+              </button>
+            </form>
+          </div>
+        </div>
+        {children}
+      </div>
+    );
+  }
 
   const admin = getSupabaseAdmin();
 

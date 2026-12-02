@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkBasicAuth, getAdminCredentials } from '@/lib/basic-auth';
 import { LOGIN_PAGE_HEADER, LOGIN_PATH, SESSION_COOKIE, verifySession } from '@/lib/admin-session';
+import { REVIEWER_HOME, adminRole, reviewerMayOpen } from '@/lib/admin-roles';
 
 /**
  * Protege /admin, una clave por persona (ADMIN_USERS). Se entra de dos formas:
@@ -17,6 +18,10 @@ import { LOGIN_PAGE_HEADER, LOGIN_PATH, SESSION_COOKIE, verifySession } from '@/
  *
  * Las acciones del admin vuelven a verificar por su cuenta (requireAdmin):
  * este middleware solo cubre las páginas.
+ *
+ * Roles (lib/admin-roles): un revisor solo abre Precios. Si pide otra página
+ * del admin, se lo manda a Precios; si es un pedido que no es una página
+ * (una acción, un dato), responde 403.
  */
 
 // Ni en un iframe, ni en Google, ni en el caché de un proxy: la respuesta
@@ -47,11 +52,17 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next({ request: { headers } });
   }
 
-  if (checkBasicAuth(req.headers.get('authorization'))) {
-    return NextResponse.next();
-  }
-  if (await verifySession(req.cookies.get(SESSION_COOKIE)?.value)) {
-    return NextResponse.next();
+  const who = checkBasicAuth(req.headers.get('authorization')) ?? (await verifySession(req.cookies.get(SESSION_COOKIE)?.value));
+  if (who) {
+    if (adminRole(who) === 'admin' || reviewerMayOpen(pathname)) return NextResponse.next();
+    const wantsPage = req.method === 'GET' && (req.headers.get('accept') ?? '').includes('text/html');
+    if (wantsPage) {
+      const url = req.nextUrl.clone();
+      url.pathname = REVIEWER_HOME;
+      url.search = '';
+      return NextResponse.redirect(url, { headers: PRIVATE_HEADERS });
+    }
+    return new NextResponse('Solo la página Precios', { status: 403, headers: PRIVATE_HEADERS });
   }
 
   // Una visita del navegador (pide HTML, no una acción ni un dato) va a la

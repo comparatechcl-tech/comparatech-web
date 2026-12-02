@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
+import { adminIdentity } from '@/lib/admin-auth';
+import { assignedReviewer, chileDayIndex, getReviewerNames } from '@/lib/admin-roles';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { CLICK_DAYS, readClickCounts } from '@/lib/click-counts';
 import { startOfChileDay } from '@/lib/clicks';
@@ -61,6 +63,17 @@ async function countValidatedToday(admin: SupabaseClient, now: Date): Promise<nu
   return error ? null : (count ?? 0);
 }
 
+/** Cuántos precios guardó hoy una persona (Actividad: 'precio_manual'). null si no se pudo contar. */
+async function countValidatedTodayBy(admin: SupabaseClient, actor: string, now: Date): Promise<number | null> {
+  const { count, error } = await admin
+    .from('admin_audit_log')
+    .select('id', { count: 'exact', head: true })
+    .eq('action', 'precio_manual')
+    .eq('actor', actor)
+    .gte('at', startOfChileDay(now).toISOString());
+  return error ? null : (count ?? 0);
+}
+
 /**
  * Precios de hoy: los productos que más se abren en Mercado Libre desde el
  * sitio, para que el dueño revise su precio a mano cuando tenga un rato
@@ -68,6 +81,10 @@ async function countValidatedToday(admin: SupabaseClient, now: Date): Promise<nu
  * la aplicación: esta es la única forma de que un producto vuelva a mostrar
  * el precio de hoy. No es una tarea diaria: lo que no se revisa sigue con el
  * precio de su última revisión y su fecha.
+ *
+ * Desde el 02-12-2026 también la usan los revisores (lib/admin-roles): cada
+ * uno ve solo la parte de la lista que le toca hoy, sin los productos en
+ * pausa, y cuenta sus propios precios.
  */
 export default async function PreciosPage({ searchParams }: { searchParams: Promise<{ ver?: string; pausa?: string }> }) {
   const sp = await searchParams;
@@ -75,7 +92,11 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
   const shown = Number.isFinite(wanted) && wanted > PAGE ? Math.min(Math.floor(wanted), MAX_SHOWN) : PAGE;
   // Dos listas: lo que está a la venta (la de siempre) y lo que está en pausa (?pausa=1). En pausa casi
   // siempre sigue sin vendedores y Mercado Libre abre la ficha sin precio: mezclados, quitaban tiempo.
-  const onlyPaused = sp.pausa === '1';
+  const who = await adminIdentity();
+  const reviewer = who?.role === 'revisor' ? who.name : null;
+  const reviewers = getReviewerNames();
+  // Un revisor no ve la lista en pausa: esos productos casi siempre siguen sin vendedores y los decide el dueño.
+  const onlyPaused = sp.pausa === '1' && !reviewer;
   const pageHref = (ver: number) => `/admin/precios?${onlyPaused ? 'pausa=1&' : ''}ver=${ver}`;
   const now = new Date();
   const admin = getSupabaseAdmin();
@@ -91,12 +112,18 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
     .sort((a, b) => b[1].month - a[1].month)
     .slice(0, MAX_CLICKED)
     .map(([id]) => id);
-  const [products, validatedToday] = await Promise.all([readProducts(admin, clickedIds), countValidatedToday(admin, now)]);
+  const [products, validatedToday] = await Promise.all([
+    readProducts(admin, clickedIds),
+    reviewer ? countValidatedTodayBy(admin, reviewer, now) : countValidatedToday(admin, now),
+  ]);
 
   const nowMs = now.getTime();
+  const dayIndex = chileDayIndex(now);
   const ranked = rankForValidation(products.rows, clicks.counts)
     .filter((r) => canValidateByHand(r.row))
-    .filter((r) => (onlyPaused ? !r.row.is_active : r.row.is_active));
+    .filter((r) => (onlyPaused ? !r.row.is_active : r.row.is_active))
+    // La parte de este revisor (por id de producto y día: estable todo el día, rota a medianoche).
+    .filter((r) => !reviewer || assignedReviewer(r.row.id, dayIndex, reviewers) === reviewer);
   // Arriba lo que falta revisar; lo ya revisado (hoy, o esta semana si está en pausa) va aparte, al final, con
   // lo último que se revisó primero: ahí está el botón de deshacer.
   const pending = ranked.filter((r) => !reviewedRecently(r.row, nowMs));
@@ -130,6 +157,11 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
   return (
     <main className="mx-auto max-w-4xl px-4 py-8 sm:py-10">
       <h1 className="font-heading text-2xl font-bold text-fg">{onlyPaused ? 'Precios de hoy: productos en pausa' : 'Precios de hoy'}</h1>
+      {reviewer && (
+        <p className="mt-2 text-sm text-muted">
+          Hola, {reviewer}. Esta es tu parte de hoy{reviewers.length > 1 ? `: la lista se reparte entre ${reviewers.length} personas y cambia cada día` : ''}.
+        </p>
+      )}
       {onlyPaused && (
         <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm text-fg">
           <p>
@@ -150,6 +182,7 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
         toca <strong className="text-fg">Guardar precio de hoy</strong>. Queda como precio de hoy por 24 horas; lo que
         no revises sigue con el precio de su última revisión, con su fecha.
         {!onlyPaused && ' Van primero los que más se abren hacia Mercado Libre; lo que ya revisaste hoy queda al final.'}
+        {!reviewer && reviewers.length > 0 && ` Hoy la lista está repartida entre ${reviewers.join(', ')}; tú ves la lista completa.`}
       </p>
 
       {/* El detalle, plegado: después de la primera vez ya se sabe (auditoría del 30-11-2026). */}
@@ -191,7 +224,7 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
           </>
         )}
       </p>
-      {!onlyPaused && (
+      {!onlyPaused && !reviewer && (
         <p className="mt-2 text-sm text-muted">
           Durante las 6 horas siguientes, lo que revises puede salir solo en el reel y en la historia del día (en la
           media hora siguiente, de 9:00 a 21:00, hasta 3 reels con 90 minutos entre uno y otro), y aparece en{' '}
@@ -219,7 +252,9 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
         emptyText={
           onlyPaused
             ? `No hay productos en pausa entre los que se abrieron en los últimos ${CLICK_DAYS} días.`
-            : `No hay productos con clics en los últimos ${CLICK_DAYS} días.`
+            : reviewer
+              ? 'Tu parte de hoy está lista: no queda nada por revisar.'
+              : `No hay productos con clics en los últimos ${CLICK_DAYS} días.`
         }
       />
 
@@ -232,12 +267,14 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
             Ver {Math.min(PAGE, MAX_SHOWN - shown, pending.length - shown)} más
           </Link>
         )}
-        <Link
-          href={onlyPaused ? '/admin/precios' : '/admin/precios?pausa=1'}
-          className="inline-flex min-h-11 items-center rounded-md border border-border px-4 text-sm font-medium text-muted hover:border-accent hover:text-fg"
-        >
-          {onlyPaused ? 'Volver a los productos a la venta' : 'Ver los productos en pausa'}
-        </Link>
+        {!reviewer && (
+          <Link
+            href={onlyPaused ? '/admin/precios' : '/admin/precios?pausa=1'}
+            className="inline-flex min-h-11 items-center rounded-md border border-border px-4 text-sm font-medium text-muted hover:border-accent hover:text-fg"
+          >
+            {onlyPaused ? 'Volver a los productos a la venta' : 'Ver los productos en pausa'}
+          </Link>
+        )}
       </p>
     </main>
   );
