@@ -194,6 +194,8 @@ describe('syncChannel', () => {
         mlId: 'MLC50000001',
         deal: expect.objectContaining({ name: 'Auriculares inalámbricos Pulse Elite Sony', price: 109_990 }),
         postedAt: '2026-11-25T21:01:13.000Z',
+        // El aviso no habla de ninguna ocasión.
+        occasion: null,
       },
       CHANNEL_ACTOR
     );
@@ -237,6 +239,15 @@ describe('syncChannel', () => {
     const hand = await processNotices(admin, [{ id: 0, postedAt: NOW.toISOString(), text: DEALS_TEXT }], { now: NOW.getTime(), write: true, actor: 'dueño' }, { resolve: d.resolve, apply: d.apply });
     expect(hand.missing[0].cola).toBeUndefined();
     expect(queue).not.toHaveBeenCalled();
+  });
+
+  it('un aviso que habla de regalos de Navidad guarda esa ocasión con el precio (03-12-2026)', async () => {
+    const { admin } = fakeAdmin([ps5({ price: 729_990 })]);
+    const { d, applied } = deps([]);
+    const text = `Si buscas armar historias enfocadas en *regalos de Navidad o compras de vacaciones*:\n\n${DEALS_TEXT}`;
+    const result = await processNotices(admin, [{ id: 0, postedAt: NOW.toISOString(), text }], { now: NOW.getTime(), write: true, actor: 'dueño' }, d);
+    expect(result.saved).toBe(1);
+    expect(applied[0].patch.offer_info).toEqual({ ...CHANNEL_OFFER_INFO, occasion: 'navidad' });
   });
 
   it('mismo precio y sin tachado: solo queda la hora del aviso', async () => {

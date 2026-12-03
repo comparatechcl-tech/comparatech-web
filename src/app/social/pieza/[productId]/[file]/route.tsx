@@ -36,6 +36,8 @@ function refuse(message: string, status: number): Response {
 interface PieceRow {
   name: string;
   brand: string | null;
+  /** Solo se mira `occasion`: la ocasión que guardó el canal con el precio (lib/content/occasion). */
+  offer_info: { occasion?: unknown } | null;
   image_url: string;
   is_active: boolean;
   ml_domain_id: string | null;
@@ -66,7 +68,7 @@ async function draw(s: PieceSnapshot): Promise<Drawn> {
   if (!supabase) return { error: 'No disponible', status: 503 };
   const { data, error } = await supabase
     .from('products')
-    .select('name, brand, image_url, is_active, ml_domain_id, specs')
+    .select('name, brand, image_url, is_active, ml_domain_id, specs, offer_info')
     .eq('id', s.productId)
     .maybeSingle();
   if (error) return { error: 'No disponible', status: 502 };
@@ -87,7 +89,9 @@ async function draw(s: PieceSnapshot): Promise<Drawn> {
     original_price: s.listPrice > 0 ? s.listPrice : null,
     image_url: row.image_url,
     price_checked_at: s.checkedAt > 0 ? new Date(s.checkedAt * 1000).toISOString() : null,
-    offer_info: { free_shipping: s.freeShipping, is_full: s.full },
+    // El envío viene firmado en la dirección; la ocasión se lee de la base al dibujar, como el nombre y la
+    // marca: si el precio del canal ya no es el de hoy, la plantilla no la escribe (lib/content/occasion).
+    offer_info: { free_shipping: s.freeShipping, is_full: s.full, occasion: row.offer_info?.occasion },
   };
 
   try {

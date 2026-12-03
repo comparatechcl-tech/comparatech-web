@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHANNEL_OFFER_INFO, channelPriceDecision, noticePrice, type ChannelProduct } from './channel-price';
+import { CHANNEL_OFFER_INFO, channelOfferInfo, channelPriceDecision, noticePrice, type ChannelProduct } from './channel-price';
 import { isManualPrice, priceOnlyKnown, priceState } from './price-freshness';
 
 const POSTED = '2026-11-25T21:01:13+00:00'; // 18:01 de Chile
@@ -89,6 +89,16 @@ describe('channelPriceDecision', () => {
     expect(isManualPrice({ offer_info: decision.outcome.patch.offer_info })).toBe(false);
     // Con esa hora el sitio lo muestra como precio de hoy.
     expect(priceState(decision.postedAt, NOW)).toBe('hoy');
+  });
+
+  it('con ocasión del aviso, la guarda junto a la marca del canal; sin ella, el offer_info de siempre', () => {
+    const navidad = channelPriceDecision(product(), plain(709_990), POSTED, NOW, 'navidad');
+    if (!navidad.ok) throw new Error(navidad.reason);
+    expect(navidad.outcome.patch.offer_info).toEqual({ ...CHANNEL_OFFER_INFO, occasion: 'navidad' });
+    expect(channelOfferInfo('vacaciones')).toEqual({ ...CHANNEL_OFFER_INFO, occasion: 'vacaciones' });
+    expect(channelOfferInfo(null)).toBe(CHANNEL_OFFER_INFO);
+    // Sigue siendo un precio del canal: sin vendedor, envío ni garantía.
+    expect(priceOnlyKnown({ offer_info: navidad.outcome.patch.offer_info })).toBe(true);
   });
 
   it('precio distinto: cambia y va al historial con la hora del aviso', () => {

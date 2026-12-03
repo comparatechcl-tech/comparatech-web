@@ -11,6 +11,7 @@
  */
 
 import { normalizeName } from '@/lib/text';
+import { OCCASION_EMOJI, OCCASION_LABEL, occasionOf } from '@/lib/content/occasion';
 import { socialProductName } from '@/lib/content/social-name';
 import { domainLabel } from '@/lib/product-types';
 import { FORBIDDEN_WORDS } from '@/lib/social/interest-tables';
@@ -28,7 +29,8 @@ export interface CaptionProduct {
   price_checked_at: string | null;
   seller_reputation?: string | null;
   seller_sales_count?: number | null;
-  offer_info?: { free_shipping?: boolean | null; is_full?: boolean | null } | null;
+  /** `occasion`: la ocasión que guardó el canal con el precio (lib/content/occasion); el texto la usa mientras el precio es de hoy. */
+  offer_info?: { free_shipping?: boolean | null; is_full?: boolean | null; occasion?: unknown } | null;
   /** Para el nombre en redes (lib/content/social-name): tipo, marca y modelo cuando el nombre parte con un código. */
   brand?: string | null;
   ml_domain_id?: string | null;
@@ -281,8 +283,15 @@ export function productPageUrl(siteUrl: string, slug: string, channel: CaptionCh
   return `${siteUrl.replace(/\/+$/, '')}/producto/${slug}?src=${channel}`;
 }
 
+/** "🎁 Regalo de Navidad", si el canal guardó esa ocasión con el precio de hoy; si no, null. */
+function occasionHook(product: CaptionProduct, now: Date): string | null {
+  const occasion = occasionOf(product, now);
+  return occasion ? `${OCCASION_EMOJI[occasion]} ${OCCASION_LABEL[occasion]}` : null;
+}
+
 export function buildCaption(product: CaptionProduct, channel: CaptionChannel, opts: CaptionOptions): string {
-  const lines: string[] = [pickHook(product, opts.now), socialProductName(product), priceLine(product)];
+  // Con ocasión del canal, el gancho es ella ("🎁 Regalo de Navidad"): es la pista que dio Mercado Libre.
+  const lines: string[] = [occasionHook(product, opts.now) ?? pickHook(product, opts.now), socialProductName(product), priceLine(product)];
   if (product.offer_info?.free_shipping === true) lines.push('🚚 Envío gratis');
   lines.push(priceCheckedLine(product.price_checked_at));
   lines.push('');
@@ -457,9 +466,15 @@ export const REEL_SHARE_LINE = '📩 Mándaselo a quien lo esté buscando.';
  * de descuento"). Después la cifra tachada como "sin descuento $X", el envío,
  * la hora del precio, el pedido de mandarlo, dónde comprar y 4 hashtags.
  */
-export function buildReelCaption(product: CaptionProduct, channel: 'instagram' | 'tiktok', opts: Pick<CaptionOptions, 'siteUrl'>): string {
+export function buildReelCaption(
+  product: CaptionProduct,
+  channel: 'instagram' | 'tiktok',
+  opts: Pick<CaptionOptions, 'siteUrl'> & { now?: Date }
+): string {
   const discount = captionDiscount(product);
-  const lead = discount >= OFFER_HOOK_MIN_DISCOUNT ? '🔥' : '👀';
+  // Con ocasión del canal, la primera línea parte con ella: "🎁 Regalo de Navidad: Lattafa Yara a $28.900".
+  const occasion = occasionOf(product, opts.now ?? new Date());
+  const lead = occasion ? `${OCCASION_EMOJI[occasion]} ${OCCASION_LABEL[occasion]}:` : discount >= OFFER_HOOK_MIN_DISCOUNT ? '🔥' : '👀';
   const lines = [`${lead} ${socialProductName(product)} a ${formatPrice(product.price)}${discount > 0 ? `, ${discountPhrase(discount)}` : ''}`];
   if (discount > 0 && product.original_price) lines.push(`💰 Sin descuento ${formatPrice(product.original_price)}`);
   if (product.offer_info?.free_shipping === true) lines.push('🚚 Envío gratis');
@@ -480,9 +495,9 @@ export function buildReelCaption(product: CaptionProduct, channel: 'instagram' |
  * link. Todos dicen dónde está el link en el perfil y, con `siteUrl`, el
  * nombre del sitio, y conservan la hora en que se revisó el precio.
  */
-export function buildVideoTexts(product: CaptionProduct, _now: Date, siteUrl = ''): VideoTexts {
-  const instagram = buildReelCaption(product, 'instagram', { siteUrl });
-  const tiktok = buildReelCaption(product, 'tiktok', { siteUrl });
+export function buildVideoTexts(product: CaptionProduct, now: Date, siteUrl = ''): VideoTexts {
+  const instagram = buildReelCaption(product, 'instagram', { siteUrl, now });
+  const tiktok = buildReelCaption(product, 'tiktok', { siteUrl, now });
   return {
     instagram,
     tiktok,

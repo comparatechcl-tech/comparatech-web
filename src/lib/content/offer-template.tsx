@@ -31,6 +31,7 @@
 import { socialProductName } from '@/lib/content/social-name';
 import { captionDiscount, chileDateTime, formatPrice } from '@/lib/content/captions';
 import { christmasRibbon, snowFor, type OfferTheme } from '@/lib/content/christmas';
+import { occasionLabelOf } from '@/lib/content/occasion';
 import { CHRISTMAS_BOW_PNG, CHRISTMAS_CORNER_PNG, CHRISTMAS_HAT_PNG, CHRISTMAS_SANTA_PNG } from '@/lib/content/christmas-art';
 import type { OgProduct } from '@/lib/content/og-template';
 
@@ -259,6 +260,10 @@ export function OfferTemplate({
   const hasList = discount > 0 && !!product.original_price;
   const checked = noPrice ? null : chileDateTime(product.price_checked_at);
   const brand = product.brand?.trim();
+  // Encima del nombre va la marca y, si el canal guardó una ocasión con el precio de hoy, la ocasión antes
+  // ("REGALO DE NAVIDAD · LATTAFA"). Sin precio no se dice: la ocasión acompañaba a un precio que ya no se muestra.
+  const occasion = noPrice ? null : occasionLabelOf(product, at);
+  const kicker = occasion ? (brand ? `${occasion} · ${brand}` : occasion) : brand;
   const freeShipping = !noPrice && product.offer_info?.free_shipping === true;
   const full = !noPrice && product.offer_info?.is_full === true;
   const hasChips = freeShipping || full;
@@ -269,7 +274,7 @@ export function OfferTemplate({
   const name = short.length < socialProductName(product, { max: 200, withBrand: !brand }).length ? `${short}…` : short;
   const title = fitName(name);
   const nameStyle = { fontSize: title.size, fontWeight: 600, lineHeight: `${title.line}px`, letterSpacing: NAME_SPACING };
-  const titleH = (brand ? KICKER_H : 0) + (title.rows ? title.rows.length : 2) * title.line;
+  const titleH = (kicker ? KICKER_H : 0) + (title.rows ? title.rows.length : 2) * title.line;
 
   // Precio: las cifras lo más grandes que quepan en el panel, con tope. El "$" va a la mitad del tamaño
   // (0,39 em = su ancho más la separación).
@@ -387,9 +392,9 @@ export function OfferTemplate({
 
       {/* Marca del producto y nombre */}
       <div style={{ display: 'flex', flexDirection: 'column', height: titleH, marginTop: titleGap, marginBottom: CARD_GAP, flexShrink: 0 }}>
-        {brand ? (
+        {kicker ? (
           <div style={{ display: 'block', height: KICKER_H, fontSize: 30, fontWeight: 800, lineHeight: '34px', color: COLORS.cyan, textTransform: 'uppercase', letterSpacing: 5, lineClamp: 1 }}>
-            {brand}
+            {kicker}
           </div>
         ) : null}
         {title.rows ? (

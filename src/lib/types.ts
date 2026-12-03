@@ -1,3 +1,5 @@
+import type { NoticeOccasion } from '@/lib/content/occasion';
+
 export type SellerReputation = 'verde' | 'amarillo' | 'naranja' | 'rojo';
 export type RrssStatus = 'sin_usar' | 'seleccionado' | 'publicado';
 
@@ -30,6 +32,12 @@ export interface OfferInfo {
    * (lib/channel-price). Tampoco se sabe nada más de la oferta.
    */
   source?: 'manual' | 'canal';
+  /**
+   * Solo con source 'canal': la ocasión que nombraba el aviso ("regalos de
+   * Navidad"). La historia y el reel la usan mientras el precio es el de hoy
+   * (lib/content/occasion).
+   */
+  occasion?: NoticeOccasion;
 }
 
 export interface Product {

@@ -131,6 +131,17 @@ describe('la historia sin precio ("¿A cuánto está hoy?")', () => {
       .replace(/\s+/g, ' ')
       .trim();
 
+  it('con la ocasión que guardó el canal, la escribe sobre el nombre junto a la marca mientras el precio es de hoy (03-12-2026)', () => {
+    const navidad = product({ offer_info: { free_shipping: false, is_full: false, occasion: 'navidad' } });
+    const at = new Date('2026-10-12T15:00:00.000Z');
+    expect(read(<OfferTemplate product={navidad} photo={null} format="story" at={at} />)).toContain('Regalo de Navidad · JBL');
+    expect(read(<OfferTemplate product={{ ...navidad, brand: null }} photo={null} format="story" at={at} />)).toContain('Regalo de Navidad');
+    // Sin precio no se dice nada de la ocasión; un día después, tampoco.
+    expect(read(<OfferTemplate product={navidad} photo={null} format="story" at={at} noPrice />)).not.toContain('Regalo de Navidad');
+    expect(read(<OfferTemplate product={navidad} photo={null} format="story" at={new Date('2026-10-13T15:00:00.000Z')} />)).not.toContain('Navidad ·');
+    expect(read(<OfferTemplate product={product()} photo={null} format="story" at={at} />)).not.toContain('Regalo');
+  });
+
   const samples = [
     product(),
     product({ name: `${'Notebook Gamer Pantalla 144 Hz '.repeat(3)}Windows 11 Home`, price: 12_345_678, original_price: 19_999_990 }),

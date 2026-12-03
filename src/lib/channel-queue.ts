@@ -2,7 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { logAdminEvent } from '@/lib/admin-audit';
 import { approveCandidateCore } from '@/lib/candidate-approve';
 import { directLinksUsable } from '@/lib/admin-settings';
-import { noticePrice } from '@/lib/channel-price';
+import { CHANNEL_OFFER_INFO, channelOfferInfo, noticePrice } from '@/lib/channel-price';
+import type { NoticeOccasion } from '@/lib/content/occasion';
 import { inspectCatalogProduct, saveManualCandidate } from '@/lib/manual-add';
 import { getMlToken, mlTokenError } from '@/lib/ml-enrichment';
 import { minCommissionFromEnv } from '@/lib/prospect-filter';
@@ -45,6 +46,8 @@ export interface QueueItem {
   deal: NoticeDeal;
   /** Cuándo salió el aviso: queda como la hora en que se vio el precio. */
   postedAt: string;
+  /** La ocasión que nombraba el aviso (lib/content/occasion), para el texto de la historia y el reel. */
+  occasion?: NoticeOccasion | null;
 }
 
 export interface QueueResult {
@@ -124,6 +127,14 @@ export async function queueChannelCandidate(admin: SupabaseClient, item: QueueIt
     // Publicar al tiro, como "Agregar y publicar". Si falla, queda en la cola: no se pierde nada.
     const approved = await approveCandidateCore(admin, saved.id, '', actor);
     if (!approved.ok) return { outcome: 'en_cola', detail: approved.error };
+    // La aprobación deja el offer_info del canal; la ocasión del aviso va aparte, solo si la hay.
+    if (item.occasion) {
+      await admin
+        .from('products')
+        .update({ offer_info: channelOfferInfo(item.occasion) })
+        .eq('ml_product_id', item.mlId)
+        .contains('offer_info', { source: CHANNEL_OFFER_INFO.source });
+    }
     return { outcome: approved.outcome === 'en_pausa' ? 'en_pausa' : 'publicado' };
   } catch (err) {
     return { outcome: 'error', detail: err instanceof Error ? err.message.slice(0, 200) : 'error desconocido' };

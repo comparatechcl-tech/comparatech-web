@@ -5,6 +5,7 @@ import { channelPriceDecision, type ChannelSkip } from '@/lib/channel-price';
 import { formatCLP } from '@/lib/format';
 import { PRICED_COLUMNS, applyPricing, type PricedProduct, type PricingOutcome } from '@/lib/pricing';
 import { resolveShortLink, type ShortLinkResult } from '@/lib/short-links';
+import { noticeOccasion, type NoticeOccasion } from '@/lib/content/occasion';
 import { parseDealNotice, type NoticeDeal } from '@/lib/social/deal-notice';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { isChannelName, readChannel, type ChannelPost, type ChannelRead } from '@/lib/telegram-channel';
@@ -198,6 +199,8 @@ interface Item {
   deal: NoticeDeal;
   mlId: string;
   detail: DealOutcome;
+  /** La ocasión que nombraba el aviso ("regalos de Navidad"), para el texto de la historia y el reel. */
+  occasion: NoticeOccasion | null;
 }
 
 /**
@@ -226,6 +229,8 @@ export async function processNotices(
     const parsed = parseDealNotice(notice.text);
     if (parsed.deals.length === 0) continue;
     products += parsed.deals.length;
+    // La pista editorial del aviso ("regalos de Navidad") acompaña al precio de cada producto.
+    const occasion = noticeOccasion(notice.text);
     // Un cupón suelto en el aviso, o un producto con condiciones, pone en duda todos sus precios.
     const conditional = parsed.coupons.length > 0 || parsed.deals.some((d) => d.conditional || d.coupon);
     for (const deal of parsed.deals) {
@@ -257,7 +262,7 @@ export async function processNotices(
         mlId = resolved.mlId;
         detail.mlId = mlId;
       }
-      items.push({ noticeId: notice.id, postedAt: notice.postedAt, deal, mlId, detail });
+      items.push({ noticeId: notice.id, postedAt: notice.postedAt, deal, mlId, detail, occasion });
     }
   }
 
@@ -290,12 +295,12 @@ export async function processNotices(
         // A Candidatos, de a pocos por pasada (una ficha de ML cada uno). En modo prueba solo se anota.
         if (opts.write && deps.queue && queued < MAX_QUEUE) {
           queued += 1;
-          entry.cola = await deps.queue(admin, { mlId: item.mlId, deal: item.deal, postedAt: item.postedAt }, opts.actor);
+          entry.cola = await deps.queue(admin, { mlId: item.mlId, deal: item.deal, postedAt: item.postedAt, occasion: item.occasion }, opts.actor);
         }
       }
       continue;
     }
-    const decision = channelPriceDecision(row, item.deal, item.postedAt, opts.now);
+    const decision = channelPriceDecision(row, item.deal, item.postedAt, opts.now, item.occasion);
     if (!decision.ok) {
       skip(item.detail, decision.reason);
       continue;

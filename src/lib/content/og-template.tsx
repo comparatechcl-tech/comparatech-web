@@ -53,7 +53,8 @@ export interface OgProduct {
   original_price: number | null;
   image_url: string;
   price_checked_at: string | null;
-  offer_info?: { free_shipping?: boolean | null; is_full?: boolean | null } | null;
+  /** `occasion`: la ocasión que guardó el canal con el precio (lib/content/occasion); la pieza la escribe sobre el nombre mientras el precio es de hoy. */
+  offer_info?: { free_shipping?: boolean | null; is_full?: boolean | null; occasion?: unknown } | null;
 }
 
 const COLORS = {

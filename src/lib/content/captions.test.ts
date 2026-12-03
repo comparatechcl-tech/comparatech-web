@@ -194,6 +194,23 @@ describe('buildVideoTexts', () => {
     expect(plain.instagram).not.toContain('Sin descuento');
   });
 
+  it('con la ocasión que guardó el canal, el reel y el post parten con ella mientras el precio es de hoy (03-12-2026)', () => {
+    const navidad = { ...base, offer_info: { free_shipping: false, is_full: false, source: 'canal', occasion: 'navidad' } };
+    const reel = buildVideoTexts(navidad, opts.now, 'https://www.comparatech.cl');
+    expect(reel.instagram.split('\n')[0]).toBe('🎁 Regalo de Navidad: Audífonos Bluetooth Inalámbricos Xyz Pro a $27.990, 60% de descuento');
+    expect(reel.tiktok.split('\n')[0]).toBe(reel.instagram.split('\n')[0]);
+    expect(reel.facebook).toContain('🎁 Regalo de Navidad:');
+    expect(buildCaption(navidad, 'instagram', opts).split('\n')[0]).toBe('🎁 Regalo de Navidad');
+    expect(hasForbiddenWord(reel.instagram)).toBe(false);
+
+    // Un día después el precio ya no es de hoy: el texto vuelve al de siempre.
+    const later = new Date('2026-10-06T18:00:00Z');
+    expect(buildVideoTexts(navidad, later).instagram.split('\n')[0]).toBe('🔥 Audífonos Bluetooth Inalámbricos Xyz Pro a $27.990, 60% de descuento');
+    expect(buildCaption(navidad, 'instagram', { ...opts, now: later }).split('\n')[0]).toBe(pickHook(navidad, later));
+    // Una ocasión desconocida no se escribe.
+    expect(buildVideoTexts({ ...navidad, offer_info: { occasion: 'cyber' } }, opts.now).instagram.split('\n')[0]).toMatch(/^🔥 /);
+  });
+
   it('Facebook dice lo mismo que Instagram, mandando al perfil, sin link para tocar', () => {
     expect(texts.facebook).not.toMatch(WEB_ADDRESS);
     expect(texts.facebook).toContain('🛒 Link de compra en nuestro perfil');

@@ -23,6 +23,7 @@
  * Puro: decide qué cambia. Quien lee el canal y escribe es lib/channel-sync.
  */
 
+import type { NoticeOccasion } from '@/lib/content/occasion';
 import { MANUAL_OFFER_INFO, canValidateByHand, manualPriceOutcome, type ManualPriceProduct } from '@/lib/manual-price';
 import { CHANNEL_PRICE_SOURCE } from '@/lib/price-freshness';
 import type { PricingOutcome } from '@/lib/pricing';
@@ -108,7 +109,9 @@ export function channelPriceDecision(
   product: ChannelProduct,
   deal: DealPrice,
   postedAt: string,
-  now: number = Date.now()
+  now: number = Date.now(),
+  /** La ocasión que nombraba el aviso (lib/content/occasion), para el texto de la historia y el reel. */
+  occasion: NoticeOccasion | null = null
 ): ChannelDecision {
   if (product.is_hidden || product.deleted_at || !canValidateByHand(product)) return { ok: false, reason: 'fuera_del_sitio' };
   if (!product.is_active) return { ok: false, reason: 'en_pausa' };
@@ -127,5 +130,10 @@ export function channelPriceDecision(
 
   const at = new Date(posted).toISOString();
   const outcome = manualPriceOutcome(product, read.value, at);
-  return { ok: true, outcome: { ...outcome, patch: { ...outcome.patch, offer_info: CHANNEL_OFFER_INFO } }, value: read.value, postedAt: at };
+  return { ok: true, outcome: { ...outcome, patch: { ...outcome.patch, offer_info: channelOfferInfo(occasion) } }, value: read.value, postedAt: at };
+}
+
+/** El offer_info de un precio del canal, con la ocasión del aviso si la hay. */
+export function channelOfferInfo(occasion: NoticeOccasion | null): OfferInfo {
+  return occasion ? { ...CHANNEL_OFFER_INFO, occasion } : CHANNEL_OFFER_INFO;
 }
