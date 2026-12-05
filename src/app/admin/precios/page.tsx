@@ -207,10 +207,10 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
         reviewedTitle={onlyPaused ? 'Revisados esta semana' : 'Ya revisados hoy'}
         emptyText={
           onlyPaused
-            ? `No hay productos en pausa entre los que se abrieron en los últimos ${CLICK_DAYS} días.`
+            ? 'No hay productos en pausa por revisar.'
             : reviewer
               ? 'Tu parte de hoy está lista: no queda nada por revisar.'
-              : `No hay productos con clics en los últimos ${CLICK_DAYS} días.`
+              : 'No queda nada por revisar: todo el sitio tiene precio de hoy.'
         }
       />
 

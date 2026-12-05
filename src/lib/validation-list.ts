@@ -1,24 +1,23 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { fetchAllRows } from '@/lib/admin-stats';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { readClickCounts } from '@/lib/click-counts';
 import { canValidateByHand, rankForValidation, type ValidationCandidate, type ValidationRow } from '@/lib/manual-price';
 
 /**
- * La lista de "Precios de hoy": los productos que más se abren hacia Mercado
- * Libre desde el sitio, en el orden en que conviene revisarlos a mano
- * (lib/manual-price: rankForValidation). La usan la página /admin/precios y
- * la salida para los revisores externos (app/api/revisores/productos), para
- * que las dos muestren exactamente la misma lista.
+ * La lista de "Precios de hoy": todo el catálogo visible, en el orden en que
+ * conviene revisarlo a mano (lib/manual-price: rankForValidation). Arriba lo
+ * que más se abre hacia Mercado Libre desde el sitio; después el resto, de lo
+ * que lleva más tiempo sin revisarse a lo más reciente. La usan la página
+ * /admin/precios y la salida para los revisores externos
+ * (app/api/revisores/productos), para que las dos muestren la misma lista.
+ *
+ * Hasta el 05-12-2026 la lista traía solo los productos con clics en los
+ * últimos 30 días (unos 160 de 1.200 a la venta): una vez revisados, los
+ * revisores se quedaban sin nada aunque el resto del sitio seguía con precio
+ * viejo. El dueño pidió que entre todo el sitio.
  */
-
-/**
- * Cuántos de los productos con clics se leen para ordenar: todos, con un tope
- * de sobra (a fines de noviembre de 2026 eran unos 200 en 30 días).
- */
-const MAX_CLICKED = 1000;
-/** Ids por consulta: viajan en la URL. */
-const ID_CHUNK = 100;
 
 type DbError = { code?: string; message: string } | null;
 
@@ -27,18 +26,22 @@ const BASE_COLUMNS =
 /** deleted_at es de la migración 0017: sin ella se lee sin él. */
 const FULL_COLUMNS = `${BASE_COLUMNS}, deleted_at`;
 
-async function readProducts(admin: SupabaseClient, ids: string[]): Promise<{ rows: ValidationRow[]; error: string | null }> {
-  const rows: ValidationRow[] = [];
-  for (let i = 0; i < ids.length; i += ID_CHUNK) {
-    const part = ids.slice(i, i + ID_CHUNK);
-    let read: { data: unknown; error: DbError } = await admin.from('products').select(FULL_COLUMNS).in('id', part);
-    if (read.error && isMissingSchemaError(read.error)) {
-      read = await admin.from('products').select(BASE_COLUMNS).in('id', part);
-    }
-    if (read.error) return { rows, error: read.error.message };
-    rows.push(...((read.data ?? []) as ValidationRow[]));
-  }
-  return { rows, error: null };
+/** Todo el catálogo que se puede mostrar, de a páginas (Supabase corta en 1.000 filas sin avisar). */
+async function readProducts(admin: SupabaseClient): Promise<{ rows: ValidationRow[]; error: string | null }> {
+  const read = (columns: string) =>
+    fetchAllRows<ValidationRow>(
+      (from, to) =>
+        admin
+          .from('products')
+          .select(columns)
+          .eq('is_hidden', false)
+          .not('ml_product_id', 'is', null)
+          .order('id', { ascending: true })
+          .range(from, to) as unknown as PromiseLike<{ data: unknown; error: DbError }>
+    );
+  let result = await read(FULL_COLUMNS);
+  if (result.error && isMissingSchemaError(result.error)) result = await read(BASE_COLUMNS);
+  return { rows: result.rows, error: result.error ? result.error.message : null };
 }
 
 export interface ValidationList {
@@ -51,14 +54,7 @@ export interface ValidationList {
 }
 
 export async function readValidationList(admin: SupabaseClient, now: Date): Promise<ValidationList> {
-  const clicks = await readClickCounts(admin, now);
-  // Todos los que tuvieron clics (con un tope de sobra): el orden depende también del precio, que está en el
-  // producto, y entre los más abiertos hay ocultos, eliminados y productos en pausa.
-  const clickedIds = [...clicks.counts.entries()]
-    .sort((a, b) => b[1].month - a[1].month)
-    .slice(0, MAX_CLICKED)
-    .map(([id]) => id);
-  const products = await readProducts(admin, clickedIds);
+  const [clicks, products] = await Promise.all([readClickCounts(admin, now), readProducts(admin)]);
   const ranked = rankForValidation(products.rows, clicks.counts).filter((r) => canValidateByHand(r.row));
   const totalClicks = [...clicks.counts.values()].reduce((sum, c) => sum + c.month, 0);
   return { ranked, totalClicks, clicksError: clicks.error, productsError: products.error };

@@ -35,9 +35,9 @@ Parámetros opcionales en la dirección:
 | `pendientes=1` | Deja fuera los productos que ya tienen precio de hoy (revisados en las últimas 24 horas, por quien sea). Con esto la lista siempre es lo que falta, aunque otra persona u otro computador haya revisado una parte. |
 | `en_pausa=1` | Agrega al final los productos en pausa (su ficha puede no mostrar precio). Sin él, los productos dados de baja no van. |
 
-La lista va en orden de prioridad: primero lo que más conviene revisar (lo que
-más se abre hacia Mercado Libre). Se arma al momento: pedirla una vez al día
-basta. Cada producto trae:
+La lista es todo el sitio, en orden de prioridad: primero lo que más conviene
+revisar (lo que más se abre hacia Mercado Libre) y después el resto, de lo que
+lleva más tiempo sin revisarse a lo más reciente. Se arma al momento. Cada producto trae:
 
 | Campo | Significado |
 |---|---|
