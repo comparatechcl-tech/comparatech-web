@@ -16,6 +16,8 @@ const ACTIONS: { value: string; label: string }[] = [
   { value: 'reverificar', label: 'Revisiones' },
   { value: 'precio_manual', label: 'Precios revisados a mano' },
   { value: 'precio_deshacer', label: 'Precios deshechos' },
+  { value: 'revisor_retenido', label: 'Retenidos de los revisores' },
+  { value: 'revisor_retenido_resuelto', label: 'Retenidos resueltos' },
   { value: 'precio_canal', label: 'Precios del canal de afiliados' },
   { value: 'videos_armar', label: 'Videos pedidos a mano' },
   { value: 'tienda_enlazar', label: 'Otras tiendas enlazadas' },
@@ -104,6 +106,17 @@ function describe(row: AdminEventRow): string {
       if (after?.a_la_venta === false) return `anotó que ya no se vende ${name}`;
       const price = typeof after?.precio === 'number' ? ` en ${formatCLP(after.precio)}` : '';
       return `revisó a mano el precio de ${name}${price}`;
+    }
+    // Lo que mandó un revisor externo y quedó para que lo mire el dueño (lib/reviewer-guard).
+    case 'revisor_retenido': {
+      const name = typeof after?.nombre === 'string' ? after.nombre : 'un producto';
+      if (after?.tipo === 'ya_no_se_vende') return `dejó retenido que ya no se vende ${name}`;
+      const price = typeof after?.precio === 'number' ? ` (${formatCLP(after.precio)})` : '';
+      return `dejó retenido un cambio grande de precio de ${name}${price}`;
+    }
+    case 'revisor_retenido_resuelto': {
+      const name = typeof after?.nombre === 'string' ? after.nombre : 'un producto';
+      return `${after?.decision === 'confirmado' ? 'confirmó' : 'descartó'} lo retenido de ${name}`;
     }
     // Un precio guardado a mano por error (un toque de más en el teléfono): el producto volvió a como estaba.
     case 'precio_deshacer': {

@@ -7,6 +7,7 @@ import { CLICK_DAYS } from '@/lib/click-counts';
 import { startOfChileDay } from '@/lib/clicks';
 import { pausedNote, reviewedRecently, type ValidationCandidate } from '@/lib/manual-price';
 import { readValidationList } from '@/lib/validation-list';
+import { readPendingHolds } from '@/lib/reviewer-holds-db';
 import { mlProductUrl } from '@/lib/ml-urls';
 import { MANUAL_PRICE_SOURCE, isManualPrice, priceState } from '@/lib/price-freshness';
 import { PriceList, type PriceItem } from './PriceList';
@@ -69,10 +70,13 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
     return <main className="mx-auto max-w-4xl px-4 py-8 text-sm text-red-400">Supabase admin no configurado.</main>;
   }
 
-  const [list, validatedToday] = await Promise.all([
+  const [list, validatedToday, holds] = await Promise.all([
     readValidationList(admin, now),
     reviewer ? countValidatedTodayBy(admin, reviewer, now) : countValidatedToday(admin, now),
+    // Lo retenido de los revisores externos (lib/reviewer-guard) lo ve solo el dueño.
+    who?.role === 'admin' ? readPendingHolds(admin, now.getTime()) : Promise.resolve({ holds: [], error: null }),
   ]);
+  const held = holds.holds.length;
 
   const nowMs = now.getTime();
   const dayIndex = chileDayIndex(now);
@@ -116,6 +120,16 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
       {reviewer && (
         <p className="mt-2 text-sm text-muted">
           Hola, {reviewer}. Esta es tu parte de hoy{reviewers.length > 1 ? `: la lista se reparte entre ${reviewers.length} personas y cambia cada día` : ''}.
+        </p>
+      )}
+      {held > 0 && (
+        <p className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm text-fg">
+          Los revisores dejaron <strong>{held}</strong> {held === 1 ? 'cosa retenida' : 'cosas retenidas'} para que la
+          mires (&quot;ya no se vende&quot; o cambios grandes de precio):{' '}
+          <Link href="/admin/precios/retenidos" className="font-medium text-accent hover:underline">
+            ver los retenidos
+          </Link>
+          .
         </p>
       )}
       {onlyPaused && (

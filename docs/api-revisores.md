@@ -157,13 +157,15 @@ Content-Type: application/json
 - Cada elemento lleva `id` (del sitio) o `ml_id` (`MLC…`), y:
   - `precio`: el precio que muestra la ficha, en pesos (número, o texto como
     `"17.990"`). Obligatorio salvo con `ya_no_se_vende`.
-  - `tachado`: el precio tachado que muestra la ficha, si muestra uno. Tiene que
-    ser mayor que `precio`.
+  - `tachado`: el precio tachado que muestra la ficha, si muestra uno. Si no es
+    mayor que `precio`, si es más de 3 veces `precio`, o si es más de 2,5 veces
+    y distinto del tachado ya guardado, no se guarda: el precio sí, sin tachado
+    (la respuesta trae `"tachado_descartado": true`).
   - `ya_no_se_vende: true`: la ficha no muestra ningún precio (solo "Productos
-    relacionados"). El producto queda en pausa en el sitio.
-  - `confirmar: true`: guardar aunque el cambio respecto del precio guardado sea
-    muy grande. Sin esto, un salto grande vuelve como `confirmar` y no se guarda
-    (casi siempre es un dígito de más o de menos).
+    relacionados"). Si el producto está a la venta, **no se pausa**: queda
+    `retenido` hasta que el dueño lo confirme. Si ya estaba en pausa, sigue así.
+  - `confirmar: true`: ya no hace falta. Un precio que cambió 40% o más respecto
+    del guardado queda `retenido` para el dueño, venga o no con `confirmar`.
 - Hasta 200 precios por llamada.
 
 La respuesta dice qué pasó con cada uno:
@@ -171,16 +173,18 @@ La respuesta dice qué pasó con cada uno:
 ```json
 {
   "revisor": "ana",
-  "guardados": 1, "en_pausa": 1, "confirmar": 1, "errores": 0,
+  "guardados": 1, "en_pausa": 0, "retenidos": 2, "confirmar": 0, "errores": 0,
   "resultados": [
-    { "estado": "guardado", "id": "0e69…", "precio": 16990, "tachado": 19990, "cambio": false, "volvio_al_sitio": false },
-    { "estado": "confirmar", "id": "…", "mensaje": "El precio nuevo es muy distinto del guardado…" },
-    { "estado": "en_pausa", "id": "…", "estaba_a_la_venta": true }
+    { "estado": "guardado", "id": "0e69…", "precio": 16990, "tachado": 19990, "cambio": false, "volvio_al_sitio": false, "tachado_descartado": false },
+    { "estado": "retenido", "id": "…", "mensaje": "El precio guardado era $29.999 y llegó $69.990 (+133%): queda para que lo confirme el dueño." },
+    { "estado": "retenido", "id": "…", "mensaje": "Sigue a la venta hasta que el dueño confirme que ya no se vende." }
   ]
 }
 ```
 
-`estado` puede ser `guardado`, `en_pausa`, `confirmar` o `error` (con `mensaje`).
+`estado` puede ser `guardado`, `retenido`, `en_pausa` (solo si ya estaba en
+pausa), `confirmar` o `error` (con `mensaje`). Un `retenido` no es un error: no
+hay que reenviarlo; el dueño lo resuelve en el admin.
 
 ## Proponer productos nuevos
 
