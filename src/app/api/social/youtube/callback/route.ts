@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { adminName } from '@/lib/admin-auth';
+import { adminRole } from '@/lib/admin-roles';
 import { logAdminEvent } from '@/lib/admin-audit';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { SITE_URL } from '@/lib/site';
@@ -25,15 +25,16 @@ function back(params: Record<string, string>): NextResponse {
 
 /**
  * La vuelta de Google después de que el dueño autoriza (lib/social/youtube).
- * Solo sirve con la sesión del admin y con un estado firmado por este
- * servidor: así un link ajeno no puede conectar otro canal. El código se
+ * Solo sirve con un estado firmado por este servidor, que se arma después de
+ * comprobar la sesión del admin (actions: startYoutubeConnect) y vence a los
+ * pocos minutos: así un link ajeno no puede conectar otro canal. La cookie de
+ * sesión no sirve acá: vale solo dentro de /admin (path '/admin'), y esta
+ * dirección es la registrada en Google; hasta el 07-12-2026 se exigía y la
+ * vuelta terminaba en /admin/entrar sin conectar nada. El código se
  * cambia por el refresh token y se guarda; el token nunca viaja en la URL
  * de vuelta ni queda en la actividad.
  */
 export async function GET(req: NextRequest) {
-  const who = await adminName();
-  if (!who) return NextResponse.redirect(new URL(`/admin/entrar?volver=${encodeURIComponent(PAGE)}`, SITE_URL));
-
   const creds = youtubeCredentials();
   if (!creds) return back({ error: 'Faltan YOUTUBE_CLIENT_ID y YOUTUBE_CLIENT_SECRET en Railway.' });
 
@@ -42,8 +43,8 @@ export async function GET(req: NextRequest) {
   if (denied) {
     return back({ error: denied === 'access_denied' ? 'No se dio el permiso en Google: no se conectó nada.' : `Google respondió: ${denied}` });
   }
-  const actor = verifyState(params.get('state'), creds);
-  if (!actor) return back({ error: 'La vuelta de Google no coincide con un intento de conectar reciente. Toca "Conectar" otra vez.' });
+  const who = verifyState(params.get('state'), creds);
+  if (!who || adminRole(who) !== 'admin') return back({ error: 'La vuelta de Google no coincide con un intento de conectar reciente. Toca "Conectar" otra vez.' });
   const code = params.get('code');
   if (!code) return back({ error: 'Google no entregó el código de autorización.' });
 
