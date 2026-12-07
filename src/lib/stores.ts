@@ -97,9 +97,15 @@ export const STORES: readonly StoreInfo[] = [
   {
     key: 'xiaomi',
     name: 'Xiaomi',
-    hosts: ['www.mi.com', 'mi.com'],
+    hosts: ['www.mi.com', 'mi.com', 'buy.mi.com'],
     price: 'manual',
     affiliate: { network: 'awin', merchantId: 127169 },
+    // Una ficha por modelo (/cl/product/redmi-a7-pro/) con cada color y capacidad en `gid`.
+    variantUrl: (url, sku) => `${url}?skupanel=1&gid=${encodeURIComponent(sku)}`,
+    skuFromUrl: (url) => {
+      const gid = url.searchParams.get('gid');
+      return gid && /^\d{1,20}$/.test(gid) ? gid : null;
+    },
   },
   {
     key: 'aliexpress',
@@ -149,6 +155,24 @@ export function cleanStoreUrl(raw: string): { store: StoreInfo; url: string } | 
   if (store.key === 'samsung' && !url.pathname.toLowerCase().startsWith('/cl/')) return null;
   if (store.key === 'xiaomi' && !url.pathname.toLowerCase().startsWith('/cl/')) return null;
   return { store, url: `https://${url.hostname.toLowerCase()}${url.pathname}` };
+}
+
+/** El ID de ComparaTech en Awin (no es secreto: va en cada link de afiliado). */
+export const AWIN_PUBLISHER_ID = 3166723;
+
+/**
+ * La dirección a la que se manda a la persona desde el sitio: en las tiendas
+ * de Awin, el link de afiliado que lleva a esa misma ficha (cread.php con
+ * `ued`, el formato de deep link de Awin); en las demás, la ficha tal cual.
+ */
+export function storeOutboundUrl(store: StoreInfo, url: string): string {
+  if (store.affiliate?.network !== 'awin') return url;
+  const params = new URLSearchParams({
+    awinmid: String(store.affiliate.merchantId),
+    awinaffid: String(AWIN_PUBLISHER_ID),
+    ued: url,
+  });
+  return `https://www.awin1.com/cread.php?${params.toString()}`;
 }
 
 /** Si la tienda paga comisión por algún programa. */

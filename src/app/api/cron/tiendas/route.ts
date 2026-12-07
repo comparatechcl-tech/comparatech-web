@@ -8,12 +8,18 @@ import { countOffers } from '@/lib/store-offers';
 import { readFicha } from '@/lib/store-read-cache';
 import { cleanStoreUrl, skuFromStoreUrl } from '@/lib/stores';
 import { STORES_JOB, slugsOf, syncStoreOffers } from '@/lib/store-sync';
+import { awinFeedConfigured, fetchAwinFeed } from '@/lib/awin-feed-fetch';
+import { syncAwinFeeds } from '@/lib/awin-sync';
 
 /**
  * Vuelve a leer el precio de las fichas de otras tiendas enlazadas a
  * productos del sitio (lib/store-sync). Solo tiendas que dejan leer sus
  * páginas, de a una ficha, identificándose y sin insistir ante un bloqueo.
  * No le pide nada a Mercado Libre.
+ *
+ * Antes, cruza los feeds de Awin (Samsung y Xiaomi, lib/awin-sync): enlaza
+ * solos los productos que calzan y pone al día su precio. Esas tiendas no se
+ * leen de la ficha: el precio viene del feed.
  *
  * La llama un workflow de GitHub Actions cada 2 horas; cada ficha se lee
  * cuando le toca (dos veces al día), así que una pasada de más no pide nada.
@@ -60,15 +66,16 @@ export async function GET(req: NextRequest) {
 
   if (dry) {
     try {
+      const awin = awinFeedConfigured() ? await syncAwinFeeds(admin, { fetchFeed: fetchAwinFeed }, { now, write: false }) : null;
       const { summary } = await syncStoreOffers(admin, { now, write: false, limit: DRY_LIMIT });
-      return NextResponse.json(summary);
+      return NextResponse.json({ ...summary, awin: awin ? { ok: awin.ok, tiendas: awin.tiendas } : 'sin clave' });
     } catch (err) {
       return NextResponse.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, { status: 500 });
     }
   }
 
   // Sin fichas enlazadas (o sin la migración 0022) no se anota una pasada vacía cada 2 horas.
-  if (!(await countOffers(admin))) {
+  if (!awinFeedConfigured() && !(await countOffers(admin))) {
     return NextResponse.json({ ok: true, omitida: 'No hay fichas de otras tiendas enlazadas.' });
   }
 
@@ -81,18 +88,23 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(body);
     }
 
+    const awin = awinFeedConfigured() ? await syncAwinFeeds(admin, { fetchFeed: fetchAwinFeed }, { now, write: true }) : null;
     const { summary, changedProductIds } = await syncStoreOffers(admin, { now, write: true });
 
     // Solo las fichas del sitio que cambiaron a la vista: el precio de otra
     // tienda no aparece en ninguna otra página.
-    const slugs = changedProductIds.length > 0 ? await slugsOf(admin, changedProductIds) : [];
+    const changedIds = [...new Set([...changedProductIds, ...(awin?.changedProductIds ?? [])])];
+    const slugs = changedIds.length > 0 ? await slugsOf(admin, changedIds) : [];
     for (const slug of slugs) revalidatePath(`/producto/${slug}`);
 
     // El detalle de cada ficha no va a la bitácora: con cientos de fichas pesaría demasiado.
     const { detalle, ...brief } = summary;
-    const body = { ...brief, fichas_rearmadas: slugs.length };
-    await run.finish(summary.ok, body, summary.ok ? undefined : summary.error);
-    return NextResponse.json({ ...body, detalle: detalle.slice(0, 40) }, { status: summary.ok ? 200 : 500 });
+    const awinBrief = awin ? { ok: awin.ok, tiendas: awin.tiendas } : null;
+    const ok = summary.ok && (awin?.ok ?? true);
+    const error = !summary.ok ? summary.error : awin && !awin.ok ? `awin: ${awin.tiendas.filter((t) => !t.ok).map((t) => `${t.tienda} ${t.error}`).join('; ')}` : undefined;
+    const body = { ...brief, awin: awinBrief, fichas_rearmadas: slugs.length };
+    await run.finish(ok, body, error);
+    return NextResponse.json({ ...body, detalle: detalle.slice(0, 40) }, { status: ok ? 200 : 500 });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await run.finish(false, null, message);

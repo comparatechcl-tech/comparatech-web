@@ -2,6 +2,7 @@ import { formatCLP, formatDayMonth } from '@/lib/format';
 import { priceState } from '@/lib/price-freshness';
 import type { PublicStoreOffer } from '@/lib/store-offers';
 import { StoreLink } from '@/components/product/StoreLink';
+import { getStore, storeOutboundUrl } from '@/lib/stores';
 
 /**
  * "Precio en otras tiendas": lo que publican otras tiendas para el mismo
@@ -14,6 +15,9 @@ import { StoreLink } from '@/components/product/StoreLink';
  * Quién vende solo va junto a un precio revisado hoy (lib/price-freshness):
  * de un precio con fecha no se dice nada más que el precio.
  *
+ * Las tiendas con programa de afiliados en Awin (Paris, Samsung, Xiaomi)
+ * llevan el link de Awin (lib/stores: storeOutboundUrl), marcado sponsored.
+ *
  * Sin ofertas no dibuja nada.
  */
 export function StoreOffers({ offers, productId, now = Date.now() }: { offers: PublicStoreOffer[]; productId: string; now?: number }) {
@@ -24,7 +28,10 @@ export function StoreOffers({ offers, productId, now = Date.now() }: { offers: P
         Precio en otras tiendas
       </h2>
       <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
-        {offers.map((offer) => (
+        {offers.map((offer) => {
+          const store = getStore(offer.store);
+          const href = store ? storeOutboundUrl(store, offer.url) : offer.url;
+          return (
           <li key={offer.store} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
             <div className="min-w-0 flex-1">
               <p className="font-heading font-semibold text-fg">{offer.storeName}</p>
@@ -37,14 +44,16 @@ export function StoreOffers({ offers, productId, now = Date.now() }: { offers: P
               <p className="text-xs text-muted">Precio revisado el {formatDayMonth(offer.checkedAt)}</p>
             </div>
             <StoreLink
-              href={offer.url}
+              href={href}
               productId={productId}
               store={offer.store}
               storeName={offer.storeName}
+              sponsored={href !== offer.url}
               className="w-full sm:w-auto"
             />
           </li>
-        ))}
+          );
+        })}
       </ul>
       <p className="mt-2 text-xs leading-relaxed text-muted">
         Es el precio que cada tienda publica en su sitio. No incluye descuentos por medio de pago ni el costo de envío.
