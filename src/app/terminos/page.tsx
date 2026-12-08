@@ -13,7 +13,7 @@ export default function TerminosPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
       <h1 className="font-heading text-2xl font-bold">Términos de uso</h1>
-      <p className="mt-2 text-xs text-muted">Última actualización: noviembre de 2026</p>
+      <p className="mt-2 text-xs text-muted">Última actualización: diciembre de 2026</p>
 
       <div className="mt-6 space-y-4 text-sm leading-relaxed text-muted">
         <h2 className="pt-2 font-heading text-lg font-semibold text-fg">Qué es ComparaTech</h2>
@@ -33,12 +33,16 @@ export default function TerminosPage() {
           Libre al momento de comprar. El precio, la entrega, la garantía y las devoluciones son responsabilidad del
           vendedor y de Mercado Libre.
         </p>
+        <p>
+          En algunos productos mostramos también el precio que publica otra tienda en su sitio, con el día en que se
+          revisó. Lo que vale es lo que ves en esa tienda al momento de comprar.
+        </p>
 
         <h2 className="pt-2 font-heading text-lg font-semibold text-fg">Links de afiliado</h2>
         <p>
-          ComparaTech participa en el Programa de Afiliados y Creadores de Mercado Libre: los botones que llevan a
-          Mercado Libre son links de afiliado y pueden generar una comisión para el sitio, sin costo adicional para
-          ti.
+          ComparaTech participa en el Programa de Afiliados y Creadores de Mercado Libre y, por medio de Awin, en los
+          programas de afiliados de Samsung, Xiaomi y Paris: los botones que llevan a esas tiendas son links de
+          afiliado y pueden generar una comisión para el sitio, sin costo adicional para ti.
         </p>
 
         <h2 className="pt-2 font-heading text-lg font-semibold text-fg">Contenido</h2>
