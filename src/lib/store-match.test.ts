@@ -39,6 +39,28 @@ describe('sameModel (casos reales del 07-12-2026)', () => {
     expect(same('Samsung Galaxy S26 256gb Black', 'Carcasa Clear Magnet para Galaxy S26 - transparent')).toBe(false);
     expect(same('Samsung Galaxy A36 128GB Negro', 'Galaxy A36 5G Silicone Case - verde claro')).toBe(false);
   });
+  it('refurbished or open box is not the new one; a game is not its console', () => {
+    expect(same('Samsung Galaxy S25 256G Azul Marino', 'samsung galaxy s25 256 gb azul reacondicionado')).toBe(false);
+    expect(same('Samsung 24 Essential Monitor S32gd 120hz Plano Fhd', 'monitor samsung 24 essential monitor s32gd 120hz plano fhd openbox')).toBe(false);
+    expect(same('Videojuego Konami Metal Gear Solid Master Collection Ps5', 'juego ps5 silent hill townfall konami')).toBe(false);
+  });
+  it('weak identifiers do not link (07-12, Paris sitemap)', () => {
+    expect(same('The Legend Of Zelda: Triforce Heroes - 3ds', 'fire emblem warriors nintendo 3ds')).toBe(false);
+    expect(same('Cable Hdmi 20 Metros', 'pantalla de repuesto compatible con samsung note 20 ultra')).toBe(false);
+    expect(same('Memoria Ram Ddr4 8GB 3200MHZ Adata', 'memoria ram notebook adata 16gb ddr4 soddim 3200mhz')).toBe(false);
+    expect(same('Monitor Gaming 27 Fhd 240hz Con Panel Ips', 'monitor samsung 27 plano full hd hdmi')).toBe(false);
+    expect(same('Tablet Lenovo Idea 11 8gb 128gb Wifi Tab 11', 'tablet lenovo yoga tab 11 128gb 4gb')).toBe(false);
+    expect(same('Audífonos Gamer Razer Blackshark V2 X', 'parlante gamer razer leviathan v2 subwoofer')).toBe(false);
+    expect(same('Apple iPhone 18 Pro Max (256 GB) - Negro', 'apple iphone 18 pro max 512gb negro liberado')).toBe(false);
+    expect(same('Apple iPhone 18 Pro (256 GB) - Negro', 'apple iphone 18 pro 256gb plata liberado')).toBe(true);
+    expect(same('Apple iPad 11 Wi-fi 128gb Azul', 'celular apple iphone 11 128gb')).toBe(false);
+    expect(same('Apple iPad 11 Wi-fi 256gb Azul', 'apple ipad air 11 256gb space gray')).toBe(false);
+    expect(same('VideoJuego Switch Mario Kart 8 Deluxe Nintendo', 'consola nintendo switch oled white mario kart 8')).toBe(false);
+    expect(same('Videojuego Fisico Nintendo Switch 2 Zelda', 'camara pirana plant hori para nintendo switch 2')).toBe(false);
+    expect(same('The Legend Of Zelda: Ocarina Of Time Nintendo Switch 2 juego', 'juego nintendo switch 2 donkey kong bananza')).toBe(false);
+    expect(same('The Legend Of Zelda: Ocarina Of Time Nintendo Switch 2', 'camara pirana plant hori para nintendo switch 2')).toBe(false);
+    expect(same('Apple AirPods Pro 3 Color Blanco', 'audifonos inalambricos apple airpods pro 3 con cancelacion')).toBe(true);
+  });
   it('Tab A11+ keeps the plus', () => {
     expect(same('Galaxy Tab A11+ 128GB Gris', 'Galaxy Tab A11 128GB - gris')).toBe(false);
     expect(same('Galaxy Tab A11+ 128GB Gris', 'Galaxy Tab A11+ 128GB - gris')).toBe(true);

@@ -202,7 +202,7 @@ type DbError = { message: string } | null;
 const PAGE_SIZE = 1000;
 const MAX_ROWS = 20_000;
 
-async function readPaged<T>(build: (from: number, to: number) => PromiseLike<{ data: unknown; error: DbError }>): Promise<T[]> {
+export async function readPaged<T>(build: (from: number, to: number) => PromiseLike<{ data: unknown; error: DbError }>): Promise<T[]> {
   const rows: T[] = [];
   for (let from = 0; from < MAX_ROWS; from += PAGE_SIZE) {
     const { data, error } = await build(from, from + PAGE_SIZE - 1);
@@ -239,7 +239,7 @@ async function readStoreOffers(admin: SupabaseClient, store: string): Promise<Aw
 }
 
 /** Los productos cuyo enlace con esta tienda quitó una persona en /admin/tiendas. */
-async function readUnlinked(admin: SupabaseClient, storeName: string): Promise<Set<string>> {
+export async function readUnlinked(admin: SupabaseClient, storeName: string): Promise<Set<string>> {
   const rows = await readPaged<{ target: string | null; before: { tienda?: string } | null }>((from, to) =>
     admin
       .from('admin_audit_log')

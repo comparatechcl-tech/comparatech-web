@@ -30,11 +30,17 @@ const MAX_RATIO = 2.5;
 
 const ACCESSORY_RE = /\b(carcasa|funda|case|cover|bookcover|teclado|keyboard|cargador|charger|cable|protector|correa|strap|lamina|adaptador|adapter|soporte|repuesto|filtro|bolsa|estuche|lapiz|pen|mica|dock|base)\b/;
 const BUNDLE_RE = /(\s\+\s|\bkit\b|\bpack\b|\bcombo\b|\bbundle\b|\bset\b)/;
-const VARIANTS = ['ultra', 'plus', 'fe', 'lite', 'pro', 'max', 'active', 'mini', 'edge', 'flip', 'fold', 'core', 'classic', 'sport', 'essential', 'neo', 'prime', 'turbo', 'band', 'buds', 'watch', 'pad', 'tab', 'book', 'monitor', 'soundbar', 'speaker', 'tv'];
+const VARIANTS = ['ultra', 'plus', 'fe', 'lite', 'pro', 'max', 'active', 'mini', 'edge', 'flip', 'fold', 'core', 'classic', 'sport', 'essential', 'neo', 'prime', 'turbo', 'band', 'buds', 'watch', 'pad', 'tab', 'book', 'monitor', 'soundbar', 'speaker', 'tv', 'idea', 'yoga', 'legion', 'thinkpad', 'ideapad', 'loq', 'omnibook', 'pavilion', 'victus', 'omen', 'iphone', 'ipad', 'airpods', 'air', 'pixel', 'switch', 'consola', 'deluxe'];
 const COLORS = new Set('negro blanco azul rojo verde gris plata plateado dorado rosa morado celeste lavanda violeta amarillo naranja naranjo black white blue gray grey silver gold green pink purple navy mint graphite titanium titanio sky cobalt ceramica polar mistico velvet cosmico bruma graciar onyx cream lilac lime coral shadow jet icy icyblue jetblack claro oscuro intenso marino mate atardecer awesome light dark'.split(' '));
 const STOP = new Set('de del con para y el la los las en un una color nuevo nueva smart samsung xiaomi mi galaxy ram rom gb tb g pulgadas pulgada inch in led uhd 4k crystal hd full fhd qhd wifi bluetooth bt 5g 4g lte nfc dual sim telefono celular smartphone reloj inteligente smartwatch auriculares audifonos inalambricos bocina portatil parlante tablet unlocked ee ch canales'.split(' '));
 
-const MEASURE_RE = /^\d+(kg|k|lt|l|lts|litros|w|kw|hz|mah|mm|cm|btu|ch|v|mp)$/;
+/** Usados, reacondicionados o de exhibición: no son el mismo producto que uno nuevo. */
+const USED_RE = /\b(reacondicionad[oa]s?|refurbished|refurb|openbox|open box|caja abierta|usad[oa]s?|seminuev[oa]s?|exhibicion|outlet|segunda mano|como nuevo)\b/;
+/** Códigos que no dicen qué modelo es: la consola de un juego, el Windows de un notebook, la resolución. */
+const NOT_MODEL = new Set('ps3 ps4 ps5 3ds w10 w11 w11h 1080p 720p 2160p 8k 2k tws 3d usb3 rgb ddr3 ddr4 ddr5 lpddr4 lpddr5 wifi6 hdmi2'.split(' '));
+/** Las líneas donde un número solo sí dice el modelo: Watch 6, Buds 8, iPhone 18. "Switch 2" no: es consola, juegos y accesorios. */
+const NUMBER_LINE_RE = /\b(watch|buds|band|tab|pad|iphone|ipad|airpods|pixel|fit|galaxy)\b/;
+const MEASURE_RE = /^\d+(kg|k|lt|l|lts|litros|w|kw|hz|mah|mm|cm|btu|ch|v|mp|mhz|ghz|m|mts|metros|hrs|h)$/;
 
 export interface NameFeatures {
   /** Códigos con letras y números: s26, a07, 15t, u8000h. */
@@ -49,6 +55,11 @@ export interface NameFeatures {
   colors: Set<string>;
   accessory: boolean;
   bundle: boolean;
+  used: boolean;
+  /** Si el nombre es de una línea donde un número solo dice el modelo (NUMBER_LINE_RE). */
+  numberLine: boolean;
+  /** Un juego: su plataforma (Switch 2, PS5) no dice cuál es. */
+  game: boolean;
 }
 
 export function normalizeName(s: string): string {
@@ -57,7 +68,8 @@ export function normalizeName(s: string): string {
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     // Lo que va entre paréntesis es código de bodega o comentario: "(Unlocked)(SM-S948B)".
-    .replace(/\([^)]*\)/g, ' ')
+    // Menos la capacidad: "iPhone 18 Pro Max (256 GB)".
+    .replace(/\(([^)]*)\)/g, (_m, inner: string) => (/\d\s*(gb|tb)\b/.test(inner) ? ` ${inner} ` : ' '))
     .replace(/(\d)\s*\+(?=\s|$)/g, '$1plus ')
     .replace(/([a-z])\+(?=\s|$)/g, '$1 plus ')
     .replace(/[^a-z0-9+ ]/g, ' ')
@@ -89,7 +101,7 @@ export function nameFeatures(name: string): NameFeatures {
     }
     if (STOP.has(t)) continue;
     // Medidas (11kg, 100hz, 5000mah): no dicen qué modelo es.
-    if (MEASURE_RE.test(t)) continue;
+    if (MEASURE_RE.test(t) || NOT_MODEL.has(t)) continue;
     if (/^\d+$/.test(t)) {
       if (!/^(19|20)\d\d$/.test(t)) numbers.add(t);
     } else if (/\d/.test(t)) {
@@ -101,7 +113,7 @@ export function nameFeatures(name: string): NameFeatures {
     }
   }
   const line = /\bredmi\b/.test(n) ? 'redmi' : /\bpoco\b/.test(n) ? 'poco' : /\bxiaomi\b/.test(n) ? 'xiaomi' : null;
-  return { codes, numbers, variants, line, storage: big[0] ?? null, colors, accessory: ACCESSORY_RE.test(n), bundle };
+  return { codes, numbers, variants, line, storage: big[0] ?? null, colors, accessory: ACCESSORY_RE.test(n), bundle, used: USED_RE.test(n), numberLine: NUMBER_LINE_RE.test(n), game: /\b(juego|videojuego|videojuegos|game)\b/.test(n) };
 }
 
 const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
@@ -109,10 +121,15 @@ const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].eve
 /** Si el nombre del feed describe el mismo modelo que el del sitio (sin mirar precio). */
 export function sameModel(site: NameFeatures, feed: NameFeatures): boolean {
   if (site.bundle || feed.bundle) return false;
-  if (site.accessory !== feed.accessory) return false;
+  if (site.accessory !== feed.accessory || site.used !== feed.used) return false;
   // Hace falta un código de modelo; un número suelto solo sirve junto a una
   // palabra de producto (Watch 6, Buds 8): "Cocina 4 quemadores" no dice cuál.
-  if (site.codes.size === 0 && (site.numbers.size === 0 || site.variants.size === 0)) return false;
+  if (site.game !== feed.game) return false;
+  // Un juego se reconoce por un código propio, nunca por el número de su consola.
+  if (site.game && site.codes.size === 0) return false;
+  if (site.codes.size === 0 && (site.numbers.size === 0 || !site.numberLine)) return false;
+  // Códigos de dos caracteres (v2, g7) no alcanzan solos: "Blackshark V2" no es "Leviathan V2".
+  if (site.numbers.size === 0 && [...site.codes].every((c) => c.length <= 2)) return false;
   if (!same(site.codes, feed.codes) || !same(site.numbers, feed.numbers) || !same(site.variants, feed.variants)) return false;
   // La línea: en Xiaomi, Redmi y POCO son productos distintos aunque compartan número.
   if (site.line && feed.line && site.line !== feed.line) return false;
