@@ -720,7 +720,7 @@ describe('la pestaña Videos', () => {
   it('va después de Historias en la única fila del menú y se marca como la página actual (menú de una fila desde el 30-11-2026)', () => {
     const html = renderToStaticMarkup(<AdminTabs pending={0} />);
     const labels = (html.match(/<a[^>]*>[^<]+/g) ?? []).map((a) => a.replace(/<a[^>]*>/, ''));
-    expect(labels).toEqual(['Resumen', 'Precios', 'Candidatos', 'Historias', 'Videos', 'Configuración']);
+    expect(labels).toEqual(['Resumen', 'Precios', 'Candidatos', 'Historias', 'Videos', 'Configuración', 'Ver el sitio ↗']);
     expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/admin\/videos"[^>]*>Videos|<a[^>]*href="\/admin\/videos"[^>]*aria-current="page"[^>]*>Videos/);
     expect(html.split('aria-current="page"')).toHaveLength(2);
   });

@@ -15,6 +15,7 @@ import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin, requirePriceReviewer } from '@/lib/admin-auth';
 import { readPendingHolds, recordHoldResolved } from '@/lib/reviewer-holds-db';
+import { holdKey, type HoldKind } from '@/lib/reviewer-holds';
 import {
   markUnavailableCore,
   saveManualPriceCore,
@@ -60,18 +61,27 @@ export async function undoManualPrice(productId: string): Promise<UndoResult> {
  */
 export type HoldActionResult = { ok: true } | { ok: false; error: string };
 
-async function findHold(holdId: number) {
+/** Lo que el dueño tenía en pantalla: si el revisor volvió a mandar lo mismo, vale el envío nuevo. */
+export interface HoldRef {
+  id: number;
+  productId: string;
+  kind: HoldKind;
+  price: number | null;
+  listPrice: number | null;
+}
+
+async function findHold(ref: HoldRef) {
   const admin = getSupabaseAdmin();
   if (!admin) return { admin: null, hold: null, error: NO_ADMIN } as const;
   const { holds, error } = await readPendingHolds(admin, Date.now());
   if (error) return { admin, hold: null, error } as const;
-  const hold = holds.find((h) => h.id === holdId) ?? null;
+  const hold = holds.find((h) => h.id === ref.id) ?? holds.find((h) => holdKey(h) === holdKey(ref)) ?? null;
   return { admin, hold, error: hold ? null : 'Eso ya no está pendiente: alguien guardó un precio más nuevo o ya se resolvió.' } as const;
 }
 
-export async function confirmHold(holdId: number): Promise<HoldActionResult> {
+export async function confirmHold(ref: HoldRef): Promise<HoldActionResult> {
   const actor = await requireAdmin();
-  const { admin, hold, error } = await findHold(holdId);
+  const { admin, hold, error } = await findHold(ref);
   if (!admin || !hold) return { ok: false, error: error ?? NO_ADMIN };
   if (hold.kind === 'ya_no_se_vende') {
     const r = await markUnavailableCore(admin, actor, hold.productId);
@@ -85,9 +95,9 @@ export async function confirmHold(holdId: number): Promise<HoldActionResult> {
   return { ok: true };
 }
 
-export async function discardHold(holdId: number): Promise<HoldActionResult> {
+export async function discardHold(ref: HoldRef): Promise<HoldActionResult> {
   const actor = await requireAdmin();
-  const { admin, hold, error } = await findHold(holdId);
+  const { admin, hold, error } = await findHold(ref);
   if (!admin || !hold) return { ok: false, error: error ?? NO_ADMIN };
   await recordHoldResolved(admin, actor, hold, 'descartado', hold.product.name);
   revalidatePath('/admin/precios/retenidos');

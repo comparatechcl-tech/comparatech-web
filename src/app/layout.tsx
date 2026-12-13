@@ -5,6 +5,7 @@ import { Analytics } from '@vercel/analytics/next';
 import './globals.css';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { HideOnAdmin } from '@/components/layout/HideOnAdmin';
 import { SITE_URL } from '@/lib/site';
 import { isVercel } from '@/lib/runtime-env';
 import { CONTACT_EMAIL } from '@/lib/contact';
@@ -95,9 +96,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 'radial-gradient(32% 30% at 100% 85%, rgba(0,212,255,0.10) 0%, rgba(0,212,255,0) 60%)',
             }}
           />
-          <Header categories={categories} dealsCount={dealsCount} />
+          <HideOnAdmin>
+            <Header categories={categories} dealsCount={dealsCount} />
+          </HideOnAdmin>
           <main className="flex-1">{children}</main>
-          <Footer categories={categories} />
+          <HideOnAdmin>
+            <Footer categories={categories} />
+          </HideOnAdmin>
         </ThemeProvider>
         {/* Visitas agregadas de Vercel (sin cookies) y el origen de la visita
             para los clics a Mercado Libre. Ver /privacidad. Vercel Analytics

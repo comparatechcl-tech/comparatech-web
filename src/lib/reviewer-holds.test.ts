@@ -39,4 +39,13 @@ describe('pendingHolds', () => {
     const noKind = hold('2026-12-07T10:00:00Z', 'p3', {});
     expect(pendingHolds([old, bad, noKind], NOW)).toEqual([]);
   });
+
+  it('a resend of a resolved hold stays resolved; a different price shows again', () => {
+    const h = hold('2026-12-07T10:00:00Z', 'p1', { tipo: 'precio', precio: 379040, tachado: 398990 });
+    const done = ev(HOLD_RESOLVED_ACTION, '2026-12-07T10:30:00Z', 'p1', { retenido: h.id });
+    const again = hold('2026-12-07T11:00:00Z', 'p1', { tipo: 'precio', precio: 379040, tachado: 398990 });
+    expect(pendingHolds([h, done, again], NOW)).toEqual([]);
+    const other = hold('2026-12-07T12:00:00Z', 'p1', { tipo: 'precio', precio: 377140, tachado: 396990 });
+    expect(pendingHolds([h, done, again, other], NOW).map((x) => x.price)).toEqual([377140]);
+  });
 });

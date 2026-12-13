@@ -91,6 +91,14 @@ export function AdminTabs({ pending }: { pending: number }) {
             </Link>
           );
         })}
+        <a
+          href="/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="ml-auto flex shrink-0 items-center whitespace-nowrap border-b-2 border-transparent px-3 py-3 text-sm font-medium text-muted transition hover:text-fg"
+        >
+          Ver el sitio ↗
+        </a>
       </nav>
       {children.length > 0 && (
         <nav aria-label={`Secciones de ${current?.label}`} className={`${ROW} border-t border-border/60 bg-surface2/40`}>

@@ -23,6 +23,7 @@ export default async function RetenidosPage() {
   const { holds, error } = await readPendingHolds(admin, Date.now());
   const items: HoldItem[] = holds.map((h) => ({
     id: h.id,
+    productId: h.productId,
     at: h.at,
     actor: h.actor,
     kind: h.kind,
@@ -47,7 +48,8 @@ export default async function RetenidosPage() {
         que dicen que <strong className="text-fg">ya no se vende</strong> (sigue a la venta mientras no lo confirmes), o
         un precio que <strong className="text-fg">cambió 40% o más</strong>. Abre la ficha con{' '}
         <strong className="text-fg">Ver en Mercado Libre</strong> y toca <strong className="text-fg">Confirmar</strong> si
-        es así, o <strong className="text-fg">Descartar</strong> si no. Lo que no toques se borra solo en 7 días, o
+        es así, o <strong className="text-fg">Descartar</strong> si no. Si en la ficha ves otro precio, toca{' '}
+        <strong className="text-fg">Corregir</strong> y escribe el tuyo. Lo que no toques se borra solo en 7 días, o
         cuando alguien guarde un precio más nuevo de ese producto.
       </p>
       <p className="mt-2 text-sm text-muted">

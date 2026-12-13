@@ -4,9 +4,11 @@ import { useState, useTransition } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { formatCLP, formatDayMonthTime } from '@/lib/format';
 import { confirmHold, discardHold } from '../actions';
+import { ManualPriceForm } from '../ManualPriceForm';
 
 export interface HoldItem {
   id: number;
+  productId: string;
   at: string;
   actor: string;
   kind: 'precio' | 'ya_no_se_vende';
@@ -26,11 +28,13 @@ function HoldCard({ item }: { item: HoldItem }) {
   const [pending, start] = useTransition();
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [fixing, setFixing] = useState(false);
+  const ref = { id: item.id, productId: item.productId, kind: item.kind, price: item.price, listPrice: item.listPrice };
 
   const run = (action: 'confirmar' | 'descartar') =>
     start(async () => {
       setError(null);
-      const r = action === 'confirmar' ? await confirmHold(item.id) : await discardHold(item.id);
+      const r = action === 'confirmar' ? await confirmHold(ref) : await discardHold(ref);
       if (r.ok) setDone(action === 'confirmar' ? 'Confirmado.' : 'Descartado: queda como estaba.');
       else setError(r.error);
     });
@@ -77,7 +81,7 @@ function HoldCard({ item }: { item: HoldItem }) {
             Ver en Mercado Libre <ExternalLink className="h-4 w-4" aria-hidden />
           </a>
         )}
-        {!done && (
+        {!done && !fixing && (
           <>
             <button
               type="button"
@@ -95,9 +99,35 @@ function HoldCard({ item }: { item: HoldItem }) {
             >
               Descartar
             </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => setFixing(true)}
+              className="inline-flex min-h-11 items-center rounded-md border border-border px-4 text-sm font-medium text-muted hover:border-accent hover:text-fg disabled:opacity-50"
+            >
+              Corregir
+            </button>
           </>
         )}
       </div>
+      {fixing && !done && (
+        <div className="mt-3 rounded-lg border border-border p-3">
+          <p className="mb-2 text-sm text-fg">
+            Escribe el precio que ves tú en la ficha (y el tachado, si hay). Queda guardado como precio de hoy.
+          </p>
+          <ManualPriceForm
+            productId={item.productId}
+            name={item.name}
+            price={item.storedPrice}
+            listPrice={item.storedList}
+            onSaved={() => setDone('Corregido: quedó guardado el precio que escribiste.')}
+            onGone={() => setDone('Anotado: ya no se vende.')}
+          />
+          <button type="button" onClick={() => setFixing(false)} className="mt-2 text-sm text-muted hover:text-fg">
+            Cancelar
+          </button>
+        </div>
+      )}
       {done && <p className="mt-2 text-sm text-emerald-400">{done}</p>}
       {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
     </li>

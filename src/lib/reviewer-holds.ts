@@ -66,9 +66,15 @@ function holdOf(e: HoldEvent): PendingHold | null {
  * retenidos, sus resoluciones y los precios a mano (`precio_manual`) de los
  * últimos RETAIN_DAYS días, en cualquier orden.
  */
+/** Producto, tipo, precio y tachado: dos retenidos con la misma clave dicen lo mismo. */
+export function holdKey(h: Pick<PendingHold, 'productId' | 'kind' | 'price' | 'listPrice'>): string {
+  return `${h.productId}|${h.kind}|${h.price ?? ''}|${h.listPrice ?? ''}`;
+}
+
 export function pendingHolds(events: readonly HoldEvent[], now: number): PendingHold[] {
   const since = now - RETAIN_DAYS * 86_400_000;
   const resolved = new Set<number>();
+  const byId = new Map<number, PendingHold>();
   const lastManual = new Map<string, number>();
   const latest = new Map<string, PendingHold>();
 
@@ -83,12 +89,21 @@ export function pendingHolds(events: readonly HoldEvent[], now: number): Pending
     } else if (t >= since) {
       const hold = holdOf(e);
       if (!hold) continue;
+      byId.set(hold.id, hold);
       const prev = latest.get(hold.productId);
       if (!prev || Date.parse(prev.at) < t) latest.set(hold.productId, hold);
     }
   }
 
+  // El revisor puede volver a mandar lo mismo después de que el dueño lo resolvió
+  // (el 13-12 llegó 3 veces el mismo precio de un televisor): eso no vuelve a aparecer.
+  const resolvedKeys = new Set<string>();
+  for (const id of resolved) {
+    const h = byId.get(id);
+    if (h) resolvedKeys.add(holdKey(h));
+  }
+
   return [...latest.values()]
-    .filter((h) => !resolved.has(h.id) && (lastManual.get(h.productId) ?? 0) < Date.parse(h.at))
+    .filter((h) => !resolved.has(h.id) && !resolvedKeys.has(holdKey(h)) && (lastManual.get(h.productId) ?? 0) < Date.parse(h.at))
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }

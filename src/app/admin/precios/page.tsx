@@ -77,6 +77,11 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
     who?.role === 'admin' ? readPendingHolds(admin, now.getTime()) : Promise.resolve({ holds: [], error: null }),
   ]);
   const held = holds.holds.length;
+  const owner = who?.role === 'admin';
+  // Para el cuadro "Lo tuyo": en pausa sin revisar esta semana.
+  const pausedToCheck = owner
+    ? list.ranked.filter((r) => !r.row.is_active && !reviewedRecently(r.row, now.getTime())).length
+    : 0;
 
   const nowMs = now.getTime();
   const dayIndex = chileDayIndex(now);
@@ -122,15 +127,34 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
           Hola, {reviewer}. Esta es tu parte de hoy{reviewers.length > 1 ? `: la lista se reparte entre ${reviewers.length} personas y cambia cada día` : ''}.
         </p>
       )}
-      {held > 0 && (
-        <p className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm text-fg">
-          Los revisores dejaron <strong>{held}</strong> {held === 1 ? 'cosa retenida' : 'cosas retenidas'} para que la
-          mires (&quot;ya no se vende&quot; o cambios grandes de precio):{' '}
-          <Link href="/admin/precios/retenidos" className="font-medium text-accent hover:underline">
-            ver los retenidos
-          </Link>
-          .
-        </p>
+      {/* Pedido del dueño (13-12-2026): no quedaba claro qué le toca a él y qué al revisor. */}
+      {owner && !onlyPaused && (
+        <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm text-fg">
+          <p className="font-semibold">Lo tuyo</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <Link
+              href="/admin/precios/retenidos"
+              className="flex min-h-11 items-center justify-between gap-2 rounded-md border border-border bg-surface px-4 py-3 font-medium hover:border-accent"
+            >
+              <span>1. Retenidos de los revisores</span>
+              <span className={held > 0 ? 'font-bold text-amber-400' : 'text-muted'}>{held > 0 ? held : 'nada'}</span>
+            </Link>
+            <Link
+              href="/admin/precios?pausa=1"
+              className="flex min-h-11 items-center justify-between gap-2 rounded-md border border-border bg-surface px-4 py-3 font-medium hover:border-accent"
+            >
+              <span>2. Productos en pausa</span>
+              <span className={pausedToCheck > 0 ? 'font-bold text-amber-400' : 'text-muted'}>
+                {pausedToCheck > 0 ? pausedToCheck : 'nada'}
+              </span>
+            </Link>
+          </div>
+          <p className="mt-3 text-muted">
+            La lista de abajo es la revisión diaria
+            {reviewers.length > 0 ? ` de ${reviewers.join(', ')}` : ''}: <strong className="text-fg">no tienes que hacerla</strong>.
+            Úsala solo si quieres poner al día un producto antes (por ejemplo, para que salga en el reel).
+          </p>
+        </div>
       )}
       {onlyPaused && (
         <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm text-fg">
@@ -152,7 +176,7 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
         toca <strong className="text-fg">Guardar precio de hoy</strong>. Queda como precio de hoy por 24 horas; lo que
         no revises sigue con el precio de su última revisión, con su fecha.
         {!onlyPaused && ' Van primero los que más se abren hacia Mercado Libre; lo que ya revisaste hoy queda al final.'}
-        {!reviewer && reviewers.length > 0 && ` Hoy la lista está repartida entre ${reviewers.join(', ')}; tú ves la lista completa.`}
+
       </p>
 
       {/* El detalle, plegado: después de la primera vez ya se sabe (auditoría del 30-11-2026). */}
