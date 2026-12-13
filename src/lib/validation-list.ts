@@ -1,4 +1,5 @@
 import 'server-only';
+import { trendMatcher } from '@/lib/trends';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchAllRows } from '@/lib/admin-stats';
 import { isMissingSchemaError } from '@/lib/supabase/errors';
@@ -55,7 +56,7 @@ export interface ValidationList {
 
 export async function readValidationList(admin: SupabaseClient, now: Date): Promise<ValidationList> {
   const [clicks, products] = await Promise.all([readClickCounts(admin, now), readProducts(admin)]);
-  const ranked = rankForValidation(products.rows, clicks.counts).filter((r) => canValidateByHand(r.row));
+  const ranked = rankForValidation(products.rows, clicks.counts, trendMatcher(clicks.trends ?? [])).filter((r) => canValidateByHand(r.row));
   const totalClicks = [...clicks.counts.values()].reduce((sum, c) => sum + c.month, 0);
   return { ranked, totalClicks, clicksError: clicks.error, productsError: products.error };
 }

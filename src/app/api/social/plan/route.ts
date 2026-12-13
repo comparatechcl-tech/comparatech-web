@@ -104,12 +104,12 @@ export async function GET(req: NextRequest) {
     const picks = wanted
       ? pickByRules(
           wanted,
-          { now, recentlyPosted: new Set(), evidence, clicks: clicks.counts },
+          { now, recentlyPosted: new Set(), evidence, clicks: clicks.counts, trends: clicks.trends },
           { ...NETWORK_RULES, maxPosts: 1, minDiscount: 0, minDrop: 0, anyScore: true }
         )
       : pickByRules(
           rows,
-          { now, recentlyPosted: posted ?? new Set(), evidence, clicks: clicks.counts },
+          { now, recentlyPosted: posted ?? new Set(), evidence, clicks: clicks.counts, trends: clicks.trends },
           { ...NETWORK_RULES, maxPosts: count }
         );
     const seleccion = picks

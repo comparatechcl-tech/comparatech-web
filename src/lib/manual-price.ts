@@ -363,7 +363,9 @@ export function validationValue(clicks: ClickCounts, commission: number): number
  */
 export function rankForValidation(
   rows: ValidationRow[],
-  clicks: ReadonlyMap<string, ClickCounts>
+  clicks: ReadonlyMap<string, ClickCounts>,
+  /** ¿Calza con lo más buscado hoy en ML (lib/trends)? Va primero, también en pausa: ahí no hay clics. */
+  trending: (name: string) => boolean = () => false
 ): ValidationCandidate[] {
   const checked = (row: ValidationRow) => {
     const ms = row.price_checked_at ? Date.parse(row.price_checked_at) : NaN;
@@ -379,6 +381,7 @@ export function rankForValidation(
     .sort(
       (a, b) =>
         Number(b.row.is_active) - Number(a.row.is_active) ||
+        Number(trending(b.row.name)) - Number(trending(a.row.name)) ||
         b.value - a.value ||
         checked(a.row) - checked(b.row) ||
         (a.row.id < b.row.id ? -1 : a.row.id > b.row.id ? 1 : 0)

@@ -743,7 +743,7 @@ export async function readVideoPicks(admin: SupabaseClient, now: Date, n: number
   const [evidence, clicks] = await Promise.all([readSocialEvidence(admin, read.rows, now, skip), readClickCounts(admin, now)]);
   const first = pickByRules(
     wanted,
-    { now, recentlyPosted: new Set(), evidence, clicks: clicks.counts },
+    { now, recentlyPosted: new Set(), evidence, clicks: clicks.counts, trends: clicks.trends },
     { ...VIDEO_RULES, maxPosts: max }
   ).filter((pick) => priceOnlyKnown(pick.product));
   for (const pick of first) skip.add(pick.product.id);
@@ -751,7 +751,7 @@ export async function readVideoPicks(admin: SupabaseClient, now: Date, n: number
     first.length < max
       ? pickByRules(
           read.rows,
-          { now, recentlyPosted: skip, evidence, clicks: clicks.counts },
+          { now, recentlyPosted: skip, evidence, clicks: clicks.counts, trends: clicks.trends },
           { ...VIDEO_RULES, maxPosts: max - first.length }
         )
       : [];

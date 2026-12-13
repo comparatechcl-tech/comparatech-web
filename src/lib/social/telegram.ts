@@ -12,6 +12,7 @@ import {
 } from '@/lib/content/captions';
 import { estimateCommission } from '@/lib/commission';
 import { validationValue, type ClickCounts } from '@/lib/manual-price';
+import { TREND_BOOST, trendMatcher } from '@/lib/trends';
 import { resolveOutboundUrl } from '@/lib/outbound';
 import { priceOnlyKnown } from '@/lib/price-freshness';
 import { readAffiliateSettings, type AffiliateSettings } from '@/lib/settings';
@@ -381,6 +382,8 @@ export interface PickOptions {
    * hubiera abierto nada.
    */
   clicks?: ReadonlyMap<string, ClickCounts>;
+  /** Lo más buscado hoy en Mercado Libre (lib/trends): lo que calza pesa TREND_BOOST veces. */
+  trends?: readonly string[];
 }
 
 const NO_CLICKS: ClickCounts = { month: 0, week: 0 };
@@ -413,9 +416,12 @@ export function socialValue(clicks: ClickCounts, commission: number, discount: n
  * comisión y el id, para que el orden sea siempre el mismo.
  */
 function chosenOrder<C extends { id: string; commission: number; pick: { product: SocialProduct; discount: number } }>(
-  clicks: ReadonlyMap<string, ClickCounts>
+  clicks: ReadonlyMap<string, ClickCounts>,
+  trends: readonly string[] = []
 ): (a: C, b: C) => number {
-  const value = (c: C) => socialValue(clicks.get(c.id) ?? NO_CLICKS, c.commission, c.pick.discount);
+  const trending = trendMatcher(trends);
+  const value = (c: C) =>
+    socialValue(clicks.get(c.id) ?? NO_CLICKS, c.commission, c.pick.discount) * (trending(c.pick.product.name) ? TREND_BOOST : 1);
   const checked = (c: C) => {
     const ms = c.pick.product.price_checked_at ? Date.parse(c.pick.product.price_checked_at) : NaN;
     return Number.isFinite(ms) ? ms : -Infinity;
@@ -574,7 +580,7 @@ export function pickByRules<T extends SocialProduct>(
       perType: rules.maxPosts,
       perBrand: rules.maxPosts,
       minPoints: -Infinity,
-      order: chosenOrder(opts.clicks ?? new Map()),
+      order: chosenOrder(opts.clicks ?? new Map(), opts.trends ?? []),
     }
   );
   const families = new Set(first.map((c) => c.familyId).filter((f): f is string => f !== null));

@@ -37,6 +37,7 @@ import {
   type SourceProblem,
 } from '@/lib/prospect-source';
 import { EXTRA_SEARCHES, findByHighlights, findBySearches } from '@/lib/prospect-finders';
+import { refreshTrends } from '@/lib/trends-refresh';
 
 /**
  * Prospección diaria del catálogo.
@@ -587,11 +588,14 @@ export async function GET(req: NextRequest) {
         ? { skipped: 'dry_run' }
         : await expireStalePending(admin);
       const digest: DigestResult = dryRun ? { ok: true, skipped: 'dry_run' } : await sendDailyDigest(admin, null);
+      // Lo más buscado en ML (lib/trends) sí se puede leer: ordena Precios y redes.
+      const tendencias = dryRun ? { ok: true, skipped: 'dry_run' } : await refreshTrends(admin);
       const body = {
         ok: true,
         dry_run: dryRun,
         fuente: source,
         en_pausa: PAUSED_BY_PRICES,
+        tendencias,
         inserted: 0,
         expired: expiry,
         digest,
@@ -603,6 +607,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(body);
     }
 
+    if (!dryRun) await refreshTrends(admin);
     const token = await getMlToken();
     if (!token) return fail(502, `No se pudo obtener token de ML (${mlTokenError() ?? 'sin detalle'})`);
 

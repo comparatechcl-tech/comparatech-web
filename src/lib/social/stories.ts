@@ -268,7 +268,7 @@ export async function readStoryPicks(admin: SupabaseClient, now: Date, key: Buff
     readClickCounts(admin, now),
   ]);
 
-  const options = { now, recentlyPosted: alreadyPosted, evidence, clicks: clicks.counts };
+  const options = { now, recentlyPosted: alreadyPosted, evidence, clicks: clicks.counts, trends: clicks.trends };
   const picks = pickByRules(read.rows, options, STORY_RULES);
   const items = picks
     .map((pick) => buildStoryItem(pick, { now, settings, key, history: history.get(pick.product.id) }))

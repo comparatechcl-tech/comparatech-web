@@ -2,6 +2,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchAllRows } from '@/lib/admin-stats';
 import type { ClickCounts } from '@/lib/manual-price';
+import { readTrendKeywords } from '@/lib/trends-db';
 
 /** Los clics que se miran para ordenar: los mismos 30 días de "Los más populares". */
 export const CLICK_DAYS = 30;
@@ -19,9 +20,10 @@ type DbError = { code?: string; message: string } | null;
 export async function readClickCounts(
   admin: SupabaseClient,
   now: Date
-): Promise<{ counts: Map<string, ClickCounts>; error: string | null }> {
+): Promise<{ counts: Map<string, ClickCounts>; error: string | null; trends: string[] }> {
   const since = new Date(now.getTime() - CLICK_DAYS * 86_400_000).toISOString();
   const weekStart = now.getTime() - RECENT_DAYS * 86_400_000;
+  const trendsRead = readTrendKeywords(admin, now);
   const { rows, error } = await fetchAllRows<{ product_id: string | null; created_at: string }>(
     (from, to) =>
       admin
@@ -40,5 +42,6 @@ export async function readClickCounts(
     if (Date.parse(created_at) >= weekStart) entry.week += 1;
     counts.set(product_id, entry);
   }
-  return { counts, error: error ? error.message : null };
+  // Lo más buscado en ML (lib/trends): lo lee el mismo lector para que Precios y redes lo usen sin otra consulta.
+  return { counts, error: error ? error.message : null, trends: await trendsRead };
 }

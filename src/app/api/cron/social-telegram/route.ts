@@ -119,7 +119,7 @@ export async function GET(req: NextRequest) {
       readSocialEvidence(admin, read.rows, now, posted ?? undefined),
       readClickCounts(admin, now),
     ]);
-    const picks = pickForTelegram(read.rows, { now, recentlyPosted: posted ?? new Set(), evidence, clicks: clicks.counts });
+    const picks = pickForTelegram(read.rows, { now, recentlyPosted: posted ?? new Set(), evidence, clicks: clicks.counts, trends: clicks.trends });
 
     if (dry) {
       return NextResponse.json({

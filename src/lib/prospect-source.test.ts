@@ -38,6 +38,8 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('@/lib/supabase/server', () => ({ getSupabaseAdmin: () => mocks.admin }));
+// Lo más buscado (lib/trends-refresh) se prueba aparte: acá no cuenta en las consultas a ML.
+vi.mock('@/lib/trends-refresh', () => ({ refreshTrends: async () => ({ ok: true, busquedas: 0 }) }));
 vi.mock('@/lib/ml-enrichment', async (original) => ({
   ...(await original<typeof import('@/lib/ml-enrichment')>()),
   getMlToken: async () => 'tok',
