@@ -685,6 +685,22 @@ describe('lo que revisó el dueño (o informó el canal) entra aunque no traiga 
       expect(ids(pickByRules([morning, justNow], opts(), STORY_RULES))).toEqual([justNow.id, morning.id]);
     });
 
+    it('un descuento grande pasa adelante de unos pocos clics más, pero no de un producto mucho más abierto (13-12-2026)', () => {
+      const fewClicksNoDeal = scored(50, { offer_info: MANUAL, price: 60_000, original_price: null });
+      const bigDeal = scored(50, { offer_info: MANUAL, price: 60_000, original_price: 100_000 }); // 40%
+      const popular = scored(50, { offer_info: MANUAL, price: 60_000, original_price: null });
+      const clicks = new Map([
+        [fewClicksNoDeal.id, { month: 6, week: 0 }], // 7 contra 4 × 2,2 = 8,8
+        [bigDeal.id, { month: 3, week: 0 }],
+        [popular.id, { month: 20, week: 0 }],
+      ]);
+      expect(ids(pickByRules([fewClicksNoDeal, bigDeal, popular], opts({ clicks }), STORY_RULES))).toEqual([
+        popular.id,
+        bigDeal.id,
+        fewClicksNoDeal.id,
+      ]);
+    });
+
     it('los clics no cambian el orden de lo que no se revisó a mano: ahí sigue mandando el interés', () => {
       const liked = scored(HIGH - 10);
       const better = scored(HIGH);

@@ -125,7 +125,7 @@ export function CandidateCard({
         }
         onDone(candidate.id, { kind: 'aprobado', name: candidate.name, outcome: result.outcome, reason: result.reason });
       } catch {
-        setError('No se pudo aprobar. Revisa la conexión e intenta de nuevo.');
+        setError('No se pudo aprobar. Recarga la página (puede haber una versión nueva) e intenta de nuevo.');
       } finally {
         setPending(null);
       }

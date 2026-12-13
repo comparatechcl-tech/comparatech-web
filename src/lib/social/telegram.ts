@@ -386,6 +386,23 @@ export interface PickOptions {
 const NO_CLICKS: ClickCounts = { month: 0, week: 0 };
 
 /**
+ * Cuánto pesa el descuento en redes (pedido del dueño, 13-12-2026: "estas
+ * ofertas deberías priorizarlas"). Un 42% de descuento vale como 2,3 veces
+ * los clics: en un reel lo que llama la atención es la rebaja, y los clics
+ * de las redes son casi cero. Tope 60%, para que un tachado inflado no gane
+ * solo. La base (lo que vale un clic de una venta de ~$10.000 de comisión)
+ * deja competir a lo que todavía no tiene clics, sin que lo caro gane solo
+ * por caro.
+ */
+const DISCOUNT_WEIGHT = 3;
+const DISCOUNT_CAP = 60;
+const NO_CLICK_BASE = 100;
+export function socialValue(clicks: ClickCounts, commission: number, discount: number): number {
+  const d = Math.min(DISCOUNT_CAP, Math.max(0, discount)) / 100;
+  return (validationValue(clicks, commission) + NO_CLICK_BASE) * (1 + DISCOUNT_WEIGHT * d);
+}
+
+/**
  * El orden de lo que revisó el dueño (pedido suyo, 29-11-2026: "darle
  * prioridad a esos precios"). No va por el puntaje de interés, que castiga
  * con el historial un precio que él acaba de ver en la ficha: va como en
@@ -398,7 +415,7 @@ const NO_CLICKS: ClickCounts = { month: 0, week: 0 };
 function chosenOrder<C extends { id: string; commission: number; pick: { product: SocialProduct; discount: number } }>(
   clicks: ReadonlyMap<string, ClickCounts>
 ): (a: C, b: C) => number {
-  const value = (c: C) => validationValue(clicks.get(c.id) ?? NO_CLICKS, c.commission);
+  const value = (c: C) => socialValue(clicks.get(c.id) ?? NO_CLICKS, c.commission, c.pick.discount);
   const checked = (c: C) => {
     const ms = c.pick.product.price_checked_at ? Date.parse(c.pick.product.price_checked_at) : NaN;
     return Number.isFinite(ms) ? ms : -Infinity;

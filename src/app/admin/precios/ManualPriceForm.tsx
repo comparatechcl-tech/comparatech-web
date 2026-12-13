@@ -97,7 +97,7 @@ export function ManualPriceForm({
           setStatus({ kind: 'error', text: res.error });
         }
       } catch {
-        setStatus({ kind: 'error', text: 'No se pudo guardar. Revisa la conexión e intenta de nuevo.' });
+        setStatus({ kind: 'error', text: 'No se pudo guardar. Recarga la página (puede haber una versión nueva) e intenta de nuevo.' });
       }
     });
   }
@@ -115,7 +115,7 @@ export function ManualPriceForm({
           setStatus({ kind: 'error', text: res.error });
         }
       } catch {
-        setStatus({ kind: 'error', text: 'No se pudo guardar. Revisa la conexión e intenta de nuevo.' });
+        setStatus({ kind: 'error', text: 'No se pudo guardar. Recarga la página (puede haber una versión nueva) e intenta de nuevo.' });
       }
     });
   }
@@ -141,7 +141,7 @@ export function ManualPriceForm({
           setStatus({ kind: 'error', text: res.error });
         }
       } catch {
-        setStatus({ kind: 'error', text: 'No se pudo deshacer. Revisa la conexión e intenta de nuevo.' });
+        setStatus({ kind: 'error', text: 'No se pudo deshacer. Recarga la página (puede haber una versión nueva) e intenta de nuevo.' });
       }
     });
   }

@@ -91,7 +91,7 @@ export function ProductCard({
         setState(result.ok ? { status: 'done', result } : { status: 'error', message: result.error });
         if (result.ok) onDone?.(result);
       } catch {
-        setState({ status: 'error', message: 'No se pudo guardar. Revisa la conexión e intenta de nuevo.' });
+        setState({ status: 'error', message: 'No se pudo guardar. Recarga la página (puede haber una versión nueva) e intenta de nuevo.' });
       }
     });
   }
@@ -326,7 +326,7 @@ export function AddFromMl() {
           setItems((current) => [...current.slice(0, index), ...result.items, ...current.slice(index + 1)]);
         }
       } catch {
-        setError('No se pudo revisar. Revisa la conexión e intenta de nuevo.');
+        setError('No se pudo revisar. Recarga la página (puede haber una versión nueva) e intenta de nuevo.');
       }
     });
   }

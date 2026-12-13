@@ -61,7 +61,7 @@ export function NoticeView({ maxPriceAgeMs }: { maxPriceAgeMs: number }) {
       try {
         setPrices(await saveNoticePrices(text));
       } catch {
-        setPrices({ ok: false, error: 'No se pudo guardar. Revisa la conexión e intenta de nuevo.' });
+        setPrices({ ok: false, error: 'No se pudo guardar. Recarga la página (puede haber una versión nueva) e intenta de nuevo.' });
       }
     });
   }
@@ -75,7 +75,7 @@ export function NoticeView({ maxPriceAgeMs }: { maxPriceAgeMs: number }) {
         if (res.ok) setReview({ results: res.results, omitted: res.omitted, coupons: res.coupons, renderedAt: res.renderedAt });
         else setError(res.error);
       } catch {
-        setError('No se pudo revisar. Revisa la conexión e intenta de nuevo.');
+        setError('No se pudo revisar. Recarga la página (puede haber una versión nueva) e intenta de nuevo.');
       }
     });
   }

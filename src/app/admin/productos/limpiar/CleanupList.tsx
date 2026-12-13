@@ -133,7 +133,7 @@ export function CleanupList({ items, total, view }: { items: CleanupItem[]; tota
           `Sacaste ${result.ids.length} ${result.ids.length === 1 ? 'producto' : 'productos'} del sitio.`
         );
       } catch {
-        setError('No se pudo sacar. Revisa la conexión e intenta de nuevo.');
+        setError('No se pudo sacar. Recarga la página (puede haber una versión nueva) e intenta de nuevo.');
       }
     });
   }

@@ -237,7 +237,7 @@ export function CandidatesList({
       if (result.ids.length > 0) setToast({ ids: result.ids, key: Date.now(), reason, error: null });
       return null;
     } catch {
-      return 'No se pudo rechazar. Revisa la conexión e intenta de nuevo.';
+      return 'No se pudo rechazar. Recarga la página (puede haber una versión nueva) e intenta de nuevo.';
     } finally {
       setRejecting((n) => Math.max(0, n - 1));
     }
