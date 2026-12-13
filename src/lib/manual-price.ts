@@ -364,7 +364,10 @@ export function validationValue(clicks: ClickCounts, commission: number): number
 export function rankForValidation(
   rows: ValidationRow[],
   clicks: ReadonlyMap<string, ClickCounts>,
-  /** ¿Calza con lo más buscado hoy en ML (lib/trends)? Va primero, también en pausa: ahí no hay clics. */
+  /**
+   * ¿Calza con lo más buscado hoy en ML (lib/trends)? A la venta vale el doble;
+   * en pausa va primero, porque ahí no hay clics que ordenen (pedido del dueño, 13-12-2026).
+   */
   trending: (name: string) => boolean = () => false
 ): ValidationCandidate[] {
   const checked = (row: ValidationRow) => {
@@ -376,12 +379,13 @@ export function rankForValidation(
     .map((row) => {
       const counts = clicks.get(row.id) ?? NO_CLICKS;
       const commission = estimateCommission(row.price, row.ml_root_category ?? null);
-      return { row, clicks: counts.month, commission, value: validationValue(counts, commission) };
+      const hot = trending(row.name);
+      return { row, hot, clicks: counts.month, commission, value: validationValue(counts, commission) * (hot ? 2 : 1) };
     })
     .sort(
       (a, b) =>
         Number(b.row.is_active) - Number(a.row.is_active) ||
-        Number(trending(b.row.name)) - Number(trending(a.row.name)) ||
+        (a.row.is_active ? 0 : Number(b.hot) - Number(a.hot)) ||
         b.value - a.value ||
         checked(a.row) - checked(b.row) ||
         (a.row.id < b.row.id ? -1 : a.row.id > b.row.id ? 1 : 0)

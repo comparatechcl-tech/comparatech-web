@@ -283,7 +283,8 @@ export async function getHighlightedProducts(categoryId: string, token: string):
  * vendidos (403 desde el 14-10-2026), es la señal de demanda que queda.
  */
 export async function getTrendKeywords(categoryId: string, token: string): Promise<MlListResult<string>> {
-  const result = await requestJson(`${API}/trends/MLC/${categoryId}`, token);
+  // Sin categoría: lo más buscado en todo Mercado Libre Chile.
+  const result = await requestJson(categoryId ? `${API}/trends/MLC/${categoryId}` : `${API}/trends/MLC`, token);
   if (!result.ok) return { status: 'error', failure: result.failure };
   const list = Array.isArray(result.data) ? (result.data as { keyword?: unknown }[]) : [];
   const items = list

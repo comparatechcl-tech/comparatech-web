@@ -9,8 +9,8 @@
  * Mercado Libre sube. Puro.
  */
 
-/** Cuántas búsquedas se guardan (las primeras de cada subcategoría, intercaladas). */
-export const MAX_TREND_KEYWORDS = 200;
+/** Cuántas búsquedas se guardan (las primeras de cada lista, intercaladas). */
+export const MAX_TREND_KEYWORDS = 150;
 /** Una lista más vieja que esto ya no ordena nada: la corrida dejó de funcionar. */
 export const TRENDS_MAX_AGE_MS = 3 * 86_400_000;
 /** Cuánto vale estar en lo más buscado al elegir qué sale en redes. */

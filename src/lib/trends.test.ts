@@ -38,4 +38,12 @@ describe('lo más buscado en Mercado Libre (13-12-2026)', () => {
     const ids = rankForValidation(rows, clicks, trendMatcher(['gta vi'])).map((r) => r.row.id);
     expect(ids).toEqual(['3', '2', '1']);
   });
+
+  it('a la venta lo más buscado vale el doble, sin pasar adelante de lo mucho más abierto', () => {
+    const row = (id: string, name: string): ValidationRow =>
+      ({ id, name, is_active: true, is_hidden: false, deleted_at: null, ml_product_id: `MLC${id}`, price: 50_000, price_checked_at: null, ml_root_category: null }) as unknown as ValidationRow;
+    const rows = [row('a', 'Mouse Logitech'), row('b', 'GTA VI PS5'), row('c', 'Teclado Redragon')];
+    const clicks = new Map([['a', { month: 5, week: 0 }], ['b', { month: 3, week: 0 }], ['c', { month: 10, week: 0 }]]);
+    expect(rankForValidation(rows, clicks, trendMatcher(['gta vi'])).map((r) => r.row.id)).toEqual(['c', 'b', 'a']);
+  });
 });
