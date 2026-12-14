@@ -10,7 +10,8 @@ import { readClickCounts } from '@/lib/click-counts';
 import { readSocialEvidence } from '@/lib/social/drops';
 import type { InterestScore } from '@/lib/social/interest';
 import { mlCheckUrl } from '@/lib/social/live-price';
-import { priceOnlyKnown, priceSourceOf, type KnownPriceSource } from '@/lib/price-freshness';
+import { priceOnlyKnown, priceSourceOf, priceStoreOf, type KnownPriceSource } from '@/lib/price-freshness';
+import { applyStorePrices, socialCommission, storeLinkOf, storeNameOf } from '@/lib/social/store-prices';
 import { NETWORK_RULES, STORY_MARK } from '@/lib/social/networks';
 import { ANY_FORMAT_REPEAT_DAYS, readPublishedAnyFormat, stillPublished } from '@/lib/social/published-any';
 import { piecePath, snapshotOf } from '@/lib/social/piece-url';
@@ -162,8 +163,10 @@ export interface StoryItem {
   full: boolean;
   /** El precio lo revisó el dueño a mano o llegó de un aviso del canal (ver live-price: passesPublishCheck). */
   handChecked?: boolean;
-  /** De dónde salió ese precio ('manual' o 'canal'), para decirlo junto a la hora; null si vino de Mercado Libre. */
+  /** De dónde salió ese precio ('manual', 'canal' o 'tienda'), para decirlo junto a la hora; null si vino de Mercado Libre. */
   priceSource?: KnownPriceSource | null;
+  /** El nombre de la tienda cuando el precio es de otra tienda ("Paris"); null si es de Mercado Libre. */
+  priceStore?: string | null;
   /** Comisión estimada de una venta al precio de la historia, en pesos (lib/commission). Sin valor en las pruebas viejas. */
   commission?: number;
 }
@@ -200,15 +203,17 @@ export function buildStoryItem(
     warning: pick.score?.warning ?? null,
     points: pick.score?.points ?? 0,
     image,
-    link: resolveOutboundUrl(p, opts.settings),
+    link: storeLinkOf(p) ?? resolveOutboundUrl(p, opts.settings),
     fileName: `comparatech-${safeSlug}-historia.jpg`,
-    mlUrl: mlCheckUrl(p.ml_product_id),
+    // Con el precio de otra tienda no hay ficha de Mercado Libre que mirar para ese precio.
+    mlUrl: priceStoreOf(p) ? null : mlCheckUrl(p.ml_product_id),
     // Igual que la imagen (snapshotOf): solo con un sí explícito.
     freeShipping: p.offer_info?.free_shipping === true,
     full: p.offer_info?.is_full === true,
     handChecked: priceOnlyKnown(p),
     priceSource: priceSourceOf(p),
-    commission: estimateCommission(p.price, p.ml_root_category ?? null),
+    priceStore: storeNameOf(p),
+    commission: socialCommission(p),
   };
 }
 
@@ -246,7 +251,7 @@ const ALL_THAT_QUALIFY = {
  */
 export async function readStoryPicks(admin: SupabaseClient, now: Date, key: Buffer): Promise<StoryPicks> {
   const freshSince = new Date(now.getTime() - STORY_RULES.maxPriceAgeMs).toISOString();
-  const read = await readFreshSocialProducts(admin, freshSince);
+  const read = await readFreshSocialProducts(admin, freshSince, { stores: { now } });
   if (read.error) throw new Error(`No se pudo leer el catálogo: ${read.error}`);
 
   const since = new Date(now.getTime() - STORY_RULES.repeatAfterDays * 86_400_000);
@@ -353,7 +358,8 @@ export async function readPostedStories(admin: SupabaseClient, now: Date, key: B
   if (read.error) throw new Error(`No se pudo leer los productos: ${read.error}`);
   // Un producto borrado de la base no vuelve: no hay nada que mostrar. Ocultado, en pausa o
   // marcado como borrado sí: su historia sigue en Instagram y la tarjeta pide borrarla.
-  const known = new Map(read.rows.map((p) => [p.id, p]));
+  // Con el precio de otras tiendas, como cuando se propuso: la de Paris sigue diciendo el precio de Paris.
+  const known = new Map((await applyStorePrices(admin, read.rows, now, STORY_RULES.maxPriceAgeMs)).map((p) => [p.id, p]));
 
   const stories: PostedStory[] = [];
   for (const [productId, row] of latest) {

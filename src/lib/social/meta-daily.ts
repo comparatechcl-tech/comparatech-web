@@ -168,7 +168,8 @@ export function dailyCandidates(
       !skip.has(v.id) &&
       !v.posted.instagram &&
       !v.posted.facebook &&
-      (v.handChecked === true || !v.reason.includes(VIDEO_WARNING_MARK)) &&
+      // El precio de otra tienda no lo eligió nadie: sale solo sin avisos (lib/social/store-prices).
+      ((v.handChecked === true && v.priceSource !== 'tienda') || !v.reason.includes(VIDEO_WARNING_MARK)) &&
       v.price > 0 &&
       v.videoUrl.startsWith('https://')
   );

@@ -26,6 +26,7 @@ const SNAPSHOT: PieceSnapshot = {
   checkedAt: NOW - 600,
   freeShipping: true,
   full: false,
+  store: null,
   expiresAt: NOW + 3600,
 };
 
@@ -55,6 +56,19 @@ describe('piecePath / checkPiecePath', () => {
     expect(path).toMatch(/^\/social\/pieza\/3f2b6c1e-9a4d-4e7b-8c21-5d6e7f8a9b0c\/feed-199990-299990-\d+-1-\d+-[0-9a-f]{32}\.jpg$/);
     const { id, file } = split(path);
     expect(checkPiecePath(id, file, KEY, NOW)).toEqual({ ok: true, snapshot: SNAPSHOT });
+  });
+
+  it('la tienda del precio va firmada; sin tienda, la dirección es la de siempre', () => {
+    const withStore = { ...SNAPSHOT, store: 'samsung' };
+    const path = piecePath(withStore, KEY)!;
+    // samsung es la segunda tienda: (2 << 2) | 1 (envío gratis) = 9.
+    expect(path).toMatch(/feed-199990-299990-\d+-9-\d+-[0-9a-f]{32}\.jpg$/);
+    const { id, file } = split(path);
+    expect(checkPiecePath(id, file, KEY, NOW)).toEqual({ ok: true, snapshot: withStore });
+    // Otra tienda con la misma firma no pasa, ni una tienda que no existe.
+    expect(checkPiecePath(id, file.replace('-9-', '-5-'), KEY, NOW)).toEqual({ ok: false, reason: 'firma' });
+    expect(checkPiecePath(id, file.replace('-9-', '-29-'), KEY, NOW)).toEqual({ ok: false, reason: 'formato' });
+    expect(piecePath({ ...SNAPSHOT, store: 'falabella' }, KEY)).toBeNull();
   });
 
   it('cambiar cualquier dato invalida la firma', () => {
@@ -134,6 +148,7 @@ describe('la pieza sin precio ("sinprecio")', () => {
       checkedAt: 0,
       freeShipping: false,
       full: false,
+      store: null,
       expiresAt: NO_PRICE.expiresAt,
     });
     const path = piecePath(NO_PRICE, KEY)!;

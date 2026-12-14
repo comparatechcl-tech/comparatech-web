@@ -468,6 +468,7 @@ describe('el formato "perfil" de la imagen', () => {
     checkedAt: 1_800_000_000 - 600,
     freeShipping: true,
     full: false,
+    store: null,
     expiresAt: 1_800_000_000 + 3600,
   };
 

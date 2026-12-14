@@ -112,6 +112,8 @@ export interface LiveLine {
 /** Lo que se sabe del precio sin Mercado Libre: de dónde salió y de cuándo. */
 export interface KnownPrice {
   priceSource?: KnownPriceSource | null;
+  /** El nombre de la tienda cuando el precio es de otra tienda ('tienda'). */
+  priceStore?: string | null;
   checkedAt: string | null;
 }
 
@@ -127,7 +129,7 @@ export function liveLine(entry: LiveEntry | undefined, now: number, known?: Know
   if (!result) return { tone: 'checking', text: CHECKING_LINE };
   const { check } = result;
   if (check.status === 'unknown' && !entry?.checking && known?.priceSource) {
-    const text = knownPriceLine(known.priceSource, known.checkedAt, now);
+    const text = knownPriceLine(known.priceSource, known.checkedAt, now, known.priceStore);
     if (text) return { tone: 'known', text };
   }
   if (check.status === 'same') {

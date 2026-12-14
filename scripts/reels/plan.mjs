@@ -217,5 +217,6 @@ export function reelInput(item) {
     precio_revisado: item.precio_revisado ?? null,
     envio_gratis: item.envio_gratis === true,
     full: item.full === true,
+    ...(item.tienda ? { tienda: item.tienda } : {}),
   };
 }

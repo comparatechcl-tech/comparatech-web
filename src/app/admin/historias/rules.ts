@@ -89,6 +89,8 @@ export interface LiveLine {
 /** Lo que se sabe del precio sin Mercado Libre: de dónde salió y de cuándo. */
 export interface KnownPrice {
   priceSource?: KnownPriceSource | null;
+  /** El nombre de la tienda cuando el precio es de otra tienda ('tienda'). */
+  priceStore?: string | null;
   checkedAt: string | null;
 }
 
@@ -104,7 +106,7 @@ export function liveLine(check: CardCheck | undefined, now: number, hasButton: b
   if (!last) return checking;
   const r = last.result;
   if (r.status === 'unknown' && !check?.pending && known?.priceSource) {
-    const text = knownPriceLine(known.priceSource, known.checkedAt, now);
+    const text = knownPriceLine(known.priceSource, known.checkedAt, now, known.priceStore);
     if (text) return { tone: 'known', text, detail: null };
   }
   // Un cambio se sigue mostrando mientras se repite la revisión: es lo seguro.

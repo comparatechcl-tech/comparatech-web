@@ -1788,7 +1788,7 @@ describe('readVideoBoard', () => {
       changedAfterPosting: [],
     });
     // Las marcas y los productos, una vez cada uno; ni señales: no hay nada que mostrar.
-    expect(read).toEqual(['social_posts', 'products']);
+    expect(read).toEqual(['social_posts', 'products', 'store_offers']);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
@@ -1867,7 +1867,7 @@ describe('readVideoBoard', () => {
     expect([...(clicks[0].in.product_id as string[])].sort()).toEqual(shown.map((p) => p.id).sort());
     expect(clicks[0].range).toEqual([0, 999]);
     // Toda la carga: los productos, las dos señales y las marcas. Una consulta cada una.
-    expect(fake.asked.map((query) => query.table).sort()).toEqual(['outbound_clicks', 'product_candidates', 'products', 'social_posts']);
+    expect(fake.asked.map((query) => query.table).sort()).toEqual(['outbound_clicks', 'product_candidates', 'products', 'social_posts', 'store_offers']);
 
     // La selección completa sigue leyendo la semana entera, de a mil: necesita casi todo el catálogo.
     // Y además los clics de 30 días (lib/click-counts), que ordenan lo revisado a mano: otra lectura de a mil.
@@ -1908,7 +1908,7 @@ describe('readVideoBoard', () => {
       storageReady: true,
       changedAfterPosting: [],
     });
-    expect(read).toEqual(['social_posts', 'products']);
+    expect(read).toEqual(['social_posts', 'products', 'store_offers']);
   });
 });
 

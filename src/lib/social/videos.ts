@@ -13,7 +13,8 @@ import { SITE_URL } from '@/lib/site';
 import { addInterestSignals, countUnreadHistory, readInterestEvidence, readSocialEvidence } from '@/lib/social/drops';
 import { interestScore, type InterestEvidence } from '@/lib/social/interest';
 import { mlCheckUrl, postedPriceShift } from '@/lib/social/live-price';
-import { priceOnlyKnown, priceSourceOf, type KnownPriceSource } from '@/lib/price-freshness';
+import { priceOnlyKnown, priceSourceOf, priceStoreOf, type KnownPriceSource } from '@/lib/price-freshness';
+import { applyStorePrices, socialCommission, storeLinkOf, storeNameOf } from '@/lib/social/store-prices';
 import { NETWORK_RULES, VIDEO_MARK } from '@/lib/social/networks';
 import {
   VIDEO_REQUEST_CHANNEL,
@@ -208,6 +209,12 @@ export interface VideoClaims {
   baja_historial: number | null;
   envio_gratis: boolean;
   full: boolean;
+  /**
+   * El nombre de la tienda cuando el precio no es de Mercado Libre ("Paris",
+   * lib/social/store-prices): el video dice "Precio en Paris". null si es de
+   * Mercado Libre.
+   */
+  tienda?: string | null;
 }
 
 /**
@@ -231,6 +238,8 @@ export function videoClaims(
     // Como booleanos: el generador escribe "Envío gratis" y "Full" solo con un sí explícito.
     envio_gratis: product.offer_info?.free_shipping === true,
     full: product.offer_info?.is_full === true,
+    // Solo con otra tienda: lo de Mercado Libre queda igual que siempre.
+    ...(storeNameOf(product) ? { tienda: storeNameOf(product) } : {}),
   };
 }
 
@@ -270,6 +279,8 @@ export function videoFingerprint(claims: VideoClaims): string {
     claims.baja_historial ?? null,
     claims.envio_gratis,
     claims.full,
+    // Solo cuando hay tienda: así la huella de los videos de Mercado Libre es la de siempre.
+    ...(claims.tienda ? [claims.tienda] : []),
   ];
   return createHash('sha256').update(JSON.stringify(said)).digest('hex').slice(0, 8);
 }
@@ -718,7 +729,7 @@ export function videoPhoto(imageUrl: string | null | undefined): string | null {
 export async function readVideoPicks(admin: SupabaseClient, now: Date, n: number = VIDEO_RULES.maxPosts): Promise<VideoPlan> {
   const max = Number.isInteger(n) && n >= 1 ? Math.min(n, VIDEO_PLAN_MAX) : VIDEO_RULES.maxPosts;
   const freshSince = new Date(now.getTime() - VIDEO_RULES.maxPriceAgeMs).toISOString();
-  const read = await readFreshSocialProducts(admin, freshSince);
+  const read = await readFreshSocialProducts(admin, freshSince, { stores: { now } });
   if (read.error) throw new Error(`No se pudo leer el catálogo: ${read.error}`);
 
   const since = new Date(now.getTime() - VIDEO_RULES.repeatAfterDays * DAY_MS);
@@ -843,8 +854,10 @@ export interface ReadyVideo {
    * reel diario lo acepta si es reciente (live-price: passesPublishCheck).
    */
   handChecked?: boolean;
-  /** De dónde salió ese precio ('manual' o 'canal'), para decirlo junto a la hora; null si vino de Mercado Libre. */
+  /** De dónde salió ese precio ('manual', 'canal' o 'tienda'), para decirlo junto a la hora; null si vino de Mercado Libre. */
   priceSource?: KnownPriceSource | null;
+  /** El nombre de la tienda cuando el precio es de otra tienda ("Paris"); null si es de Mercado Libre. */
+  priceStore?: string | null;
 }
 
 /**
@@ -987,7 +1000,12 @@ export async function readVideoBoard(admin: SupabaseClient, now: Date): Promise<
   // Una sola lectura del catálogo: los productos con video y los marcados en las últimas 24 horas.
   const wanted = new Set<string>(byProduct.keys());
   for (const mark of recent) wanted.add(mark.productId);
-  const products = await readProductsById(admin, [...wanted]);
+  // Con el precio de otras tiendas, igual que al armar el plan: un video con el precio de Paris se reconoce.
+  const products = new Map(
+    (await applyStorePrices(admin, [...(await readProductsById(admin, [...wanted])).values()], now, VIDEO_RULES.maxPriceAgeMs)).map(
+      (p) => [p.id, p] as const
+    )
+  );
   const changedAfterPosting = changedAfterPostingOf(recent, products);
   const marks = groupVideoMarks(markRows);
 
@@ -1082,15 +1100,17 @@ export async function readVideoBoard(admin: SupabaseClient, now: Date): Promise<
       renderedAt: video.renderedAt,
       points: score.points,
       reason: score.warning ? `${score.reason}${VIDEO_WARNING_MARK}${score.warning}` : score.reason,
-      link: resolveOutboundUrl(p, settings),
-      commission: estimateCommission(p.price, p.ml_root_category ?? null),
+      link: storeLinkOf(p) ?? resolveOutboundUrl(p, settings),
+      commission: socialCommission(p),
       texts: buildVideoTexts(p, now, SITE_URL),
       posted: marks.get(p.id) ?? {},
-      mlUrl: mlCheckUrl(p.ml_product_id),
+      // Con el precio de otra tienda no hay ficha de Mercado Libre que mirar para ese precio.
+      mlUrl: priceStoreOf(p) ? null : mlCheckUrl(p.ml_product_id),
       freeShipping: claims.envio_gratis,
       full: claims.full,
       handChecked: priceOnlyKnown(p),
       priceSource: priceSourceOf(p),
+      priceStore: storeNameOf(p),
     });
   }
 

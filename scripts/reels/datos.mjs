@@ -96,6 +96,17 @@ export function leerProducto(rutaJson, n) {
  * `foto` es la ruta del archivo de la foto y `quien` cómo se nombra al producto en los mensajes ("producto 2").
  * Si falta lo esencial lanza un error: quien llama no arma nada.
  */
+/**
+ * Las tiendas que un video puede nombrar como origen del precio (lib/stores del sitio). Cualquier otro texto se
+ * ignora: en pantalla solo va un nombre conocido.
+ */
+const TIENDAS = ['Paris', 'Samsung', 'Xiaomi', 'MacOnline', 'AliExpress'];
+
+/** El nombre de la tienda del precio si es una conocida, o null (el precio es de Mercado Libre). */
+export function tiendaDelPrecio(v) {
+  return typeof v === 'string' && TIENDAS.includes(v) ? v : null;
+}
+
 export function resolverProducto(p, { foto, quien = 'producto', sinFoto = null }) {
   const avisos = [];
 
@@ -144,6 +155,8 @@ export function resolverProducto(p, { foto, quien = 'producto', sinFoto = null }
     revisado,
     envioGratis,
     full,
+    // De qué tienda es el precio cuando no es de Mercado Libre: la letra chica dice "Precio en Paris".
+    ...(tiendaDelPrecio(p.tienda) ? { tienda: tiendaDelPrecio(p.tienda) } : {}),
     foto,
     avisos,
   };

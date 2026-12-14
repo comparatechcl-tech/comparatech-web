@@ -246,13 +246,19 @@ export const LIVE_LINE = {
  * las tarjetas era ruido (dueño, 30-11-2026). "hoy 15:16", "ayer 18:00" o
  * "el 23-11-2026 a las 10:00", en hora de Chile. null sin hora válida. Pura.
  */
-export function knownPriceLine(source: 'manual' | 'canal', checkedAt: string | null, now: number): string | null {
+export function knownPriceLine(
+  source: 'manual' | 'canal' | 'tienda',
+  checkedAt: string | null,
+  now: number,
+  storeName?: string | null
+): string | null {
   if (!checkedAt) return null;
   const when = formatFullDateTime(checkedAt);
   if (!when) return null;
   const today = formatFullDateTime(now)?.date;
   const yesterday = formatFullDateTime(now - 86_400_000)?.date;
   const day = when.date === today ? `hoy ${when.time}` : when.date === yesterday ? `ayer ${when.time}` : `el ${when.date} a las ${when.time}`;
+  if (source === 'tienda') return storeName ? `Precio de ${storeName}, leído ${day}.` : null;
   return source === 'canal' ? `Precio del canal de afiliados, ${day}.` : `Precio revisado a mano, ${day}.`;
 }
 

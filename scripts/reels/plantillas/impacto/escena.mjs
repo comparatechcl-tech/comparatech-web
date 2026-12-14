@@ -255,9 +255,13 @@ async function armarPrecio(producto, dicho) {
   // La letra chica: de dónde sale el precio y cuándo se revisó. En 34 px no cabe en un renglón entre el margen
   // y la columna de botones (mide 888 px y hay 852), así que va en dos.
   // impacto: en un solo renglón si cabe, así la foto no se achica tanto. Si no cabe, en dos como en estudio.
-  const junta = producto.revisado ? `Precio revisado en Mercado Libre ${producto.revisado.fecha} ${producto.revisado.hora}` : 'Precio en Mercado Libre';
+  // Con el precio de otra tienda (Paris, Samsung, Xiaomi), la letra chica dice cuál.
+  const fuente = producto.tienda ?? 'Mercado Libre';
+  const junta = producto.revisado ? `Precio revisado en ${fuente} ${producto.revisado.fecha} ${producto.revisado.hora}` : `Precio en ${fuente}`;
   const unaSola = await capas.renglon(junta, { tam: 32, alto: 42, peso: 400, color: COLOR.nota, anchoMax: ANCHO_TEXTO });
-  const notas = unaSola ? [junta] : [`Precio revisado ${producto.revisado.fecha} ${producto.revisado.hora}`, 'Precios en Mercado Libre'];
+  const notas = unaSola
+    ? [junta]
+    : [`Precio revisado ${producto.revisado.fecha} ${producto.revisado.hora}`, producto.tienda ? `Precio en ${producto.tienda}` : 'Precios en Mercado Libre'];
   for (const [i, nota] of notas.entries()) {
     const capa = i === 0 && unaSola ? unaSola : await capas.renglon(nota, { tam: 34, alto: 42, peso: 400, color: COLOR.nota, anchoMax: ANCHO_TEXTO });
     if (!capa) throw new Error(`No cabe la nota: ${nota}`);

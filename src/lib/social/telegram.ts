@@ -15,6 +15,7 @@ import { validationValue, type ClickCounts } from '@/lib/manual-price';
 import { TREND_BOOST, trendMatcher } from '@/lib/trends';
 import { resolveOutboundUrl } from '@/lib/outbound';
 import { priceOnlyKnown } from '@/lib/price-freshness';
+import { cheapestStorePrices, readStorePriceRows, socialCommission, withStorePrice } from '@/lib/social/store-prices';
 import { readAffiliateSettings, type AffiliateSettings } from '@/lib/settings';
 import { interestScore, pickVaried, type InterestEvidence, type InterestScore } from '@/lib/social/interest';
 import { shortProductName } from '@/lib/text';
@@ -263,8 +264,40 @@ export async function selectSocialProducts(
  * De a páginas y con un orden fijo: Supabase corta cada respuesta en 1.000
  * filas sin avisar, y sin esto se elegiría entre mil productos cualesquiera.
  * Sin repetidos: si una fila cambia entre dos páginas puede volver a salir.
+ *
+ * Con `stores`, también los que tienen el precio de otra tienda leído desde
+ * `freshSince`, y cada producto con el precio más bajo entre Mercado Libre y
+ * esas tiendas (lib/social/store-prices). Telegram y el carrusel de bajas no
+ * lo piden: su texto y su botón son de Mercado Libre.
  */
 export async function readFreshSocialProducts(
+  admin: SupabaseClient,
+  freshSince: string,
+  opts: { stores?: { now: Date } } = {}
+): Promise<{ rows: SocialProduct[]; error: string | null }> {
+  const own = await readOwnFreshSocialProducts(admin, freshSince);
+  if (own.error || !opts.stores) return own;
+
+  const now = opts.stores.now.getTime();
+  const maxAgeMs = Math.max(0, now - new Date(freshSince).getTime());
+  const offers = cheapestStorePrices(await readStorePriceRows(admin, freshSince), now, maxAgeMs);
+  if (offers.size === 0) return own;
+
+  const known = new Set(own.rows.map((p) => p.id));
+  const missing = [...offers.keys()].filter((id) => !known.has(id));
+  const extra: SocialProduct[] = [];
+  for (let i = 0; i < missing.length; i += 200) {
+    const ids = missing.slice(i, i + 200);
+    const read = await selectSocialProducts((columns) => admin.from('products').select(columns).in('id', ids));
+    // Sin poder leer los demás, quedan los de siempre: lo de otras tiendas es un extra.
+    if (read.error) break;
+    extra.push(...read.rows.filter((p) => isOnSale(p)));
+  }
+  const rows = [...own.rows, ...extra].map((p) => withStorePrice(p, offers.get(p.id), now, maxAgeMs));
+  return { rows, error: null };
+}
+
+async function readOwnFreshSocialProducts(
   admin: SupabaseClient,
   freshSince: string
 ): Promise<{ rows: SocialProduct[]; error: string | null }> {
@@ -548,7 +581,7 @@ export function pickByRules<T extends SocialProduct>(
     const score = interestScore(p, evidence);
     if (rules.cleanOnly && !free && score.warning !== null) continue;
 
-    const commission = estimateCommission(p.price, p.ml_root_category ?? null);
+    const commission = socialCommission(p);
     candidates.push({
       id: p.id,
       category: p.category,

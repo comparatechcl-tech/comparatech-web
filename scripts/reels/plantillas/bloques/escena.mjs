@@ -280,7 +280,7 @@ async function armarPrecio(producto, apaisada, dicho) {
   // renglón entre el margen y la columna de botones, así que va en dos.
   const notas = [];
   if (producto.revisado) notas.push(`Precio revisado ${producto.revisado.fecha} ${producto.revisado.hora}`);
-  notas.push('Precios en Mercado Libre');
+  notas.push(producto.tienda ? `Precio en ${producto.tienda}` : 'Precios en Mercado Libre');
   for (const [i, nota] of notas.entries()) {
     const capa = await capas.renglon(nota, { tam: NOTA.tam, alto: NOTA.alto, peso: 400, color: COLOR.nota, anchoMax: ANCHO_TEXTO });
     if (!capa) throw new Error(`No cabe la nota: ${nota}`);
@@ -306,7 +306,7 @@ async function armarCierre(producto, cta, dicho) {
   Z.pie = [];
   const notas = [];
   if (producto.revisado) notas.push(`Precio revisado ${producto.revisado.fecha} ${producto.revisado.hora}`);
-  notas.push('Precios en Mercado Libre');
+  notas.push(producto.tienda ? `Precio en ${producto.tienda}` : 'Precios en Mercado Libre');
   for (const nota of notas) Z.pie.push(await capas.renglon(nota, { tam: 34, alto: 44, peso: 400, color: COLOR.nota, anchoMax: ancho }));
   const total = 200 + 22 + Z.marca.h + 40 + Z.losa.h + 40 + Z.pie.length * 44;
   let y = Math.round((SEGURO.arriba + SEGURO.abajo) / 2 - total / 2);

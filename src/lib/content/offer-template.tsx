@@ -386,7 +386,8 @@ export function OfferTemplate({
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', fontSize: 31, lineHeight: '36px', color: COLORS.muted }}>
           {noPrice ? null : <span>{checked ? `Precio revisado ${checked.date} ${checked.time}` : 'Precio sujeto a cambios'}</span>}
-          <span>Precios en Mercado Libre</span>
+          {/* Con el precio de otra tienda (lib/social/store-prices), dice cuál. */}
+          <span>{product.offer_info?.store_name && !noPrice ? `Precio en ${product.offer_info.store_name}` : 'Precios en Mercado Libre'}</span>
         </div>
       </div>
 

@@ -11,6 +11,8 @@
  */
 
 import { normalizeName } from '@/lib/text';
+import { priceStoreOf } from '@/lib/price-freshness';
+import { getStore } from '@/lib/stores';
 import { OCCASION_EMOJI, OCCASION_LABEL, occasionOf } from '@/lib/content/occasion';
 import { socialProductName } from '@/lib/content/social-name';
 import { domainLabel } from '@/lib/product-types';
@@ -475,7 +477,11 @@ export function buildReelCaption(
   // Con ocasión del canal, la primera línea parte con ella: "🎁 Regalo de Navidad: Lattafa Yara a $28.900".
   const occasion = occasionOf(product, opts.now ?? new Date());
   const lead = occasion ? `${OCCASION_EMOJI[occasion]} ${OCCASION_LABEL[occasion]}:` : discount >= OFFER_HOOK_MIN_DISCOUNT ? '🔥' : '👀';
-  const lines = [`${lead} ${socialProductName(product)} a ${formatPrice(product.price)}${discount > 0 ? `, ${discountPhrase(discount)}` : ''}`];
+  // Con el precio de otra tienda (lib/social/store-prices), el texto dice cuál: "a $199.990 en Paris".
+  const store = getStore(priceStoreOf(product))?.name;
+  const lines = [
+    `${lead} ${socialProductName(product)} a ${formatPrice(product.price)}${store ? ` en ${store}` : ''}${discount > 0 ? `, ${discountPhrase(discount)}` : ''}`,
+  ];
   if (discount > 0 && product.original_price) lines.push(`💰 Sin descuento ${formatPrice(product.original_price)}`);
   if (product.offer_info?.free_shipping === true) lines.push('🚚 Envío gratis');
   lines.push(priceCheckedLine(product.price_checked_at));

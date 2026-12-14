@@ -111,10 +111,14 @@ export function isStoryPaused(pause: StoryPause | null, today: number): boolean 
  * que mirar, salvo que el precio lo haya revisado el dueño o venga del canal
  * (`handChecked`): ahí el aviso es información para él, no un freno, igual
  * que en el reel (meta-daily: dailyCandidates; auditoría del 30-11-2026,
- * antes la historia descartaba lo que el reel sí publicaba). Puro.
+ * antes la historia descartaba lo que el reel sí publicaba). El precio de
+ * otra tienda (lib/social/store-prices) no lo eligió nadie: sale solo sin
+ * avisos. Puro.
  */
 export function storyCandidates(items: StoryItem[]): StoryItem[] {
-  return items.filter((item) => (item.warning === null || item.handChecked === true) && item.price > 0).slice(0, STORY_CANDIDATES);
+  return items
+    .filter((item) => (item.warning === null || (item.handChecked === true && item.priceSource !== 'tienda')) && item.price > 0)
+    .slice(0, STORY_CANDIDATES);
 }
 
 /** Lo que la imagen muestra de la oferta: con esto se compara en Mercado Libre. */

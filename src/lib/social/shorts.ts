@@ -6,6 +6,7 @@ import { addDays, chileDay } from '@/lib/social/carousel-url';
 import { META_DAILY_KEY, type DailyState } from '@/lib/social/meta-daily';
 import { NETWORK_RULES, VIDEO_MARK, singleParagraph } from '@/lib/social/networks';
 import { isOnSale, selectSocialProducts, type SocialProduct } from '@/lib/social/telegram';
+import { applyStorePrices } from '@/lib/social/store-prices';
 
 /**
  * El video del día para TikTok y YouTube Shorts (letra D del plan, aprobada
@@ -259,7 +260,8 @@ export async function readShortsPlan(admin: SupabaseClient, now: Date, siteUrl: 
   if (state?.productId) {
     const read = await selectSocialProducts((columns) => admin.from('products').select(columns).eq('id', state.productId));
     if (read.error) throw new Error(`No se pudo leer el producto: ${read.error}`);
-    product = read.rows[0] ?? null;
+    // Con el precio de otras tiendas, como el reel que se publicó (lib/social/store-prices).
+    product = (await applyStorePrices(admin, read.rows, now, NETWORK_RULES.maxPriceAgeMs))[0] ?? null;
   }
 
   const since = new Date(now.getTime() - (SHORTS_REPEAT_DAYS + 1) * 86_400_000).toISOString();

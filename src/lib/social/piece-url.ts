@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { safeEqual } from '@/lib/safe-equal';
+import { priceStoreOf } from '@/lib/price-freshness';
 
 /**
  * Dirección pública de la pieza de un producto, para programar publicaciones
@@ -49,6 +50,11 @@ export interface PieceSnapshot {
   checkedAt: number;
   freeShipping: boolean;
   full: boolean;
+  /**
+   * La tienda del precio cuando no es Mercado Libre (lib/social/store-prices),
+   * o null. Va firmada: la pieza dice "Precio en Paris" solo si se firmó así.
+   */
+  store: string | null;
   /** Hasta cuándo sirve la dirección, en segundos Unix. */
   expiresAt: number;
 }
@@ -71,10 +77,18 @@ export const MIN_SIGNING_SECRET_LENGTH = 32;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Entero sin ceros a la izquierda: cada valor tiene una sola forma de escribirse. */
 const INT = '(0|[1-9]\\d{0,9})';
-const FILE_RE = new RegExp(`^(${PIECE_FORMATS.join('|')})-${INT}-${INT}-${INT}-([0-3])-${INT}-([0-9a-f]{32})\\.jpg$`);
+const FILE_RE = new RegExp(`^(${PIECE_FORMATS.join('|')})-${INT}-${INT}-${INT}-(0|[1-9]\\d?)-${INT}-([0-9a-f]{32})\\.jpg$`);
 
 const FLAG_FREE_SHIPPING = 1;
 const FLAG_FULL = 2;
+/**
+ * Las tiendas que una pieza puede nombrar, en un orden que no cambia: su
+ * número (posición + 1) va en los bits 2 y siguientes de las marcas. Sin
+ * tienda las marcas son las de siempre, así que las direcciones ya firmadas
+ * siguen sirviendo. Una tienda nueva se agrega al final.
+ */
+export const PIECE_STORES = ['paris', 'samsung', 'xiaomi', 'maconline', 'aliexpress'] as const;
+const STORE_SHIFT = 2;
 
 /** Clave de la firma, o null si CRON_SECRET falta o es demasiado corto. */
 export function pieceKey(env: NodeJS.ProcessEnv = process.env): Buffer | null {
@@ -83,8 +97,12 @@ export function pieceKey(env: NodeJS.ProcessEnv = process.env): Buffer | null {
   return createHmac('sha256', secret).update('comparatech/social-pieza/v1').digest();
 }
 
-function flagsOf(s: Pick<PieceSnapshot, 'freeShipping' | 'full'>): number {
-  return (s.freeShipping ? FLAG_FREE_SHIPPING : 0) | (s.full ? FLAG_FULL : 0);
+function storeCode(store: string | null): number {
+  return store === null ? 0 : (PIECE_STORES as readonly string[]).indexOf(store) + 1;
+}
+
+function flagsOf(s: Pick<PieceSnapshot, 'freeShipping' | 'full' | 'store'>): number {
+  return (s.freeShipping ? FLAG_FREE_SHIPPING : 0) | (s.full ? FLAG_FULL : 0) | (storeCode(s.store ?? null) << STORE_SHIFT);
 }
 
 function isValidSnapshot(s: PieceSnapshot): boolean {
@@ -93,10 +111,11 @@ function isValidSnapshot(s: PieceSnapshot): boolean {
     UUID_RE.test(s.productId) &&
     PIECE_FORMATS.includes(s.format) &&
     ints.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 9_999_999_999) &&
+    (s.store === null || storeCode(s.store) > 0) &&
     // Sin precio, todo lo del precio en 0: así cada pieza tiene una sola dirección
     // y nadie puede colar una cifra en una imagen que no la muestra. Con precio, uno de verdad.
     (NO_PRICE_FORMATS.includes(s.format)
-      ? s.price === 0 && s.listPrice === 0 && s.checkedAt === 0 && !s.freeShipping && !s.full
+      ? s.price === 0 && s.listPrice === 0 && s.checkedAt === 0 && !s.freeShipping && !s.full && s.store === null
       : s.price > 0)
   );
 }
@@ -140,6 +159,7 @@ export function checkPiecePath(productId: string, file: string, key: Buffer, now
     checkedAt: Number(match[4]),
     freeShipping: (flags & FLAG_FREE_SHIPPING) !== 0,
     full: (flags & FLAG_FULL) !== 0,
+    store: (flags >> STORE_SHIFT) === 0 ? null : (PIECE_STORES[(flags >> STORE_SHIFT) - 1] ?? 'desconocida'),
     expiresAt: Number(match[6]),
   };
   if (!isValidSnapshot(snapshot)) return { ok: false, reason: 'formato' };
@@ -155,7 +175,7 @@ export interface PieceProduct {
   price: number;
   original_price: number | null;
   price_checked_at: string | null;
-  offer_info?: { free_shipping?: boolean | null; is_full?: boolean | null } | null;
+  offer_info?: { free_shipping?: boolean | null; is_full?: boolean | null; source?: unknown; store?: unknown } | null;
 }
 
 /**
@@ -180,6 +200,7 @@ export function snapshotOf(product: PieceProduct, format: PieceFormat, now: Date
     checkedAt: Number.isFinite(checked) && checked > 0 ? Math.floor(checked / 1000) : 0,
     freeShipping: product.offer_info?.free_shipping === true,
     full: product.offer_info?.is_full === true,
+    store: priceStoreOf(product),
     expiresAt: pieceExpiry(now),
   };
 }
@@ -197,6 +218,7 @@ export function noPriceSnapshot(productId: string, now: Date): PieceSnapshot {
     checkedAt: 0,
     freeShipping: false,
     full: false,
+    store: null,
     expiresAt: pieceExpiry(now),
   };
 }

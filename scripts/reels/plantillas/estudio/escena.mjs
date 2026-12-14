@@ -210,7 +210,7 @@ async function armarPrecio(producto, dicho) {
   // y la columna de botones (mide 888 px y hay 852), así que va en dos.
   const notas = [];
   if (producto.revisado) notas.push(`Precio revisado ${producto.revisado.fecha} ${producto.revisado.hora}`);
-  notas.push('Precios en Mercado Libre');
+  notas.push(producto.tienda ? `Precio en ${producto.tienda}` : 'Precios en Mercado Libre');
   for (const [i, nota] of notas.entries()) {
     const capa = await capas.renglon(nota, { tam: 34, alto: 42, peso: 400, color: COLOR.nota, anchoMax: ANCHO_TEXTO });
     if (!capa) throw new Error(`No cabe la nota: ${nota}`);
@@ -240,7 +240,7 @@ async function armarCierre(producto, cta, dicho) {
   Z.pie = [];
   const notas = [];
   if (producto.revisado) notas.push(`Precio revisado ${producto.revisado.fecha} ${producto.revisado.hora}`);
-  notas.push('Precios en Mercado Libre');
+  notas.push(producto.tienda ? `Precio en ${producto.tienda}` : 'Precios en Mercado Libre');
   for (const nota of notas) Z.pie.push(await capas.renglon(nota, { tam: 34, alto: 44, peso: 400, color: COLOR.nota, anchoMax: ancho }));
   // El bloque entero va centrado en la zona que las apps dejan libre.
   const altoLlamada = Z.llamada.length * Z.llamadaAlto;

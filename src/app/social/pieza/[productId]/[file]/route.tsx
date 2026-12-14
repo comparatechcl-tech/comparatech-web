@@ -5,6 +5,7 @@ import { pngToJpeg } from '@/lib/content/jpeg';
 import { OG_SIZES, ProductOgTemplate, loadPhoto, ogFonts, type OgProduct } from '@/lib/content/og-template';
 import { checkPiecePath, pieceKey, piecePath, type PieceSnapshot } from '@/lib/social/piece-url';
 import { offerThemeAt } from '@/lib/content/christmas';
+import { getStore } from '@/lib/stores';
 
 /**
  * La pieza de un producto para redes, en JPG y en una dirección pública.
@@ -91,7 +92,14 @@ async function draw(s: PieceSnapshot): Promise<Drawn> {
     price_checked_at: s.checkedAt > 0 ? new Date(s.checkedAt * 1000).toISOString() : null,
     // El envío viene firmado en la dirección; la ocasión se lee de la base al dibujar, como el nombre y la
     // marca: si el precio del canal ya no es el de hoy, la plantilla no la escribe (lib/content/occasion).
-    offer_info: { free_shipping: s.freeShipping, is_full: s.full, occasion: row.offer_info?.occasion },
+    // La tienda también viene firmada: sin ella, el precio es de Mercado Libre. La ocasión es del canal de
+    // Mercado Libre y no va con el precio de otra tienda.
+    offer_info: {
+      free_shipping: s.freeShipping,
+      is_full: s.full,
+      occasion: s.store ? undefined : row.offer_info?.occasion,
+      store_name: s.store ? (getStore(s.store)?.name ?? null) : null,
+    },
   };
 
   try {

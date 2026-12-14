@@ -68,9 +68,25 @@ export const MANUAL_PRICE_SOURCE = 'manual';
  */
 export const CHANNEL_PRICE_SOURCE = 'canal';
 
+/**
+ * La marca de un precio leído en otra tienda (Paris, Samsung, Xiaomi:
+ * lib/store-offers), con la clave de la tienda en `offer_info.store`. Nunca
+ * se guarda en la tabla de productos: la ponen solo las redes
+ * (lib/social/store-prices) sobre una copia en memoria, cuando esa tienda
+ * tiene hoy el precio más bajo.
+ */
+export const STORE_PRICE_SOURCE = 'tienda';
+
 function sourceOf(product: { offer_info?: unknown }): unknown {
   const info = product.offer_info;
   return !!info && typeof info === 'object' ? (info as { source?: unknown }).source : undefined;
+}
+
+/** La clave de la tienda cuyo precio lleva el producto (STORE_PRICE_SOURCE), o null si es de Mercado Libre. */
+export function priceStoreOf(product: { offer_info?: unknown }): string | null {
+  if (sourceOf(product) !== STORE_PRICE_SOURCE) return null;
+  const store = (product.offer_info as { store?: unknown }).store;
+  return typeof store === 'string' && store ? store : null;
 }
 
 /** ¿El precio de este producto lo revisó una persona, y no la revisión automática? */
@@ -83,21 +99,21 @@ export function isManualPrice(product: { offer_info?: unknown }): boolean {
  * revisó una persona o cuando lo informó el canal de afiliados: no hay
  * vendedor, envío ni garantía que mostrar.
  */
-export type KnownPriceSource = typeof MANUAL_PRICE_SOURCE | typeof CHANNEL_PRICE_SOURCE;
+export type KnownPriceSource = typeof MANUAL_PRICE_SOURCE | typeof CHANNEL_PRICE_SOURCE | typeof STORE_PRICE_SOURCE;
 
 /**
- * De dónde salió el precio cuando lo puso una persona o el canal de
- * afiliados ('manual' o 'canal'), o null si vino de Mercado Libre (o no se
- * sabe). Para decirlo en el admin junto a la hora.
+ * De dónde salió el precio cuando lo puso una persona, el canal de afiliados
+ * u otra tienda ('manual', 'canal' o 'tienda'), o null si vino de Mercado
+ * Libre (o no se sabe). Para decirlo en el admin junto a la hora.
  */
 export function priceSourceOf(product: { offer_info?: unknown }): KnownPriceSource | null {
   const source = sourceOf(product);
+  if (source === STORE_PRICE_SOURCE) return priceStoreOf(product) ? STORE_PRICE_SOURCE : null;
   return source === MANUAL_PRICE_SOURCE || source === CHANNEL_PRICE_SOURCE ? source : null;
 }
 
 export function priceOnlyKnown(product: { offer_info?: unknown }): boolean {
-  const source = sourceOf(product);
-  return source === MANUAL_PRICE_SOURCE || source === CHANNEL_PRICE_SOURCE;
+  return priceSourceOf(product) !== null;
 }
 
 /**

@@ -54,7 +54,13 @@ export interface OgProduct {
   image_url: string;
   price_checked_at: string | null;
   /** `occasion`: la ocasión que guardó el canal con el precio (lib/content/occasion); la pieza la escribe sobre el nombre mientras el precio es de hoy. */
-  offer_info?: { free_shipping?: boolean | null; is_full?: boolean | null; occasion?: unknown } | null;
+  offer_info?: {
+    free_shipping?: boolean | null;
+    is_full?: boolean | null;
+    occasion?: unknown;
+    /** El nombre de la tienda cuando el precio no es de Mercado Libre (piezas de redes, lib/social/store-prices). */
+    store_name?: string | null;
+  } | null;
 }
 
 const COLORS = {
@@ -263,7 +269,9 @@ export function ProductOgTemplate({
       <div style={{ display: 'flex' }}>
         {checked ? `Precio revisado ${checked.date} ${checked.time}` : 'Precio sujeto a cambios'}
       </div>
-      <div style={{ display: 'flex' }}>Precios en Mercado Libre</div>
+      <div style={{ display: 'flex' }}>
+        {product.offer_info?.store_name ? `Precio en ${product.offer_info.store_name}` : 'Precios en Mercado Libre'}
+      </div>
     </div>
   );
 

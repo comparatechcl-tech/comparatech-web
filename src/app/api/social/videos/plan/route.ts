@@ -69,6 +69,8 @@ function describe(
     baja_historial: says.baja_historial,
     envio_gratis: says.envio_gratis,
     full: says.full,
+    // El nombre de la tienda cuando el precio no es de Mercado Libre: el video dice "Precio en Paris".
+    ...(says.tienda ? { tienda: says.tienda } : {}),
     precio_revisado: p.price_checked_at,
     puntos: item.score.points,
     motivo: item.score.reason,
