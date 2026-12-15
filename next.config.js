@@ -59,6 +59,16 @@ const VIDEO_FOLDER = '/storage/v1/object/public/reels/';
  * dominios). Sin esto, en el sitio publicado el reproductor queda en negro y
  * Compartir falla, y en local no se nota porque ahí no hay CSP.
  */
+/**
+ * Microsoft Clarity (ver src/lib/clarity.ts): sus dominios entran a la CSP solo
+ * si hay código de proyecto. Carga el script desde www/scripts.clarity.ms y
+ * manda los datos a [letra].clarity.ms y a c.bing.com.
+ */
+function clarityEnabled() {
+  const id = String(require('./src/lib/clarity-project.json').projectId ?? '').trim();
+  return /^[a-z0-9]{6,20}$/.test(id);
+}
+
 function buildContentSecurityPolicy() {
   // En los deploys de Preview, Vercel inyecta su barra de comentarios desde
   // vercel.live. Sin esto la consola de Preview se llena de avisos de CSP
@@ -70,16 +80,19 @@ function buildContentSecurityPolicy() {
   // Termina en "/": así la CSP la toma como carpeta y deja pasar lo que cuelga de ella, y nada más.
   const storage = origin ? `${origin}${VIDEO_FOLDER}` : null;
   const media = storage ? ` ${storage}` : '';
+  const clarity = clarityEnabled();
+  const clarityScript = clarity ? ' https://*.clarity.ms' : '';
+  const clarityData = clarity ? ' https://*.clarity.ms https://c.bing.com' : '';
 
   return [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline'${extra('https://vercel.live')}`,
+    `script-src 'self' 'unsafe-inline'${clarityScript}${extra('https://vercel.live')}`,
     `style-src 'self' 'unsafe-inline'${extra('https://vercel.live')}`,
-    `img-src 'self' data: https://*.mlstatic.com${media}${extra('https://vercel.live https://vercel.com blob:')}`,
+    `img-src 'self' data: https://*.mlstatic.com${media}${clarityData}${extra('https://vercel.live https://vercel.com blob:')}`,
     // Sin el origen no se escribe: default-src ya deja el video solo en 'self'.
     ...(storage ? [`media-src 'self' ${storage}`] : []),
     `font-src 'self'${extra('https://vercel.live https://assets.vercel.com')}`,
-    `connect-src 'self'${media}${extra('https://vercel.live wss://ws-us3.pusher.com')}`,
+    `connect-src 'self'${media}${clarityData}${extra('https://vercel.live wss://ws-us3.pusher.com')}`,
     ...(toolbar ? ['frame-src https://vercel.live'] : []),
     "frame-ancestors 'none'",
     "base-uri 'self'",

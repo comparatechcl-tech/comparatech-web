@@ -49,6 +49,7 @@ function SearchForm({
         aria-hidden
       />
       <input
+        data-clarity-mask="True"
         ref={inputRef}
         type="search"
         name="q"

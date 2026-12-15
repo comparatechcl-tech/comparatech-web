@@ -95,6 +95,7 @@ export function QuickCompare({ products }: { products: CompareCandidate[] }) {
 
       <label className="mt-3 inline-flex cursor-pointer items-center gap-2 text-xs text-muted">
         <input
+          data-clarity-mask="True"
           type="checkbox"
           checked={showAll || !restricted}
           disabled={!showAll && !restricted}

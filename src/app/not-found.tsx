@@ -48,6 +48,7 @@ export default async function NotFound() {
               aria-hidden
             />
             <input
+              data-clarity-mask="True"
               type="search"
               name="q"
               aria-label="Buscar"

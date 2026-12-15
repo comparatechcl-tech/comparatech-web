@@ -391,6 +391,7 @@ function CompareView({
 
       <label className="mt-3 inline-flex cursor-pointer items-center gap-2 text-xs text-muted">
         <input
+          data-clarity-mask="True"
           type="checkbox"
           checked={list !== null && (selection.showAll || !restricted)}
           disabled={!list || (!selection.showAll && !restricted)}

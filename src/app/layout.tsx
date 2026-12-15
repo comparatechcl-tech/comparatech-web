@@ -12,6 +12,7 @@ import { CONTACT_EMAIL } from '@/lib/contact';
 import { getSiteCategories } from '@/lib/queries/site-categories';
 import { getDeals } from '@/lib/queries/products';
 import { UtmCapture } from '@/components/analytics/UtmCapture';
+import { ClarityTag } from '@/components/analytics/ClarityTag';
 import { SOCIAL_LINKS } from '@/components/brand/SocialLinks';
 
 /**
@@ -109,6 +110,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             solo existe en Vercel: en Railway su script daría 404. */}
         {isVercel() && <Analytics />}
         <UtmCapture />
+        <ClarityTag />
       </body>
     </html>
   );

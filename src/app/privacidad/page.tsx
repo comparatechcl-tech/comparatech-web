@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { clarityProjectId } from '@/lib/clarity';
 
 export const metadata: Metadata = {
   title: 'Política de privacidad',
@@ -16,15 +17,22 @@ const CONTACT_EMAIL = 'comparatech.cl@gmail.com';
  * visitas: el contador de Vercel solo se carga en Vercel (ver app/layout).
  */
 export default function PrivacidadPage() {
+  // Microsoft Clarity solo se menciona si está encendido (lib/clarity).
+  const clarity = clarityProjectId() !== null;
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
       <h1 className="font-heading text-2xl font-bold">Política de privacidad</h1>
-      <p className="mt-2 text-xs text-muted">Última actualización: noviembre de 2026</p>
+      <p className="mt-2 text-xs text-muted">
+        Última actualización: {clarity ? 'diciembre' : 'noviembre'} de 2026
+      </p>
 
       <div className="mt-6 space-y-4 text-sm leading-relaxed text-muted">
         <p className="rounded-xl border border-border bg-surface p-4 text-fg">
           En corto: no te pedimos cuenta, no guardamos tu IP y no usamos cookies propias. Solo contamos, de forma
-          anónima, cuántas veces se abre un producto en Mercado Libre.
+          anónima, cuántas veces se abre un producto en Mercado Libre
+          {clarity
+            ? ' y usamos Microsoft Clarity, sin cookies, para ver de forma anónima cómo se usan las páginas.'
+            : '.'}
         </p>
 
         <h2 className="pt-2 font-heading text-lg font-semibold text-fg">Qué registramos</h2>
@@ -43,6 +51,14 @@ export default function PrivacidadPage() {
             recordamos si prefieres el modo claro u oscuro. Eso queda en tu navegador (no es una cookie) y puedes
             borrarlo cuando quieras desde su configuración.
           </li>
+          {clarity && (
+            <li>
+              <strong className="text-fg">Cómo se usan las páginas.</strong> Con Microsoft Clarity vemos, sin saber
+              quién eres, por dónde se mueve la gente en una página: dónde toca, hasta dónde baja y qué partes cuestan.
+              Lo que escribes en los buscadores se oculta antes de enviarse. En este sitio Clarity funciona sin
+              cookies.
+            </li>
+          )}
         </ul>
         <p>
           No tenemos cuentas de usuario ni listas de correo: no te pedimos nombre, correo ni teléfono.
@@ -74,6 +90,21 @@ export default function PrivacidadPage() {
             usa solo para publicar en sus propias cuentas (@comparatech.cl y su página de Facebook). La app no te pide
             iniciar sesión y no guarda nada de quien ve, comenta o reacciona a esas publicaciones.
           </li>
+          {clarity && (
+            <li>
+              <strong className="text-fg">Microsoft Clarity</strong> recibe tu IP y los datos de uso descritos arriba
+              para mostrarnos los resúmenes, y los trata según la{' '}
+              <a
+                href="https://privacy.microsoft.com/es-es/privacystatement"
+                className="text-accent hover:underline"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                declaración de privacidad de Microsoft
+              </a>
+              .
+            </li>
+          )}
         </ul>
 
         <h2 id="borrar-datos" className="scroll-mt-24 pt-2 font-heading text-lg font-semibold text-fg">

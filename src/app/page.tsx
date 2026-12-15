@@ -250,6 +250,7 @@ export default async function HomePage() {
               <div className="relative min-w-0 flex-1">
                 <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
                 <input
+                  data-clarity-mask="True"
                   type="text"
                   name="q"
                   aria-label="Buscar productos"

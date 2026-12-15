@@ -18,6 +18,7 @@ export function FilterPanel({
       <div className="relative sm:col-span-2">
         <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
         <input
+          data-clarity-mask="True"
           type="text"
           name="q"
           aria-label="Buscar"
@@ -27,6 +28,7 @@ export function FilterPanel({
         />
       </div>
       <input
+        data-clarity-mask="True"
         type="text"
         name="brand"
         aria-label="Marca"
@@ -35,6 +37,7 @@ export function FilterPanel({
         className="rounded-xl border border-border bg-surface2 px-3 py-2.5 text-sm text-fg placeholder:text-muted transition focus:border-accent focus:outline-none"
       />
       <input
+        data-clarity-mask="True"
         type="number"
         name="maxPrice"
         aria-label="Precio máximo"
