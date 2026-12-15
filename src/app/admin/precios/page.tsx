@@ -11,6 +11,7 @@ import { readPendingHolds } from '@/lib/reviewer-holds-db';
 import { mlProductUrl } from '@/lib/ml-urls';
 import { MANUAL_PRICE_SOURCE, isManualPrice, priceState } from '@/lib/price-freshness';
 import { PriceList, type PriceItem } from './PriceList';
+import { countTodayPrices } from '@/lib/admin-today';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,11 +71,13 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
     return <main className="mx-auto max-w-4xl px-4 py-8 text-sm text-red-400">Supabase admin no configurado.</main>;
   }
 
-  const [list, validatedToday, holds] = await Promise.all([
+  const [list, validatedToday, holds, todayPrices] = await Promise.all([
     readValidationList(admin, now),
     reviewer ? countValidatedTodayBy(admin, reviewer, now) : countValidatedToday(admin, now),
     // Lo retenido de los revisores externos (lib/reviewer-guard) lo ve solo el dueño.
     who?.role === 'admin' ? readPendingHolds(admin, now.getTime()) : Promise.resolve({ holds: [], error: null }),
+    // Cuántos precios valen hoy en el sitio: un precio vale 24 horas (pregunta del dueño, 15-12-2026).
+    who?.role === 'admin' ? countTodayPrices(admin, now).catch(() => null) : Promise.resolve(null),
   ]);
   const held = holds.holds.length;
   const owner = who?.role === 'admin';
@@ -149,20 +152,23 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
               </span>
             </Link>
           </div>
-          <p className="mt-3 text-muted">
-            La lista de abajo es la revisión diaria
-            {reviewers.length > 0 ? ` de ${reviewers.join(', ')}` : ''}: <strong className="text-fg">no tienes que hacerla</strong>.
-            Úsala solo si quieres poner al día un producto antes (por ejemplo, para que salga en el reel).
+          {todayPrices && (
+            <p className="mt-3">
+              Ahora hay <strong>{todayPrices.total}</strong> {todayPrices.total === 1 ? 'precio de hoy' : 'precios de hoy'} en
+              el sitio. Cada uno vale 24 horas: si el plugin no corre un día, al siguiente bajan.
+            </p>
+          )}
+          <p className="mt-2 text-muted">
+            La lista de abajo es de {reviewers.length > 0 ? reviewers.join(', ') : 'los revisores'}:{' '}
+            <strong className="text-fg">no tienes que hacerla</strong>.
           </p>
         </div>
       )}
       {onlyPaused && (
         <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm text-fg">
           <p>
-            Estos productos no se muestran como a la venta: en la última revisión no tenían vendedores en Mercado Libre, o
-            no uno con reputación verde. Si al abrirlo Mercado Libre muestra un precio, guárdalo y el producto vuelve al
-            sitio. Si no muestra ningún precio (solo &quot;Productos relacionados&quot;), sigue sin vendedores: toca{' '}
-            <strong>Ya no se vende</strong> o déjalo para otro día.
+            No se muestran como a la venta. Si Mercado Libre muestra un precio, guárdalo y vuelve al sitio; si no muestra
+            ninguno, toca <strong>Ya no se vende</strong>.
           </p>
           <p className="mt-2">
             <Link href="/admin/precios" className="font-medium text-accent hover:underline">
@@ -171,6 +177,7 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
           </p>
         </div>
       )}
+      {reviewer && (
       <p className="mt-3 text-sm text-muted">
         Mira la ficha con <strong className="text-fg">Ver en Mercado Libre</strong>, escribe el precio que muestra y
         toca <strong className="text-fg">Guardar precio de hoy</strong>. Queda como precio de hoy por 24 horas; lo que
@@ -178,11 +185,17 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
         {!onlyPaused && ' Van primero los que más se abren hacia Mercado Libre; lo que ya revisaste hoy queda al final.'}
 
       </p>
+      )}
 
       {/* El detalle, plegado: después de la primera vez ya se sabe (auditoría del 30-11-2026). */}
       <details className="mt-4 rounded-xl border border-border bg-surface">
-        <summary className="min-h-11 cursor-pointer list-none px-4 py-3 text-sm font-medium text-fg">Los casos especiales</summary>
+        <summary className="min-h-11 cursor-pointer list-none px-4 py-3 text-sm font-medium text-fg">Cómo se revisa y casos especiales</summary>
         <ul className="list-disc space-y-1.5 border-t border-border py-3 pl-9 pr-4 text-sm text-fg">
+          <li>
+            Mira la ficha con <strong>Ver en Mercado Libre</strong>, escribe el precio que muestra y toca{' '}
+            <strong>Guardar precio de hoy</strong>. Queda como precio de hoy por 24 horas; lo que no se revisa sigue con
+            el precio de su última revisión, con su fecha.
+          </li>
           <li>
             Mirar la ficha no cuenta como clic: se abre sin tu link de afiliado. Si el precio es el mismo que está
             guardado, toca <strong>Sigue igual</strong>.
@@ -201,6 +214,21 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
             sitio vuelve al precio de antes y el monto equivocado no queda en el historial.
           </li>
         </ul>
+        {!onlyPaused && !reviewer && (
+          <p className="border-t border-border px-4 py-3 text-xs text-muted">
+            Durante las 6 horas siguientes, lo que revises puede salir solo en el reel y en la historia del día (en la
+            media hora siguiente, de 9:00 a 21:00, hasta 3 reels con 90 minutos entre uno y otro), y aparece en{' '}
+            <Link href="/admin/historias" className="font-medium text-accent hover:underline">
+              Historias
+            </Link>{' '}
+            y{' '}
+            <Link href="/admin/videos" className="font-medium text-accent hover:underline">
+              Videos
+            </Link>{' '}
+            para subirlo a mano, salvo lo que ya se publicó hace poco. El video tarda cerca de media hora en armarse:
+            revisa al menos una hora antes del reel que quieres alcanzar.
+          </p>
+        )}
       </details>
 
       <p className="mt-4 text-sm text-muted">
@@ -218,22 +246,6 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
           </>
         )}
       </p>
-      {!onlyPaused && !reviewer && (
-        <p className="mt-2 text-sm text-muted">
-          Durante las 6 horas siguientes, lo que revises puede salir solo en el reel y en la historia del día (en la
-          media hora siguiente, de 9:00 a 21:00, hasta 3 reels con 90 minutos entre uno y otro), y aparece en{' '}
-          <Link href="/admin/historias" className="font-medium text-accent hover:underline">
-            Historias
-          </Link>{' '}
-          y{' '}
-          <Link href="/admin/videos" className="font-medium text-accent hover:underline">
-            Videos
-          </Link>{' '}
-          para subirlo a mano, salvo lo que ya se publicó hace poco. El video tarda cerca de media hora en armarse:
-          revisa al menos una hora antes del reel que quieres alcanzar.
-        </p>
-      )}
-
       {list.clicksError && <p className="mt-3 text-sm text-amber-400">No pude leer todos los clics: el orden puede no ser exacto.</p>}
       {list.productsError && <p className="mt-3 text-sm text-red-400">No se pudo leer el catálogo: {list.productsError}</p>}
 

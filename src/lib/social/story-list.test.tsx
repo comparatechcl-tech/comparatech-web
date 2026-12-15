@@ -124,7 +124,7 @@ describe('StoryList: el motivo y el aviso en la tarjeta', () => {
     for (const text of ['$49.990', '-50%', 'Copiar link', 'Guardar imagen', 'Subida en:', 'Instagram y Facebook', 'TikTok', 'Ya la subiste el', item.link]) {
       expect(html).toContain(text);
     }
-    expect(html).toContain('Bajaron desde que las subiste');
+    expect(html).toContain('Sube esto ahora');
     // La cifra tachada se rotula "sin descuento", no "lista".
     expect(html).toContain('sin descuento <s>$99.990</s>');
     expect(html).not.toContain('lista <s>');
@@ -180,7 +180,7 @@ describe('/admin/historias: lo que la página le explica al dueño', () => {
 
   it('sin ofertas, la explicación sigue siendo cierta con el piso de interés', async () => {
     const page = text(renderToStaticMarkup(await HistoriasPage()));
-    expect(page).toContain('Ahora no hay ofertas para mostrar');
+    expect(page).toContain('Ahora no hay ofertas buenas para subir a mano');
     expect(page).toContain('20% o más de descuento');
     expect(page).not.toContain('precio de lista');
     // El piso de interés y la exclusión también pueden dejar la lista vacía.
@@ -192,7 +192,7 @@ describe('/admin/historias: lo que la página le explica al dueño', () => {
   it('lleva a las historias sin precio, que sirven aunque no haya precios revisados', async () => {
     const html = renderToStaticMarkup(await HistoriasPage());
     expect(html.match(/href="\/admin\/historias\/sin-precio"/g)).toHaveLength(2);
-    expect(text(html)).toContain('Sin precios revisados, igual puedes subir historias sin precio');
+    expect(text(html)).toContain('Mientras, puedes subir historias sin precio');
     expect(text(html)).not.toMatch(AVOIDED);
   });
 });
@@ -599,8 +599,8 @@ describe('StoryList: los grupos y la línea de arriba', () => {
     const html = render([warned, fresh, again]);
     const order = [again, fresh, warned].map((item) => html.indexOf(item.name));
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(html.indexOf('Con algo que mirar')).toBeLessThan(html.indexOf(warned.name));
-    expect(html.indexOf('Con algo que mirar')).toBeGreaterThan(html.indexOf(fresh.name));
+    expect(html.indexOf('mejor no subirlas')).toBeLessThan(html.indexOf(warned.name));
+    expect(html.indexOf('mejor no subirlas')).toBeGreaterThan(html.indexOf(fresh.name));
     // El glosario de avisos ya no va: los avisos de vendedor no se calculan desde el 23-11-2026.
     expect(html).not.toContain('¿Qué significa cada aviso?');
     for (const entry of WARNING_GLOSSARY) expect(read(html)).not.toContain(entry.meaning);
@@ -608,7 +608,7 @@ describe('StoryList: los grupos y la línea de arriba', () => {
 
   it('sin avisos no aparece el grupo ni la guía', () => {
     const html = render([story(), story()]);
-    expect(html).not.toContain('Con algo que mirar');
+    expect(html).not.toContain('mejor no subirlas');
     expect(html).not.toContain('¿Qué significa cada aviso?');
   });
 
@@ -671,8 +671,8 @@ describe('/admin/historias: cuándo hay historias nuevas y cómo se marca', () =
   it('sin ofertas manda a revisar precios a mano', async () => {
     vi.mocked(readStoryPicks).mockResolvedValueOnce(picks([], 0));
     const page = await pageAt('2026-11-24T21:30:00Z');
-    expect(page).toContain('Ahora no hay ofertas para mostrar');
-    expect(page).toContain('Para tener ofertas acá, revisa precios en');
+    expect(page).toContain('Ahora no hay ofertas buenas para subir a mano');
+    expect(page).toContain('Aparecen cuando llegan precios nuevos');
   });
 
   it('sin más ofertas esperando lo dice de otra forma', async () => {
@@ -686,7 +686,7 @@ describe('/admin/historias: cuándo hay historias nuevas y cómo se marca', () =
 
   it('explica cómo se marca en tres pasos plegados, sin pedir mirar la revisión en vivo (30-11-2026)', async () => {
     const page = await pageAt('2026-10-17T13:10:00Z');
-    expect(page).toContain('Cómo subir una historia (3 pasos)');
+    expect(page).toContain('Cómo subir una historia y qué entra a la lista');
     expect(page).toContain(
       'En Subida en , toca cada red donde la subiste (si te equivocas, tócala de nuevo). Después pasa a "Ya publicadas" por 24 horas y no vuelve en 14 días, salvo que baje 3% o más.'
     );

@@ -74,8 +74,7 @@ export default async function HistoriasPage() {
         <div>
           <h1 className="font-heading text-2xl font-bold text-fg">Historias de hoy</h1>
           <p className="mt-1 text-sm text-muted">
-            Las ofertas con precio de hoy, con la imagen y el link de afiliado listos para el sticker. Una historia al
-            día sale sola; estas son para subir a mano.
+            Las ofertas para subir a mano, con imagen y link listos. Una al día sale sola.
           </p>
         </div>
         {/* Un enlace común y no <Link>: tiene que recargar la página entera, con ofertas, precios e imágenes nuevas. */}
@@ -87,10 +86,56 @@ export default async function HistoriasPage() {
         </a>
       </div>
 
+      {error && (
+        <div role="alert" className="mt-6 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          No se pudieron preparar las historias: {error}
+        </div>
+      )}
+
+      {unreadHistory > 0 && (
+        <div role="status" className="mt-6 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          Ahora no pude leer el historial de precios de {unreadHistory === items.length ? 'estas ofertas' : `${unreadHistory} de estas ofertas`}:
+          no sé si estuvieron más baratas hace poco. Es una falla pasajera del sitio, no de los productos. Toca{' '}
+          <strong>Actualizar</strong> en unos minutos antes de subirlas.
+        </div>
+      )}
+
+      {!error && items.length === 0 && posted.length === 0 && (
+        <p className="mt-6 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted">
+          <strong className="text-fg">Ahora no hay ofertas buenas para subir a mano.</strong> Aparecen cuando
+          llegan precios nuevos (del plugin o del canal). Mientras, puedes subir{' '}
+          <Link href="/admin/historias/sin-precio" className="font-medium text-accent hover:underline">
+            historias sin precio
+          </Link>
+          .
+        </p>
+      )}
+
+      {(items.length > 0 || posted.length > 0) && (
+        <>
+          <StoryList
+            // Otra carga de la página, otra lista: las revisiones y lo marcado de la anterior no se le aplican.
+            key={now.getTime()}
+            items={items}
+            posted={posted}
+            maxPriceAgeMs={STORY_RULES.maxPriceAgeMs}
+            renderedAt={now.getTime()}
+            lifetimeMs={STORY_LIFETIME_MS}
+          />
+          <p className="mt-6 text-xs text-muted">
+            Hasta {STORY_RULES.maxPosts} ofertas, primero las que más pueden interesar, una por tipo de producto y a lo
+            más dos por marca y por categoría. Las que traen un &quot;Ojo&quot; van al final: lee el aviso antes de
+            subirlas.
+          </p>
+        </>
+      )}
+
+      <h2 className="mt-10 font-heading text-lg font-semibold text-fg">Otros formatos</h2>
+      <div className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
       {/* Desde el 23-11-2026 Mercado Libre no entrega precios: las ofertas de esta lista salen de los que se revisan a mano. */}
       <Link
         href="/admin/precios"
-        className="mt-5 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm text-fg transition hover:border-accent"
+        className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-sm text-fg transition hover:bg-accent/5"
       >
         <span>
           <strong>Precios de hoy:</strong> revisa a mano el precio de los productos más abiertos. Los que queden con
@@ -101,7 +146,7 @@ export default async function HistoriasPage() {
       {/* Sin precio: sirven aunque hoy no se haya revisado ningún precio (desde el 28-11-2026). */}
       <Link
         href="/admin/historias/sin-precio"
-        className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm text-fg transition hover:border-accent"
+        className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-sm text-fg transition hover:bg-accent/5"
       >
         <span>
           <strong>Historias sin precio:</strong> &quot;¿A cuánto está hoy?&quot; con lo que más se abrió esta semana. No
@@ -112,7 +157,7 @@ export default async function HistoriasPage() {
       {/* El carrusel semanal vive dentro de Historias: también se sube a mano desde el teléfono. */}
       <Link
         href="/admin/historias/carrusel"
-        className="mt-5 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm text-fg transition hover:border-accent"
+        className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-sm text-fg transition hover:bg-accent/5"
       >
         <span>
           <strong>Carrusel de la semana:</strong> el Top 5 de bajas para Instagram y Facebook, listo para subir.
@@ -121,7 +166,7 @@ export default async function HistoriasPage() {
       </Link>
       <Link
         href="/admin/historias/carrusel/tiendas"
-        className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm text-fg transition hover:border-accent"
+        className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-sm text-fg transition hover:bg-accent/5"
       >
         <span>
           <strong>Carrusel tiendas oficiales:</strong> el Top 5 con precios de Paris, Samsung y Xiaomi leídos hoy, para Instagram y
@@ -131,7 +176,7 @@ export default async function HistoriasPage() {
       </Link>
       <Link
         href="/admin/historias/carrusel/populares"
-        className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm text-fg transition hover:border-accent"
+        className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-sm text-fg transition hover:bg-accent/5"
       >
         <span>
           <strong>Carrusel lo más popular:</strong> el Top 5 de lo que más se abrió esta semana, sin precios, para Instagram y
@@ -141,7 +186,7 @@ export default async function HistoriasPage() {
       </Link>
       <Link
         href="/admin/historias/cupones"
-        className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm text-fg transition hover:border-accent"
+        className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-sm text-fg transition hover:bg-accent/5"
       >
         <span>
           <strong>Cupones del canal:</strong> pega el aviso de cupones y publícalo en Instagram y Facebook, sin sticker.
@@ -150,18 +195,19 @@ export default async function HistoriasPage() {
       </Link>
       <Link
         href="/admin/historias/aviso"
-        className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm text-fg transition hover:border-accent"
+        className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-sm text-fg transition hover:bg-accent/5"
       >
         <span>
           <strong>Recomendaciones del canal:</strong> pega el aviso de productos y te armo la historia de cada uno.
         </span>
         <ChevronRight size={18} className="shrink-0 text-accent" aria-hidden />
       </Link>
+      </div>
       {autoStatus && <StoryAutoControl status={autoStatus} />}
 
       {/* Los pasos, plegados: después de la primera vez ya se saben (auditoría del 30-11-2026). */}
       <details className="mt-5 rounded-xl border border-border bg-surface">
-        <summary className="min-h-11 cursor-pointer list-none px-4 py-3 text-sm font-medium text-fg">Cómo subir una historia (3 pasos)</summary>
+        <summary className="min-h-11 cursor-pointer list-none px-4 py-3 text-sm font-medium text-fg">Cómo subir una historia y qué entra a la lista</summary>
         <ol className="list-decimal space-y-1.5 border-t border-border py-3 pl-9 pr-4 text-sm text-fg">
           {/* La página no puede elegir la cuenta: Compartir abre la app con la última que se usó. */}
           <li>
@@ -189,59 +235,14 @@ export default async function HistoriasPage() {
             y los que llegan del canal de afiliados, aunque no traigan descuento. {waitingText(waiting, days)}
           </p>
         )}
+        <p className="border-t border-border px-4 py-3 text-xs text-muted">
+          Qué entra: tienen que venir con {STORY_RULES.minDiscount}% o más de descuento (o con una baja confirmada por el
+          historial) y no haberse subido como historia en los últimos {days} días. Tampoco muestro las que le
+          interesarían a poca gente ni las que hace poco costaban bastante menos. Lo que revises a mano o guardes desde
+          un aviso del canal aparece igual, aunque no traiga descuento.
+        </p>
       </details>
 
-      {error && (
-        <div role="alert" className="mt-6 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-          No se pudieron preparar las historias: {error}
-        </div>
-      )}
-
-      {unreadHistory > 0 && (
-        <div role="status" className="mt-6 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-          Ahora no pude leer el historial de precios de {unreadHistory === items.length ? 'estas ofertas' : `${unreadHistory} de estas ofertas`}:
-          no sé si estuvieron más baratas hace poco. Es una falla pasajera del sitio, no de los productos. Toca{' '}
-          <strong>Actualizar</strong> en unos minutos antes de subirlas.
-        </div>
-      )}
-
-      {!error && items.length === 0 && (
-        <p className="mt-6 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted">
-          Ahora no hay ofertas para mostrar: tienen que venir con {STORY_RULES.minDiscount}% o más de descuento (o con
-          una baja confirmada por el historial), con el precio revisado en las últimas{' '}
-          {Math.round(STORY_RULES.maxPriceAgeMs / 3_600_000)} horas, y no haberse subido como historia en los últimos{' '}
-          {days} días. Tampoco muestro las que le interesarían a poca gente ni las que hace poco costaban bastante menos.
-          Lo que revises a mano o guardes desde un aviso del canal aparece igual, aunque no traiga descuento.
-          Para tener ofertas acá, revisa precios en{' '}
-          <Link href="/admin/precios" className="font-medium text-accent hover:underline">
-            Precios de hoy
-          </Link>
-          . Sin precios revisados, igual puedes subir{' '}
-          <Link href="/admin/historias/sin-precio" className="font-medium text-accent hover:underline">
-            historias sin precio
-          </Link>
-          .
-        </p>
-      )}
-
-      {(items.length > 0 || posted.length > 0) && (
-        <>
-          <StoryList
-            // Otra carga de la página, otra lista: las revisiones y lo marcado de la anterior no se le aplican.
-            key={now.getTime()}
-            items={items}
-            posted={posted}
-            maxPriceAgeMs={STORY_RULES.maxPriceAgeMs}
-            renderedAt={now.getTime()}
-            lifetimeMs={STORY_LIFETIME_MS}
-          />
-          <p className="mt-6 text-xs text-muted">
-            Hasta {STORY_RULES.maxPosts} ofertas, primero las que más pueden interesar, una por tipo de producto y a lo
-            más dos por marca y por categoría. Las que traen un &quot;Ojo&quot; van al final: lee el aviso antes de
-            subirlas.
-          </p>
-        </>
-      )}
     </div>
   );
 }

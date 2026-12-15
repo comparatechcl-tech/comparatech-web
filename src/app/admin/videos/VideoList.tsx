@@ -607,28 +607,40 @@ export function VideoList({
       {groups.started.length > 0 && (
         <section aria-labelledby="videos-te-falta" className="flex flex-col gap-3 rounded-xl border border-amber-400/50 bg-amber-400/5 p-3">
           <h2 id="videos-te-falta" className="font-heading text-base font-semibold text-fg">
-            Te falta subir ({groups.started.length})
+            Sube esto ahora ({groups.started.length})
           </h2>
           <p className="text-sm text-muted">
-            Estos ya salieron en alguna red: la publicación diaria los sube sola a Instagram y Facebook. Súbelos a las
-            redes que faltan y márcalas.
+            Ya salieron en alguna red: súbelos a las que faltan y márcalas.
           </p>
           <ul className="flex flex-col gap-4">{groups.started.map((video) => card(video))}</ul>
         </section>
       )}
-      {groups.clean.length > 0 && <ul className="flex flex-col gap-4">{groups.clean.map((video) => card(video))}</ul>}
+      {groups.clean.length > 0 && (
+        <section aria-labelledby="videos-listos" className="flex flex-col gap-3">
+          <h2 id="videos-listos" className="font-heading text-base font-semibold text-fg">
+            {groups.started.length > 0 ? 'También listos' : 'Sube esto ahora'} ({groups.clean.length})
+          </h2>
+          <ul className="flex flex-col gap-4">{groups.clean.map((video) => card(video))}</ul>
+        </section>
+      )}
+      {/* Lo primero dice si hay algo bueno para subir (pedido del 15-12-2026). */}
+      {groups.started.length + groups.clean.length === 0 && (
+        <p className="rounded-xl border border-border bg-surface px-4 py-4 text-sm text-muted">
+          <strong className="text-fg">Ahora no hay videos buenos para subir a mano.</strong> Se arman solos cuando
+          llegan precios nuevos.
+        </p>
+      )}
 
       {groups.warned.length > 0 && (
-        <section aria-labelledby="videos-con-algo" className="flex flex-col gap-3">
-          <h2 id="videos-con-algo" className="font-heading text-base font-semibold text-fg">
-            Con algo que mirar
-          </h2>
-          <p className="text-sm text-muted">
-            Después de armar estos videos apareció un &quot;Ojo&quot;. Lee lo que dice y mira el precio con el botón
-            antes de subirlos.
+        <details className="rounded-xl border border-border bg-surface">
+          <summary className="flex min-h-11 cursor-pointer items-center px-4 py-2 text-sm font-medium text-fg">
+            Con un &quot;Ojo&quot; ({groups.warned.length}): mejor no subirlos
+          </summary>
+          <p className="px-4 text-sm text-muted">
+            Si igual quieres subir uno, lee su aviso y mira el precio con el botón antes.
           </p>
-          <ul className="flex flex-col gap-4">{groups.warned.map((video) => card(video))}</ul>
-        </section>
+          <ul className="flex flex-col gap-4 p-3">{groups.warned.map((video) => card(video))}</ul>
+        </details>
       )}
 
       {/* Plegados: ya no hay que subirlos, pero quedan a mano para desmarcar o compartir de nuevo. */}

@@ -665,45 +665,37 @@ export function StoryList({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-sm text-muted">
-        <span className="flex items-center gap-2">
-          {summary.running && <Loader2 size={14} className="shrink-0 animate-spin" aria-hidden />}
-          {summary.text}
-        </span>
-        {!summary.running && (
-          <button type="button" onClick={() => void checker.run(targets())} className={BUTTON}>
-            <RefreshCw size={15} aria-hidden /> Revisar otra vez
-          </button>
-        )}
-      </div>
-
-      {again.length > 0 && (
+      {/* Lo primero, lo que conviene subir (pedido del 15-12-2026): las ofertas buenas arriba, con
+          un título que lo dice; lo que trae un "Ojo" queda cerrado al final. */}
+      {again.length + fresh.length > 0 ? (
         <section>
-          <h2 className="font-heading text-lg font-semibold text-fg">Bajaron desde que las subiste</h2>
-          <ul className="mt-3 flex flex-col gap-4">{again.map((item) => card(item, 'offer'))}</ul>
-        </section>
-      )}
-
-      {fresh.length > 0 && (
-        <section>
-          {(again.length > 0 || warned.length > 0 || posted.length > 0) && (
-            <h2 className="font-heading text-lg font-semibold text-fg">Ofertas de ahora</h2>
-          )}
-          <ul className={`flex flex-col gap-4 ${again.length > 0 || warned.length > 0 || posted.length > 0 ? 'mt-3' : ''}`}>
+          <h2 className="font-heading text-lg font-semibold text-fg">Sube esto ahora</h2>
+          <p className="mt-1 text-sm text-muted">La primera es la que más puede enganchar.</p>
+          <ul className="mt-3 flex flex-col gap-4">
+            {again.map((item) => card(item, 'offer'))}
             {fresh.map((item) => card(item, 'offer'))}
           </ul>
         </section>
+      ) : (
+        <p className="rounded-xl border border-border bg-surface px-4 py-4 text-sm text-muted">
+          <strong className="text-fg">Ahora no hay ofertas buenas para subir a mano.</strong> Cuando lleguen precios
+          nuevos (del plugin o del canal) aparecen acá.
+        </p>
       )}
 
       {warned.length > 0 && (
-        <section>
-          <h2 className="font-heading text-lg font-semibold text-fg">Con algo que mirar</h2>
-          <p className="mt-1 text-sm text-muted">
-            Estas traen un aviso &quot;Ojo&quot;. Léelo y mira el precio con <strong className="text-fg">Ver en Mercado Libre</strong>{' '}
-            antes de subirlas.
-          </p>
-          <ul className="mt-3 flex flex-col gap-4">{warned.map((item) => card(item, 'offer'))}</ul>
-        </section>
+        <details className="rounded-xl border border-border bg-surface">
+          <summary className="min-h-11 cursor-pointer list-none px-4 py-3 text-sm font-medium text-fg">
+            Con un &quot;Ojo&quot; ({warned.length}): mejor no subirlas
+          </summary>
+          <div className="border-t border-border px-4 py-3">
+            <p className="text-sm text-muted">
+              Si igual quieres subir una, lee su aviso y mira el precio con{' '}
+              <strong className="text-fg">Ver en Mercado Libre</strong> antes.
+            </p>
+            <ul className="mt-3 flex flex-col gap-4">{warned.map((item) => card(item, 'offer'))}</ul>
+          </div>
+        </details>
       )}
 
       {posted.length > 0 && (
@@ -717,6 +709,18 @@ export function StoryList({
           <ul className="mt-3 flex flex-col gap-4">{posted.map((item) => card(item, 'posted'))}</ul>
         </section>
       )}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-sm text-muted">
+        <span className="flex items-center gap-2">
+          {summary.running && <Loader2 size={14} className="shrink-0 animate-spin" aria-hidden />}
+          {summary.text}
+        </span>
+        {!summary.running && (
+          <button type="button" onClick={() => void checker.run(targets())} className={BUTTON}>
+            <RefreshCw size={15} aria-hidden /> Revisar otra vez
+          </button>
+        )}
+      </div>
+
     </div>
   );
 }

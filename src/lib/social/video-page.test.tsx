@@ -396,8 +396,8 @@ describe('VideoList: lo ya subido a las cuatro redes', () => {
     expect(missingLine(EVERYWHERE)).toBeNull();
 
     const html = render([a, b]);
-    expect(html).toContain('Te falta subir (1)');
-    expect(html.indexOf('Te falta subir')).toBeLessThan(html.indexOf(a.id));
+    expect(html).toContain('Sube esto ahora (1)');
+    expect(html.indexOf('Sube esto ahora')).toBeLessThan(html.indexOf(a.id));
     expect(html).toContain('Falta: TikTok y YouTube.');
   });
 
@@ -500,7 +500,7 @@ describe('/admin/videos: lo que la página le explica al dueño', () => {
     ]);
     // Ya no pide mirar la revisión en vivo en Mercado Libre: la tarjeta dice de dónde viene el precio.
     expect(text(html)).not.toContain('Mismo precio que en Mercado Libre, súbelo');
-    expect(text(html)).toContain('A Instagram, Facebook y YouTube salen solos');
+    expect(text(html)).toContain('Salen solos a Instagram, Facebook y YouTube');
   });
 
   it('avisa que el reel no lleva link y que el del perfil ya lleva a Lo de hoy', async () => {
@@ -546,8 +546,8 @@ describe('/admin/videos: lo que la página le explica al dueño', () => {
     expect(html.split('<video')).toHaveLength(3);
     expect(text(html)).not.toContain('Ahora no hay videos listos');
     expect(text(html)).not.toMatch(AVOIDED);
-    // La lista va después de la explicación.
-    expect(html.indexOf('<video')).toBeGreaterThan(html.indexOf('Un reel no lleva link'));
+    // La lista va primero; la explicación, plegada al final (15-12-2026).
+    expect(html.indexOf('<video')).toBeLessThan(html.indexOf('Un reel no lleva link'));
   });
 
   it('sin videos, dice que aparecen cuando una pasada los arma, sin horas escritas a mano', async () => {
@@ -645,7 +645,6 @@ describe('/admin/videos: lo que la página le explica al dueño', () => {
       vi.mocked(readVideoBoard).mockResolvedValue(board({ videos: items, hiddenUnread: 3 }));
       const html = await page();
       const at = html.indexOf('no se pudo revisar su historial de precios');
-      expect(at).toBeGreaterThan(html.indexOf('Un reel no lleva link'));
       expect(at).toBeLessThan(html.indexOf('<video'));
       for (const item of items) expect(html).toContain(`src="${item.videoUrl}"`);
       expect(text(html)).toContain(MANY);
@@ -999,16 +998,14 @@ describe('VideoList: los grupos', () => {
     const clean = video();
     const warned = video({ reason: 'Parlante JBL, 50% de descuento. Ojo: la oferta es chica' });
     const html = render([warned, clean]);
-    expect(html.indexOf(`src="${clean.videoUrl}"`)).toBeLessThan(html.indexOf('Con algo que mirar'));
-    expect(html.indexOf('Con algo que mirar')).toBeLessThan(html.indexOf(`src="${warned.videoUrl}"`));
-    expect(text(html)).toContain(
-      'Después de armar estos videos apareció un "Ojo". Lee lo que dice y mira el precio con el botón antes de subirlos.'
-    );
+    expect(html.indexOf(`src="${clean.videoUrl}"`)).toBeLessThan(html.indexOf('mejor no subirlos'));
+    expect(html.indexOf('mejor no subirlos')).toBeLessThan(html.indexOf(`src="${warned.videoUrl}"`));
+    expect(text(html)).toContain('Si igual quieres subir uno, lee su aviso y mira el precio con el botón antes.');
   });
 
   it('sin avisos ni subidos a todo, no hay secciones aparte', () => {
     const html = render([video(), video()]);
-    expect(html).not.toContain('Con algo que mirar');
+    expect(html).not.toContain('mejor no subirlos');
     expect(html).not.toContain('Ya subidos a las cuatro redes');
     expect(html).not.toContain('<details');
   });

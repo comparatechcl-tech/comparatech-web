@@ -62,8 +62,7 @@ export default async function VideosPage() {
         <div>
           <h1 className="font-heading text-2xl font-bold text-fg">Videos de hoy</h1>
           <p className="mt-1 text-sm text-muted">
-            Los reels ya armados con el precio de hoy. A Instagram, Facebook y YouTube salen solos (hasta tres al día);
-            acá se suben a mano a TikTok.
+            Salen solos a Instagram, Facebook y YouTube (tres al día). Acá se suben a mano a TikTok.
           </p>
         </div>
         {/* Un enlace común y no <Link>: tiene que recargar la página entera, con videos, precios y marcas nuevas. */}
@@ -106,6 +105,71 @@ export default async function VideosPage() {
         </div>
       )}
 
+      {error && (
+        <div role="alert" className="mt-6 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          No se pudieron leer los videos: {error}
+        </div>
+      )}
+
+      {/*
+        Con videos escondidos por un rato no se dice que no hay: sí hay, y el
+        aviso de abajo dice por qué no se ven. La hora de la próxima pasada ya
+        está arriba: acá no se repite (ni se escribe a mano).
+      */}
+      {!error && videos.length === 0 && hidden === 0 && (
+        <p className="mt-6 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted">
+          {board.storageReady ? 'Ahora no hay videos listos.' : 'Todavía no se ha generado el primer video.'} Aparecen
+          acá cuando una pasada los arma.
+          {board.storageReady ? ' Vuelve a mirar después de la próxima pasada.' : ''}
+        </p>
+      )}
+
+      {/*
+        Sin el historial de precios no se sabe si lo que dice el video (la
+        baja) sigue en pie, y el video no se muestra. Es por un rato: vuelve
+        solo en otra carga, sin armarlo de nuevo.
+      */}
+      {hidden > 0 && (
+        <p className="mt-6 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          {hidden === 1 ? '1 video no se muestra' : `${hidden} videos no se muestran`} ahora porque no se pudo revisar su
+          historial de precios. Vuelve a mirar en unos minutos.
+        </p>
+      )}
+
+      {/*
+        La key es la hora de esta carga: con datos nuevos del servidor la lista
+        se monta de cero y los toma (su estado se lee una sola vez, al montar).
+        Volver con "atrás" trae esta misma carga, con la misma key, y conserva
+        lo marcado.
+      */}
+      {videos.length > 0 && (
+        <VideoList
+          key={now.getTime()}
+          videos={videos}
+          maxPriceAgeMs={VIDEO_RULES.maxPriceAgeMs}
+          renderedAt={now.getTime()}
+        />
+      )}
+
+      {!error && (
+        <p className="mt-6 text-xs text-muted">
+          {last ? `Último video generado el ${last.date} a las ${last.time}. ` : ''}
+          Se arman con los productos cuyo precio se revisó en las últimas {maxAgeHours} horas (Precios o el canal de
+          afiliados), primero los que más pueden interesar. Si después de armado aparece algo que mirar, la tarjeta lo
+          dice con un &quot;Ojo&quot;.
+        </p>
+      )}
+      {/*
+        Sin prometer que se rehace: un video deja de mostrarse también cuando
+        el producto salió del sitio o ya no entra entre los sugeridos, y uno ya
+        marcado en alguna red no se vuelve a armar en 14 días.
+      */}
+      {stale > 0 && (
+        <p className="mt-6 text-xs text-muted">
+          {staleText(stale, VIDEO_RULES.repeatAfterDays)}
+        </p>
+      )}
+
       {/* Pedirle a GitHub que arme ya lo que falta, sin esperar su horario (lib/video-build). */}
       <BuildNow ready={canBuildNow} auto={autoBuild} maxAgeHours={maxAgeHours} />
 
@@ -141,71 +205,6 @@ export default async function VideosPage() {
         </p>
       </details>
 
-      {error && (
-        <div role="alert" className="mt-6 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-          No se pudieron leer los videos: {error}
-        </div>
-      )}
-
-      {/*
-        Con videos escondidos por un rato no se dice que no hay: sí hay, y el
-        aviso de abajo dice por qué no se ven. La hora de la próxima pasada ya
-        está arriba: acá no se repite (ni se escribe a mano).
-      */}
-      {!error && videos.length === 0 && hidden === 0 && (
-        <p className="mt-6 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted">
-          {board.storageReady ? 'Ahora no hay videos listos.' : 'Todavía no se ha generado el primer video.'} Aparecen
-          acá cuando una pasada los arma.
-          {board.storageReady ? ' Vuelve a mirar después de la próxima pasada.' : ''}
-        </p>
-      )}
-
-      {/*
-        Sin el historial de precios no se sabe si lo que dice el video (la
-        baja) sigue en pie, y el video no se muestra. Es por un rato: vuelve
-        solo en otra carga, sin armarlo de nuevo.
-      */}
-      {hidden > 0 && (
-        <p className="mt-6 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-          {hidden === 1 ? '1 video no se muestra' : `${hidden} videos no se muestran`} ahora porque no se pudo revisar su
-          historial de precios. Vuelve a mirar en unos minutos.
-        </p>
-      )}
-
-      {/*
-        Sin prometer que se rehace: un video deja de mostrarse también cuando
-        el producto salió del sitio o ya no entra entre los sugeridos, y uno ya
-        marcado en alguna red no se vuelve a armar en 14 días.
-      */}
-      {stale > 0 && (
-        <p className="mt-6 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-          {staleText(stale, VIDEO_RULES.repeatAfterDays)}
-        </p>
-      )}
-
-      {/*
-        La key es la hora de esta carga: con datos nuevos del servidor la lista
-        se monta de cero y los toma (su estado se lee una sola vez, al montar).
-        Volver con "atrás" trae esta misma carga, con la misma key, y conserva
-        lo marcado.
-      */}
-      {videos.length > 0 && (
-        <VideoList
-          key={now.getTime()}
-          videos={videos}
-          maxPriceAgeMs={VIDEO_RULES.maxPriceAgeMs}
-          renderedAt={now.getTime()}
-        />
-      )}
-
-      {!error && (
-        <p className="mt-6 text-xs text-muted">
-          {last ? `Último video generado el ${last.date} a las ${last.time}. ` : ''}
-          Se arman con los productos cuyo precio se revisó en las últimas {maxAgeHours} horas (Precios o el canal de
-          afiliados), primero los que más pueden interesar. Si después de armado aparece algo que mirar, la tarjeta lo
-          dice con un &quot;Ojo&quot;.
-        </p>
-      )}
     </div>
   );
 }
