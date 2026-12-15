@@ -22,7 +22,7 @@ export type SavedPrice = Extract<SavePriceResult, { ok: true }>;
 type Status =
   | { kind: 'idle' }
   | { kind: 'saved'; text: string }
-  | { kind: 'gone' }
+  | { kind: 'gone'; retired: boolean }
   | { kind: 'undone'; text: string }
   | { kind: 'error'; text: string }
   | { kind: 'confirm'; text: string };
@@ -107,7 +107,7 @@ export function ManualPriceForm({
       try {
         const res = await markUnavailable(productId);
         if (res.ok) {
-          setStatus({ kind: 'gone' });
+          setStatus({ kind: 'gone', retired: res.retired });
           setUndoable(true);
           onDoneChange?.(true);
           onGone?.();
@@ -240,7 +240,9 @@ export function ManualPriceForm({
       )}
       {status.kind === 'gone' && (
         <p role="status" className="text-sm text-muted">
-          Anotado: ya no se vende. Quedó en pausa en el sitio.
+          {status.retired
+            ? 'Anotado: ya no se vende. Como ya estaba en pausa, salió del sitio.'
+            : 'Anotado: ya no se vende. Quedó en pausa en el sitio.'}
         </p>
       )}
       {status.kind === 'undone' && (

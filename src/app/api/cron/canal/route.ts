@@ -7,6 +7,7 @@ import { CHANNEL_JOB, channelName, readLastChannelPost, syncChannel } from '@/li
 import { notifyIndexNow } from '@/lib/indexnow';
 import { isProductionRuntime } from '@/lib/runtime-env';
 import { SITE_URL } from '@/lib/site';
+import { retireStalePaused } from '@/lib/paused-cleanup';
 
 /**
  * Lee el canal oficial de afiliados de Mercado Libre en Telegram y lleva al
@@ -72,7 +73,21 @@ export async function GET(req: NextRequest) {
       indexnow = await notifyIndexNow(written.map((w) => `${SITE_URL}/producto/${w.slug}`));
     }
 
-    const body = { ...summary, ...(indexnow ? { indexnow } : {}) };
+    // De paso, los pausados que nadie volvió a encontrar a la venta salen del sitio (lib/paused-cleanup).
+    // Un error acá no voltea la pasada del canal: queda anotado en su resumen.
+    let pausados: { retirados: number; error?: string } | null = null;
+    try {
+      const cleanup = await retireStalePaused(admin, now);
+      pausados = { retirados: cleanup.retired, ...(cleanup.error ? { error: cleanup.error } : {}) };
+      if (cleanup.retired > 0) {
+        revalidateTag('catalog');
+        revalidatePath('/', 'layout');
+      }
+    } catch (err) {
+      pausados = { retirados: 0, error: err instanceof Error ? err.message : String(err) };
+    }
+
+    const body = { ...summary, ...(indexnow ? { indexnow } : {}), ...(pausados ? { pausados } : {}) };
     await run.finish(summary.ok, body, summary.ok ? undefined : summary.omitida);
     return NextResponse.json(body, { status: summary.ok ? 200 : 502 });
   } catch (err) {

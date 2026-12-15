@@ -559,7 +559,7 @@ describe('saveManualPrice', () => {
 
   it('"Ya no se vende" deja el producto en pausa y lo anota', async () => {
     const res = await markUnavailable(ID);
-    expect(res).toEqual({ ok: true, wasOnSale: true });
+    expect(res).toEqual({ ok: true, wasOnSale: true, retired: false });
     expect(updates()[0].patch).toMatchObject({ is_active: false, inactive_reason: 'sin_ganador' });
     expect(vi.mocked(logAdminEvent).mock.calls[0][1]).toMatchObject({
       action: 'precio_manual',

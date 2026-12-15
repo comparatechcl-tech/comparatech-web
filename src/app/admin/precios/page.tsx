@@ -168,7 +168,8 @@ export default async function PreciosPage({ searchParams }: { searchParams: Prom
         <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm text-fg">
           <p>
             No se muestran como a la venta. Si Mercado Libre muestra un precio, guárdalo y vuelve al sitio; si no muestra
-            ninguno, toca <strong>Ya no se vende</strong>.
+            ninguno, toca <strong>Ya no se vende</strong> y sale del sitio. Los que llevan 7 días en pausa sin
+            precio salen solos (se recuperan en Productos, Eliminados).
           </p>
           <p className="mt-2">
             <Link href="/admin/precios" className="font-medium text-accent hover:underline">

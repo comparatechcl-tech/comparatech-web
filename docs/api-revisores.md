@@ -163,7 +163,10 @@ Content-Type: application/json
     (la respuesta trae `"tachado_descartado": true`).
   - `ya_no_se_vende: true`: la ficha no muestra ningún precio (solo "Productos
     relacionados"). Si el producto está a la venta, **no se pausa**: queda
-    `retenido` hasta que el dueño lo confirme. Si ya estaba en pausa, sigue así.
+    `retenido` hasta que el dueño lo confirme. Si ya estaba en pausa, **sale del
+    sitio** (la respuesta trae `"retirado": true`; el dueño lo puede recuperar).
+    Desde el 15-12-2026, además, un producto que lleva 7 días en pausa sin que
+    nadie le guarde un precio sale solo.
   - `confirmar: true`: ya no hace falta. Un precio que cambió 40% o más respecto
     del guardado queda `retenido` para el dueño, venga o no con `confirmar`.
 - Hasta 200 precios por llamada.

@@ -45,7 +45,7 @@ type ItemResult =
       tachado_descartado: boolean;
     }
   | { estado: 'retenido'; id: string; mensaje: string }
-  | { estado: 'en_pausa'; id: string; estaba_a_la_venta: boolean }
+  | { estado: 'en_pausa'; id: string; estaba_a_la_venta: boolean; retirado: boolean }
   | { estado: 'confirmar'; id: string; mensaje: string }
   | { estado: 'error'; id: string | null; mensaje: string };
 
@@ -60,7 +60,7 @@ async function handle(admin: NonNullable<ReturnType<typeof getSupabaseAdmin>>, a
     // Ya en pausa: anotarlo de nuevo no saca nada del sitio.
     if (!product.is_active) {
       const r = await markUnavailableCore(admin, actor, id);
-      return r.ok ? { estado: 'en_pausa', id, estaba_a_la_venta: r.wasOnSale } : { estado: 'error', id, mensaje: r.error };
+      return r.ok ? { estado: 'en_pausa', id, estaba_a_la_venta: r.wasOnSale, retirado: r.retired } : { estado: 'error', id, mensaje: r.error };
     }
     await recordHold(admin, actor, product, 'ya_no_se_vende', { reason: 'Un revisor dice que ya no se vende.' });
     return { estado: 'retenido', id, mensaje: 'Sigue a la venta hasta que el dueño confirme que ya no se vende.' };

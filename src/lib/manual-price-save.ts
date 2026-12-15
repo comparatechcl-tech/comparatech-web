@@ -49,7 +49,8 @@ export type SavePriceResult =
   | { ok: false; confirm: string }
   | Fail;
 
-export type UnavailableResult = { ok: true; wasOnSale: boolean } | Fail;
+/** retired: ya estaba en pausa y salió del sitio (lib/paused-cleanup, desde el 15-12-2026). */
+export type UnavailableResult = { ok: true; wasOnSale: boolean; retired: boolean } | Fail;
 
 export type UndoResult =
   | {
@@ -75,6 +76,20 @@ type Row = PricedProduct & {
 /** Con deleted_at (migración 0017) si existe; sin ella, sin él. */
 const BASE_COLUMNS = `${PRICED_COLUMNS}, slug, name, category, is_hidden, price_checked_at, offer_info`;
 const FULL_COLUMNS = `${BASE_COLUMNS}, deleted_at`;
+
+/** Lo que deja eliminado un producto (como Productos > Limpiar). Sin la migración 0017, solo oculto. */
+async function retireProduct(admin: SupabaseClient, productId: string): Promise<boolean> {
+  let { error } = await admin.from('products').update({ is_hidden: true, deleted_at: new Date().toISOString() }).eq('id', productId);
+  if (error && isMissingSchemaError(error)) ({ error } = await admin.from('products').update({ is_hidden: true }).eq('id', productId));
+  if (error) console.warn('[precios] no se pudo sacar del sitio:', error.message);
+  return !error;
+}
+
+const RESTORE_PATCH = { is_hidden: false, deleted_at: null };
+
+function wasRetired(after: unknown): boolean {
+  return !!after && typeof after === 'object' && (after as { retirado?: unknown }).retirado === true;
+}
 
 async function readProduct(admin: SupabaseClient, productId: string): Promise<{ row: Row | null; error: string | null }> {
   for (const columns of [FULL_COLUMNS, BASE_COLUMNS]) {
@@ -192,17 +207,22 @@ export async function markUnavailableCore(admin: SupabaseClient, actor: string, 
   const failed = await write(admin, outcome);
   if (failed) return { ok: false, error: failed };
 
+  // Ya estaba en pausa y una persona confirma que nadie lo vende: sale del
+  // sitio (eliminado, se recupera en Productos > Eliminados). Antes volvía
+  // cada semana a la lista del dueño (pedido del 15-12-2026).
+  const retired = !product.is_active && (await retireProduct(admin, product.id));
+
   refreshSite();
   await logAdminEvent(admin, {
     actor,
     action: 'precio_manual',
     target: product.id,
     before: manualPriceBefore(product),
-    after: { nombre: product.name, a_la_venta: false, motivo: 'ya no se vende en Mercado Libre' },
+    after: { nombre: product.name, a_la_venta: false, motivo: 'ya no se vende en Mercado Libre', ...(retired ? { retirado: true } : {}) },
   });
   await notifyIndexNow([`${SITE_URL}/producto/${product.slug}`]);
 
-  return { ok: true, wasOnSale: product.is_active };
+  return { ok: true, wasOnSale: product.is_active, retired };
 }
 
 const NOTHING_TO_UNDO =
@@ -228,13 +248,13 @@ export async function undoManualPriceCore(admin: SupabaseClient, actor: string, 
 
   const log = await admin
     .from('admin_audit_log')
-    .select('at, before')
+    .select('at, before, after')
     .eq('action', 'precio_manual')
     .eq('target', productId)
     .order('at', { ascending: false })
     .limit(1);
   if (log.error) return { ok: false, error: 'No se pudo leer lo que había antes. Intenta de nuevo.' };
-  const event = ((log.data ?? []) as { at: string; before: unknown }[])[0] ?? null;
+  const event = ((log.data ?? []) as { at: string; before: unknown; after?: unknown }[])[0] ?? null;
   const before = event ? parseManualBefore(event.before) : null;
   const now = new Date();
   if (!event || !before || !canUndoManual(product, event, now.getTime())) return { ok: false, error: NOTHING_TO_UNDO };
@@ -242,7 +262,7 @@ export async function undoManualPriceCore(admin: SupabaseClient, actor: string, 
   const savedAt = product.price_checked_at as string;
   const { error: updateError } = await admin
     .from('products')
-    .update(manualUndoPatch(before, now.toISOString()))
+    .update({ ...manualUndoPatch(before, now.toISOString()), ...(wasRetired(event?.after) ? RESTORE_PATCH : {}) })
     .eq('id', productId);
   if (updateError) {
     console.error('[precios] no se pudo deshacer:', updateError.message);
