@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { safeEqual } from '@/lib/safe-equal';
-import { MIN_SIGNING_SECRET_LENGTH, PIECE_TTL_SECONDS } from '@/lib/social/piece-url';
+import { MIN_SIGNING_SECRET_LENGTH, PIECE_STORES, PIECE_TTL_SECONDS } from '@/lib/social/piece-url';
 
 /**
  * Direcciones públicas de las láminas de un carrusel para Instagram y
@@ -20,9 +20,11 @@ import { MIN_SIGNING_SECRET_LENGTH, PIECE_TTL_SECONDS } from '@/lib/social/piece
  * vencimiento. La clave se deriva de CRON_SECRET, aparte de la de las piezas:
  * una firma de un lado no sirve en el otro.
  *
- * Hay dos tipos: 'bajas' (Top 5 bajas de la semana, con precio) y
+ * Hay tres tipos: 'bajas' (Top 5 bajas de la semana, con precio),
  * 'populares' (Top 5, lo más popular, sin precio: sus láminas de producto se
- * firman con todo lo del precio en 0). Para sumar otro ("Lo que vamos a
+ * firman con todo lo del precio en 0) y 'tiendas' (precios de Paris, Samsung
+ * y Xiaomi: la tienda va firmada en las marcas de la lámina, desde el
+ * 14-12-2026). Para sumar otro ("Lo que vamos a
  * vigilar en Black Friday", el balance, regalos por presupuesto) se agrega a
  * CAROUSEL_KINDS y la plantilla (lib/content/carousel-template) le pone sus
  * textos; la dirección no cambia.
@@ -32,8 +34,10 @@ import { MIN_SIGNING_SECRET_LENGTH, PIECE_TTL_SECONDS } from '@/lib/social/piece
  * 'bajas': Top 5 bajas de la semana (con precio y la baja del historial).
  * 'populares': lo más abierto de la semana en el sitio, sin precio (Mercado
  * Libre dejó de entregarle precios a la aplicación el 23-11-2026).
+ * 'tiendas': precios leídos en otras tiendas con programa de afiliados
+ * (lib/social/carousel-stores), con el nombre de la tienda en cada lámina.
  */
-export const CAROUSEL_KINDS = ['bajas', 'populares'] as const;
+export const CAROUSEL_KINDS = ['bajas', 'populares', 'tiendas'] as const;
 export type CarouselKind = (typeof CAROUSEL_KINDS)[number];
 
 /** Productos que caben en la dirección. Instagram deja hasta 20 láminas; 8 más portada y cierre son 10. */
@@ -63,7 +67,12 @@ export interface CarouselItem {
   checkedAt: number;
   freeShipping: boolean;
   full: boolean;
+  /** De qué tienda es el precio (solo en 'tiendas'); null o ausente, de Mercado Libre. */
+  store?: CarouselStore | null;
 }
+
+/** Las tiendas que puede nombrar una lámina: las mismas de las piezas (lib/social/piece-url). */
+export type CarouselStore = (typeof PIECE_STORES)[number];
 
 export type CarouselSlide =
   | { type: 'portada'; set: CarouselSet }
@@ -85,14 +94,22 @@ const KIND = `(${CAROUSEL_KINDS.join('|')})`;
 const DAY = '(20\\d{6})';
 const SIG = '([0-9a-f]{32})';
 const COVER_RE = new RegExp(`^(portada|cierre)-${KIND}-${DAY}-${INT}-${SIG}\\.jpg$`);
-const ITEM_RE = new RegExp(`^([1-${CAROUSEL_MAX_ITEMS}])-${KIND}-${DAY}-${INT}-${INT}-${INT}-${INT}-([0-3])-${INT}-${SIG}\\.jpg$`);
+// Las marcas: envío y Full en los dos bits bajos, y la tienda desde el tercero (0 es Mercado Libre).
+const ITEM_RE = new RegExp(`^([1-${CAROUSEL_MAX_ITEMS}])-${KIND}-${DAY}-${INT}-${INT}-${INT}-${INT}-(0|[1-9]\\d?)-${INT}-${SIG}\\.jpg$`);
 
 const FLAG_FREE_SHIPPING = 1;
 const FLAG_FULL = 2;
+const STORE_SHIFT = 2;
 const MAX_INT = 9_999_999_999;
 
-function flagsOf(item: Pick<CarouselItem, 'freeShipping' | 'full'>): number {
-  return (item.freeShipping ? FLAG_FREE_SHIPPING : 0) | (item.full ? FLAG_FULL : 0);
+function storeCode(store: string | null | undefined): number {
+  if (!store) return 0;
+  const i = (PIECE_STORES as readonly string[]).indexOf(store);
+  return i < 0 ? -1 : i + 1;
+}
+
+function flagsOf(item: Pick<CarouselItem, 'freeShipping' | 'full' | 'store'>): number {
+  return (item.freeShipping ? FLAG_FREE_SHIPPING : 0) | (item.full ? FLAG_FULL : 0) | (Math.max(0, storeCode(item.store)) << STORE_SHIFT);
 }
 
 const isInt = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= MAX_INT;
@@ -129,6 +146,13 @@ function isValidItem(set: CarouselSet, item: CarouselItem): boolean {
     item.rank <= set.ids.length &&
     [item.price, item.dropAmount, item.dropSince, item.checkedAt].every(isInt);
   if (!base) return false;
+  // La tienda: solo en 'tiendas', y ahí siempre una conocida.
+  const code = storeCode(item.store);
+  if (code < 0 || (set.kind === 'tiendas') !== code > 0) return false;
+  if (set.kind === 'tiendas') {
+    // De la otra tienda solo se sabe el precio y cuándo se leyó: sin baja ni envío.
+    return item.price > 0 && item.checkedAt > 0 && item.dropAmount === 0 && item.dropSince === 0 && !item.freeShipping && !item.full;
+  }
   // Sin precio, todo en 0 y sin avisos de envío: así cada lámina tiene una sola dirección y nadie puede
   // colar una cifra en una imagen que no la muestra.
   if (NO_PRICE_CAROUSEL_KINDS.includes(set.kind)) {
@@ -202,6 +226,8 @@ export function checkCarouselPath(idsSegment: string, file: string, key: Buffer,
         checkedAt: Number(item[7]),
         freeShipping: (flags & FLAG_FREE_SHIPPING) !== 0,
         full: (flags & FLAG_FULL) !== 0,
+        // Sin tienda no se agrega: las láminas de siempre se leen igual que antes.
+        ...(flags >> STORE_SHIFT === 0 ? {} : { store: (PIECE_STORES[(flags >> STORE_SHIFT) - 1] ?? 'desconocida') as CarouselStore }),
       },
     };
     given = item[10];
@@ -255,7 +281,7 @@ export function addDays(day: number, days: number): number {
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 /** Cuántos días mira cada tipo de carrusel, contando el del carrusel: lo que dicen la portada y el cierre. */
-export const CAROUSEL_WINDOW_DAYS: Record<CarouselKind, number> = { bajas: 7, populares: 7 };
+export const CAROUSEL_WINDOW_DAYS: Record<CarouselKind, number> = { bajas: 7, populares: 7, tiendas: 1 };
 
 /** Los días que cubre un carrusel, para la portada, el cierre y el texto: "del 12 al 18 de octubre". */
 export function carouselRangeLabel(kind: CarouselKind, day: number): string {
@@ -267,6 +293,8 @@ export function dayRangeLabel(from: number, to: number): string {
   const part = (day: number) => ({ d: day % 100, m: MONTHS[(Math.floor(day / 100) % 100) - 1], y: Math.floor(day / 10_000) });
   const a = part(from);
   const b = part(to);
+  // Un solo día (el carrusel de tiendas): "el 14 de diciembre".
+  if (from === to) return `el ${b.d} de ${b.m}`;
   if (a.m === b.m && a.y === b.y) return `del ${a.d} al ${b.d} de ${b.m}`;
   return `del ${a.d} de ${a.m} al ${b.d} de ${b.m}`;
 }

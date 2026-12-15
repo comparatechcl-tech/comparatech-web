@@ -1,10 +1,12 @@
 import type { PopularCarousel } from '@/lib/social/carousel-popular';
+import type { StoresCarousel } from '@/lib/social/carousel-stores';
 import type { CarouselMarkResult, CarouselUndoResult } from '../actions';
 import { COPY_ERROR, RELOAD_HINT, type Note } from '../../gestures';
 import { MISSING_FILES, SHARE_ERROR_ALL, slidesOf, type CaptionNetwork, type CarouselEnv, type CarouselMark } from '../gestures';
 
 /**
- * Lo que pasa al tocar un botón de /admin/historias/carrusel/populares:
+ * Lo que pasa al tocar un botón de /admin/historias/carrusel/populares (y de
+ * /admin/historias/carrusel/tiendas, que usa la misma pantalla):
  * compartir las láminas de una vez con el texto copiado, copiar el texto,
  * guardarlas, marcar el carrusel como publicado y deshacer.
  *
@@ -15,9 +17,9 @@ import { MISSING_FILES, SHARE_ERROR_ALL, slidesOf, type CaptionNetwork, type Car
  * bloquea.
  */
 
-/** Las acciones del servidor, ya atadas al tipo 'populares' (la página las arma). */
+/** Las acciones del servidor, ya atadas a su tipo (la página las arma). */
 export interface PopularCarouselActions {
-  mark(items: { productId: string }[]): Promise<CarouselMarkResult>;
+  mark(items: { productId: string; price?: number }[]): Promise<CarouselMarkResult>;
   undo(postIds: number[]): Promise<CarouselUndoResult>;
 }
 
@@ -49,7 +51,7 @@ export function createPopularCarouselGestures(
   actions: PopularCarouselActions,
   ui: PopularCarouselUi,
   config: { fileOf(image: string): File | undefined },
-  parts: Pick<PopularCarousel, 'cover' | 'entries' | 'closing' | 'captions'>
+  parts: Pick<PopularCarousel | StoresCarousel, 'cover' | 'entries' | 'closing' | 'captions'>
 ): PopularCarouselGestures {
   let shown: Note | null = null;
   let lastShare = 0;
@@ -108,8 +110,11 @@ export function createPopularCarouselGestures(
     clear();
     ui.run(async () => {
       try {
-        // Sin precio: solo los productos, en orden.
-        const result = await actions.mark(parts.entries.map((e) => ({ productId: e.id })));
+        // Sin precio: solo los productos, en orden. En el de tiendas, con el precio de cada lámina.
+        const entries: { id: string; price?: number }[] = parts.entries;
+        const result = await actions.mark(
+          entries.map((e) => (typeof e.price === 'number' ? { productId: e.id, price: e.price } : { productId: e.id }))
+        );
         if (!result.ok) {
           fail(result.error);
           return;

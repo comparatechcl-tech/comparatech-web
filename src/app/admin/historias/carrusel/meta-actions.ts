@@ -3,7 +3,7 @@
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { requireAdmin } from '@/lib/admin-auth';
 import { logAdminEvent } from '@/lib/admin-audit';
-import { buildCarouselCaptions, buildPopularCarouselCaptions } from '@/lib/content/captions';
+import { buildCarouselCaptions, buildPopularCarouselCaptions, buildStoresCarouselCaptions } from '@/lib/content/captions';
 import { socialProductName } from '@/lib/content/social-name';
 import { SITE_URL } from '@/lib/site';
 import { NO_PRICE_CAROUSEL_KINDS, carouselKey, carouselRangeLabel } from '@/lib/social/carousel-url';
@@ -18,6 +18,7 @@ import {
 import { metaCredentials, metaErrorMessage, readMetaConnection, redactTokens } from '@/lib/social/meta';
 import { PublishError, publishFacebookPhotos, publishInstagramCarousel } from '@/lib/social/meta-publish';
 import { isOnSale, selectSocialProducts } from '@/lib/social/telegram';
+import { readStoreOffersFor } from '@/lib/social/carousel-stores';
 import { markCarouselPublished } from './actions';
 
 /**
@@ -80,13 +81,20 @@ export async function publishCarouselOnMeta(input: { slides: string[]; networks:
   const read = await selectSocialProducts((columns) => admin.from('products').select(columns).in('id', set.ids));
   if (read.error) return { ok: false, error: read.error };
   const byId = new Map(read.rows.map((p) => [p.id, p]));
+  // Tiendas: el precio de cada lámina tiene que seguir siendo el de esa tienda ahora (lib/social/carousel-stores).
+  const stores = set.kind === 'tiendas' ? await readStoreOffersFor(admin, new Date(), set.ids) : null;
   const names: string[] = [];
   const categories: string[] = [];
   for (let i = 0; i < set.ids.length; i++) {
     const product = byId.get(set.ids[i]);
     if (!isOnSale(product)) return { ok: false, error: 'Un producto del carrusel ya no está a la venta. Toca Actualizar.' };
     const name = socialProductName(product);
-    if (!noPrice && Math.round(product.price) !== items[i].price) {
+    if (stores) {
+      const offer = stores.get(set.ids[i]);
+      if (!offer || offer.store !== items[i].store || Math.round(offer.price) !== items[i].price) {
+        return { ok: false, error: `El precio de ${name} en la tienda cambió desde que se armó el carrusel. Toca Actualizar.` };
+      }
+    } else if (!noPrice && Math.round(product.price) !== items[i].price) {
       return { ok: false, error: `El precio de ${name} cambió desde que se armó el carrusel. Toca Actualizar.` };
     }
     names.push(name);
@@ -94,7 +102,17 @@ export async function publishCarouselOnMeta(input: { slides: string[]; networks:
   }
 
   const rangeLabel = carouselRangeLabel(set.kind, set.day);
-  const captions = noPrice
+  const captions = stores
+    ? buildStoresCarouselCaptions(
+        items.map((item, i) => ({
+          name: names[i],
+          price: item.price,
+          storeName: stores.get(set.ids[i])?.storeName ?? '',
+          checkedAt: new Date(item.checkedAt * 1000).toISOString(),
+        })),
+        { siteUrl: SITE_URL }
+      )
+    : noPrice
     ? buildPopularCarouselCaptions(
         names.map((name, i) => ({ name, category: categories[i] })),
         { rangeLabel, siteUrl: SITE_URL }
@@ -172,7 +190,10 @@ export async function publishCarouselOnMeta(input: { slides: string[]; networks:
         set.ids.map((id) => ({ productId: id })),
         set.kind
       )
-    : await markCarouselPublished(set.ids.map((id, i) => ({ productId: id, price: items[i].price })));
+    : await markCarouselPublished(
+        set.ids.map((id, i) => ({ productId: id, price: items[i].price })),
+        set.kind
+      );
   return mark.ok
     ? { ok: true, results, mark: { postIds: mark.postIds, postedAt: mark.postedAt } }
     : { ok: true, results, mark: null, markError: mark.error };

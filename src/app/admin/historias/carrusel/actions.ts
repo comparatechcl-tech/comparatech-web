@@ -168,13 +168,16 @@ export async function markCarouselPublished(
   });
 
   // Lo que cambió desde que se cargó la página: la marca queda igual, pero conviene mirar la publicación.
-  // Sin precio, solo lo que ya no se vende: no hay precio que haya cambiado.
+  // Sin precio, solo lo que ya no se vende: no hay precio que haya cambiado. En el de tiendas el precio es
+  // de la otra tienda, no el de la base: tampoco se compara.
   const notes: string[] = [];
   parsed.forEach((item, i) => {
     const product = byId.get(item.productId);
     const name = product ? socialProductName(product, { max: 40 }) : 'un producto';
     if (!isOnSale(product)) notes.push(`el #${i + 1} (${name}) ya no está a la venta`);
-    else if (item.price !== null && Math.round(product.price) !== item.price) notes.push(`el #${i + 1} (${name}) cambió a ${formatPrice(product.price)}`);
+    else if (carouselKind !== 'tiendas' && item.price !== null && Math.round(product.price) !== item.price) {
+      notes.push(`el #${i + 1} (${name}) cambió a ${formatPrice(product.price)}`);
+    }
   });
   const warning = notes.length > 0 ? `Quedó marcado, pero desde que cargaste la página ${notes.join(' y ')}. Si ya lo subiste, revisa la publicación.` : undefined;
   return warning ? { ok: true, postIds, postedAt, warning } : { ok: true, postIds, postedAt };

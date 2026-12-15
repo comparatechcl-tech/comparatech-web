@@ -8,6 +8,7 @@ import { loadPhoto } from '@/lib/content/og-template';
 import { CAROUSEL_SIZE, CarouselClosing, CarouselCover, CarouselPopularSlide, CarouselProductSlide } from '@/lib/content/carousel-template';
 import { carouselKey, carouselPath, carouselRangeLabel, checkCarouselPath, type CarouselSlide } from '@/lib/social/carousel-url';
 import { SITE_URL } from '@/lib/site';
+import { getStore } from '@/lib/stores';
 
 /**
  * Las láminas del carrusel semanal (portada, una por producto y cierre), en
@@ -93,8 +94,18 @@ async function draw(slide: CarouselSlide): Promise<Drawn> {
     if (!photo) return { error: 'No se pudo bajar la foto del producto', status: 502 };
     const item = slide.item;
     // "Lo más popular": sin precio. Solo lo de la base (nombre, marca, foto); de la dirección, nada más que el puesto.
+    // Tiendas: la misma tarjeta con el precio firmado y el nombre de la tienda (lib/social/carousel-stores).
+    const storeName = item.store ? getStore(item.store)?.name : undefined;
+    if (set.kind === 'tiendas' && !storeName) return { error: 'No encontrado', status: 404 };
     node =
-      set.kind === 'populares' ? (
+      set.kind === 'tiendas' ? (
+        <CarouselPopularSlide
+          rank={item.rank}
+          photo={photo}
+          product={{ name: row.name, brand: row.brand, ml_domain_id: row.ml_domain_id, specs: row.specs }}
+          storePrice={{ price: item.price, storeName: storeName as string, checkedAt: iso(item.checkedAt) as string }}
+        />
+      ) : set.kind === 'populares' ? (
         <CarouselPopularSlide
           rank={item.rank}
           photo={photo}

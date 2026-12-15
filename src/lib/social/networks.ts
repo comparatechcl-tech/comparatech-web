@@ -8,7 +8,7 @@ import type { AffiliateSettings } from '@/lib/settings';
 import { socialProductName } from '@/lib/content/social-name';
 import { MIN_INTEREST_POINTS, floorPoints, meetsInterestFloor, type InterestScore } from '@/lib/social/interest';
 import { piecePath, snapshotOf } from '@/lib/social/piece-url';
-import { CAROUSEL_MARK, POPULAR_CAROUSEL_MARK } from '@/lib/social/carousel-marks';
+import { CAROUSEL_MARK, POPULAR_CAROUSEL_MARK, STORES_CAROUSEL_MARK } from '@/lib/social/carousel-marks';
 import { VIDEO_REQUEST_MARK } from '@/lib/social/video-request';
 import {
   TELEGRAM_RULES,
@@ -88,7 +88,7 @@ export const VIDEO_MARK = 'video';
  * fila por producto (lib/social/carousel-marks): el de bajas y el de "lo más
  * popular". Tampoco le quitan productos al plan de publicaciones.
  */
-export { CAROUSEL_MARK, POPULAR_CAROUSEL_MARK };
+export { CAROUSEL_MARK, POPULAR_CAROUSEL_MARK, STORES_CAROUSEL_MARK };
 
 const HAND_MARKS: ReadonlySet<string> = new Set([
   STORY_MARK,
@@ -97,6 +97,7 @@ const HAND_MARKS: ReadonlySet<string> = new Set([
   VIDEO_REQUEST_MARK,
   CAROUSEL_MARK,
   POPULAR_CAROUSEL_MARK,
+  STORES_CAROUSEL_MARK,
 ]);
 
 /**

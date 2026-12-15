@@ -27,11 +27,13 @@ import type { CarouselKind } from '@/lib/social/carousel-url';
 export const CAROUSEL_MARK = 'carrusel';
 /** El carrusel "Top 5, lo más popular", sin precio (posted_price null). */
 export const POPULAR_CAROUSEL_MARK = 'carrusel-populares';
+/** El carrusel de precios de otras tiendas (lib/social/carousel-stores), con el precio de cada lámina. */
+export const STORES_CAROUSEL_MARK = 'carrusel-tiendas';
 export const CAROUSEL_CHANNEL = 'instagram';
 
 /** La marca de cada tipo de carrusel. Puro. */
 export function carouselMarkOf(kind: CarouselKind): string {
-  return kind === 'populares' ? POPULAR_CAROUSEL_MARK : CAROUSEL_MARK;
+  return kind === 'populares' ? POPULAR_CAROUSEL_MARK : kind === 'tiendas' ? STORES_CAROUSEL_MARK : CAROUSEL_MARK;
 }
 
 /** Un carrusel marcado como publicado: sus filas, en el orden en que se anotaron. */

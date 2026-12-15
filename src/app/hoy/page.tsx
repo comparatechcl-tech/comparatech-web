@@ -6,7 +6,7 @@ import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { getAllProducts, getDeals } from '@/lib/queries/products';
 import { readVideoMarks } from '@/lib/social/videos';
-import { CAROUSEL_MARK, POPULAR_CAROUSEL_MARK, lastShownAt, readCarouselMarks } from '@/lib/social/carousel-marks';
+import { CAROUSEL_MARK, POPULAR_CAROUSEL_MARK, STORES_CAROUSEL_MARK, lastShownAt, readCarouselMarks } from '@/lib/social/carousel-marks';
 import { ProductGrid } from '@/components/product/ProductGrid';
 import type { Product } from '@/lib/types';
 
@@ -127,7 +127,7 @@ async function readCarouselDates(since: Date): Promise<Map<string, number>> {
   try {
     const admin = getSupabaseAdmin();
     if (!admin) return dates;
-    const marks = await readCarouselMarks(admin, since, [CAROUSEL_MARK, POPULAR_CAROUSEL_MARK]);
+    const marks = await readCarouselMarks(admin, since, [CAROUSEL_MARK, POPULAR_CAROUSEL_MARK, STORES_CAROUSEL_MARK]);
     for (const [productId, at] of lastShownAt(marks)) dates.set(productId, at);
   } catch (err) {
     console.warn('[hoy] no se pudo leer los carruseles publicados:', err instanceof Error ? err.message : String(err));

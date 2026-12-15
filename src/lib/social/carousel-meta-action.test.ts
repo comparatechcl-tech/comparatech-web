@@ -276,6 +276,6 @@ describe('publishCarouselOnMeta', () => {
     stubGraph();
     const { publishCarouselOnMeta } = await import('@/app/admin/historias/carrusel/meta-actions');
     await publishCarouselOnMeta({ slides: slides(carouselKey() as Buffer, [50_000, 80_000]), networks: ['facebook'] });
-    expect(store.kinds).toEqual([undefined]);
+    expect(store.kinds).toEqual(['bajas']);
   });
 });

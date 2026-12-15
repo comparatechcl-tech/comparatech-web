@@ -77,6 +77,14 @@ export function normalizeName(s: string): string {
     .trim();
 }
 
+/** El nombre normalizado sin las palabras de color: los colores de un mismo modelo dan lo mismo. Puro. */
+export function colorlessName(name: string): string {
+  return normalizeName(name)
+    .split(' ')
+    .filter((word) => word && !COLORS.has(word))
+    .join(' ');
+}
+
 export function nameFeatures(name: string): NameFeatures {
   // "6GB + 128GB" es RAM + almacenamiento, no un pack.
   const n = normalizeName(name).replace(/\b(\d+\s*(?:gb|g|tb))\s*\+\s*(?=\d+\s*(?:gb|g|tb)\b)/g, '$1 ');

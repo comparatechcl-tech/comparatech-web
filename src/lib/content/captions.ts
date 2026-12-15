@@ -635,6 +635,49 @@ export function buildPopularCarouselCaptions(
   };
 }
 
+// ---------------------------------------------------------------------------
+// Texto del carrusel "Top 5 en tiendas oficiales" (/admin/historias/carrusel/tiendas).
+
+/** Lo que el texto del carrusel de tiendas necesita de cada producto, en el orden de las láminas. */
+export interface StoresCaptionItem {
+  name: string;
+  price: number;
+  /** "Paris", "Samsung", "Xiaomi". */
+  storeName: string;
+  /** Cuándo se leyó el precio en la tienda (ISO). */
+  checkedAt: string;
+}
+
+/**
+ * El texto del carrusel de tiendas para Instagram y Facebook: un renglón por
+ * lámina con el nombre, el precio y la tienda, cuándo se leyeron los precios
+ * y dónde comprar. Sin descuentos, "bajó" ni comparaciones con Mercado Libre:
+ * de esas ofertas solo se sabe el precio. Puro.
+ */
+export function buildStoresCarouselCaptions(items: StoresCaptionItem[], opts: { siteUrl: string }): CarouselCaptions {
+  const stores = [...new Set(items.map((item) => item.storeName))];
+  const storeList = stores.length > 1 ? `${stores.slice(0, -1).join(', ')} y ${stores[stores.length - 1]}` : (stores[0] ?? '');
+  const checked = carouselCheckedLine(items.map((item) => ({ price_checked_at: item.checkedAt })));
+  const lines = [
+    `🏬 Top ${items.length} en tiendas oficiales: precios de ${storeList}.`,
+    '',
+    ...items.map((item, i) => `${RANK_EMOJI[i] ?? `${i + 1}.`} ${item.name}: ${formatPrice(item.price)} en ${item.storeName}`),
+    '',
+    // carouselCheckedLine habla de Mercado Libre solo si no hay ninguna hora; aquí siempre la hay.
+    checked,
+    '',
+  ];
+  const tags = ['', `#tecnologia #chile ${stores.map((s) => `#${s.toLowerCase().replace(/[^a-z0-9]/g, '')}`).join(' ')}`.trim()];
+  const site = siteName(opts.siteUrl);
+  const facebookLink = site
+    ? `🛒 Links de compra: ${opts.siteUrl.replace(/\/+$/, '')}/hoy?src=facebook-carrusel`
+    : '🛒 Links de compra en nuestro perfil';
+  return {
+    instagram: [...lines, buyLine(opts.siteUrl, 'instagram'), ...tags].join('\n'),
+    facebook: [...lines, facebookLink, ...tags].join('\n'),
+  };
+}
+
 /**
  * La foto de ML en su tamaño grande y en JPG. Las fichas guardan a veces la
  * versión chica (-O, -V) o en http; para un post hace falta la grande, y

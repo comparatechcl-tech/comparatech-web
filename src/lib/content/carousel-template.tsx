@@ -74,7 +74,10 @@ const PRICE_ROW_H = Math.round(PRICE_MAX * PRICE_LH);
  * renglón del pie tiene que caber en el ancho de la lámina: uno que no cabe lo corta el dibujante
  * donde caiga ("… del 22 al 28 de" / "noviembre.").
  */
-const KIND_TEXT: Record<CarouselKind, { title: (count: number) => [string, string]; subtitle: string; footer: (range: string) => string[] }> = {
+const KIND_TEXT: Record<
+  CarouselKind,
+  { title: (count: number) => [string, string]; subtitle: string; footer: (range: string) => string[]; header?: string }
+> = {
   bajas: {
     title: (count) => [`Top ${count}`, 'bajas de la semana'],
     subtitle: 'Confirmadas con nuestro historial de precios',
@@ -87,6 +90,14 @@ const KIND_TEXT: Record<CarouselKind, { title: (count: number) => [string, strin
     title: (count) => [`Top ${count}`, 'lo más popular'],
     subtitle: 'Lo que más se miró esta semana en ComparaTech',
     footer: (range) => ['Lo que más se miró en comparatech.cl', `${range}.`, 'El precio de hoy está en Mercado Libre.'],
+  },
+  // Precios de Paris, Samsung y Xiaomi (lib/social/carousel-stores): cada lámina dice de qué tienda y cuándo
+  // se leyó. Ni "mejor precio" ni "más barato": solo el precio de esa tienda ese día.
+  tiendas: {
+    title: (count) => [`Top ${count}`, 'en tiendas oficiales'],
+    subtitle: 'Precios leídos en cada tienda, con su hora',
+    footer: (range) => [`Precios leídos ${range}.`, 'El precio puede cambiar:', 'confírmalo en la tienda al comprar.'],
+    header: 'Precios en tiendas oficiales',
   },
 };
 
@@ -317,13 +328,34 @@ export interface CarouselPopularProduct {
 
 const CTA_PANEL_H = 236;
 
+/** El precio de otra tienda en una lámina del carrusel de tiendas: el precio, de qué tienda y cuándo se leyó. */
+export interface CarouselStorePrice {
+  price: number;
+  storeName: string;
+  checkedAt: string;
+}
+
 /**
  * La lámina de un producto del carrusel "lo más popular": la misma tarjeta,
  * sin precio. En vez de la franja de la baja va el filete cian, y en vez del
  * precio, "¿A cuánto está hoy?" (TodayPriceCta). No afirma ningún precio,
  * descuento ni envío.
+ *
+ * Con `storePrice` es la del carrusel de tiendas: la misma tarjeta con el
+ * precio de esa tienda, y arriba la hora en que se leyó y de qué tienda es.
+ * Sin descuento, baja ni envío: de esa oferta solo se sabe el precio.
  */
-export function CarouselPopularSlide({ product, rank, photo }: { product: CarouselPopularProduct; rank: number; photo: string | null }) {
+export function CarouselPopularSlide({
+  product,
+  rank,
+  photo,
+  storePrice,
+}: {
+  product: CarouselPopularProduct;
+  rank: number;
+  photo: string | null;
+  storePrice?: CarouselStorePrice;
+}) {
   const brand = product.brand?.trim();
   const short = socialProductName(product, { max: 64, withBrand: !brand });
   const name = short.length < socialProductName(product, { max: 200, withBrand: !brand }).length ? `${short}…` : short;
@@ -344,9 +376,17 @@ export function CarouselPopularSlide({ product, rank, photo }: { product: Carous
     borderTopRightRadius: RADIUS - HAIRLINE,
   } as const;
 
+  const checked = storePrice ? chileDateTime(storePrice.checkedAt) : null;
+  const header = storePrice
+    ? [checked ? `Precio revisado ${checked.date} ${checked.time}` : 'Precio sujeto a cambios', `Precio en ${storePrice.storeName}`]
+    : ['Precios en Mercado Libre'];
+  const digits = storePrice ? formatPrice(storePrice.price).slice(1) : '';
+  const priceEm = textWidth(digits, W800, 1) + PRICE_TRACK * digits.length + 0.39;
+  const priceSize = Math.min(PRICE_MAX, Math.floor((INNER_W - CARD_PAD * 2) / priceEm));
+
   return (
     <Canvas>
-      <Header right={['Precios en Mercado Libre']} />
+      <Header right={header} />
 
       <div style={{ display: 'flex', flexDirection: 'column', height: titleH, marginTop: TITLE_GAP, marginBottom: CARD_GAP, flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', height: KICKER_H, fontSize: 30, fontWeight: 800, lineHeight: '34px', letterSpacing: 5, textTransform: 'uppercase' }}>
@@ -393,7 +433,16 @@ export function CarouselPopularSlide({ product, rank, photo }: { product: Carous
             backgroundImage: 'linear-gradient(165deg, #12233F 0%, #0B1220 62%)',
           }}
         >
-          <TodayPriceCta room={INNER_W - CARD_PAD * 2} />
+          {storePrice ? (
+            <div style={{ display: 'flex', alignItems: 'center', height: PRICE_ROW_H }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', fontWeight: 800 }}>
+                <div style={{ display: 'flex', fontSize: Math.round(priceSize * 0.5), lineHeight: PRICE_LH, marginTop: Math.round(priceSize * 0.04), marginRight: Math.round(priceSize * 0.05), color: COLORS.cyan }}>$</div>
+                <div style={{ display: 'flex', fontSize: priceSize, lineHeight: PRICE_LH, letterSpacing: PRICE_TRACK * priceSize }}>{digits}</div>
+              </div>
+            </div>
+          ) : (
+            <TodayPriceCta room={INNER_W - CARD_PAD * 2} />
+          )}
         </div>
       </div>
     </Canvas>
@@ -442,7 +491,7 @@ export function CarouselCover({
   const range = `${rangeLabel.charAt(0).toUpperCase()}${rangeLabel.slice(1)}`;
   return (
     <Canvas>
-      <Header right={['Precios en Mercado Libre']} />
+      <Header right={[KIND_TEXT[kind].header ?? 'Precios en Mercado Libre']} />
       <div style={{ display: 'flex', flexDirection: 'column', marginTop: 30 }}>
         <div style={{ display: 'flex', fontSize: 170, fontWeight: 800, lineHeight: 0.82, letterSpacing: -7, color: COLORS.cyan }}>{big.toUpperCase()}</div>
         <div style={{ display: 'flex', marginTop: 20, fontSize: 76, fontWeight: 800, lineHeight: 1, letterSpacing: -2.5 }}>{rest}</div>
@@ -467,7 +516,7 @@ export function CarouselClosing({ site, rangeLabel, kind = 'bajas' }: { site: st
   const siteSize = Math.min(104, Math.floor((CONTENT_W - 40) / textWidth(site, W800, 1)));
   return (
     <Canvas glow>
-      <Header right={['Precios en Mercado Libre']} />
+      <Header right={[KIND_TEXT[kind].header ?? 'Precios en Mercado Libre']} />
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
         <div style={{ display: 'flex', fontSize: 72, fontWeight: 800, letterSpacing: -2 }}>¿Te interesa alguno?</div>
         <div style={{ display: 'flex', marginTop: 44, fontSize: 46, fontWeight: 600 }}>Link de compra en nuestro perfil</div>

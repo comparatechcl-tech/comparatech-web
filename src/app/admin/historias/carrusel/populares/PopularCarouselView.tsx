@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { Check, Copy, Download, ExternalLink, Loader2, MousePointerClick, Share2 } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, Loader2, MousePointerClick, Share2, Store } from 'lucide-react';
 import { formatDayMonth, weekClicksLabel } from '@/lib/format';
+import { formatPrice } from '@/lib/content/captions';
+import type { StoresCarousel } from '@/lib/social/carousel-stores';
 import { safeMlUrl } from '@/lib/social/live-price';
 import type { PopularCarousel } from '@/lib/social/carousel-popular';
 import type { Note } from '../../gestures';
@@ -56,7 +58,8 @@ const timeFmt = new Intl.DateTimeFormat('es-CL', {
   hourCycle: 'h23',
 });
 
-export function PopularCarouselView({ carousel, metaReady = false }: { carousel: PopularCarousel; metaReady?: boolean }) {
+export function PopularCarouselView({ carousel, metaReady = false }: { carousel: PopularCarousel | StoresCarousel; metaReady?: boolean }) {
+  const kind = carousel.kind;
   const slides = slidesOf(carousel);
   const files = useRef(new Map<string, File>());
   const [fileState, setFileState] = useState<Record<string, FileState>>({});
@@ -71,9 +74,9 @@ export function PopularCarouselView({ carousel, metaReady = false }: { carousel:
     createPopularCarouselGestures(
       BROWSER,
       {
-        // Con su tipo: se anota sin precio y con la marca de lo más popular.
-        mark: (items) => markCarouselPublished(items, 'populares'),
-        undo: (postIds) => undoCarouselPublished(postIds, 'populares'),
+        // Con su tipo: lo más popular se anota sin precio; el de tiendas, con el precio de cada lámina.
+        mark: (items) => markCarouselPublished(items, kind),
+        undo: (postIds) => undoCarouselPublished(postIds, kind),
       },
       {
         note: (next) => setNote(next),
@@ -246,7 +249,24 @@ export function PopularCarouselView({ carousel, metaReady = false }: { carousel:
       <section>
         <h2 className="font-heading text-lg font-semibold text-fg">Los productos</h2>
         <ul className="mt-3 flex flex-col gap-3">
-          {carousel.entries.map((entry) => {
+          {carousel.kind === 'tiendas'
+            ? carousel.entries.map((entry) => (
+                <li key={entry.id} className="rounded-xl border border-border bg-surface p-3 sm:p-4">
+                  {entry.brand && <p className="text-[11px] font-medium uppercase tracking-wide text-muted">{entry.brand}</p>}
+                  <p className="text-sm font-semibold leading-snug text-fg">
+                    #{entry.rank} · {entry.name}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                    <Store size={13} className="shrink-0" aria-hidden /> {formatPrice(entry.price)} en {entry.storeName}, leído el{' '}
+                    {formatDayMonth(entry.checkedAt)} a las {timeFmt.format(new Date(entry.checkedAt))}
+                  </p>
+                  {/* La ficha de la tienda sin el link de afiliado: mirar no cuenta como clic. */}
+                  <a href={entry.storeUrl} target="_blank" rel="noopener noreferrer" className={`${BUTTON} mt-2 w-full sm:inline-flex sm:w-auto`}>
+                    <ExternalLink size={15} className="shrink-0" aria-hidden /> Ver en {entry.storeName}
+                  </a>
+                </li>
+              ))
+            : carousel.entries.map((entry) => {
             const mlUrl = safeMlUrl(entry.mlUrl);
             return (
               <li key={entry.id} className="rounded-xl border border-border bg-surface p-3 sm:p-4">

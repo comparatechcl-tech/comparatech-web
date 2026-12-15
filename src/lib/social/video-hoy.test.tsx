@@ -259,7 +259,7 @@ describe('/hoy: lo que mostramos en redes', () => {
     // Un carrusel "lo más popular" de ayer: sus productos salen con la hora de la marca.
     carousels({ at: ago(DAY), ids: ['d', 'e'] });
     expect((await shown()).social).toEqual(['d', 'e', 'a']);
-    expect(vi.mocked(readCarouselMarks).mock.calls[0][2]).toEqual(['carrusel', 'carrusel-populares']);
+    expect(vi.mocked(readCarouselMarks).mock.calls[0][2]).toEqual(['carrusel', 'carrusel-populares', 'carrusel-tiendas']);
   });
 });
 
