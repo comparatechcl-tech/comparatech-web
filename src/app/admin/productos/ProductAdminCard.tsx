@@ -350,7 +350,7 @@ export function ProductAdminCard({
             </span>
           </div>
           <p className="mt-1 text-xs text-muted">
-            {categoryName(product.category)} · agregado el {new Date(product.created_at).toLocaleDateString('es-CL')}
+            {categoryName(product.category)} · agregado el {new Date(product.created_at).toLocaleDateString('es-CL', { timeZone: 'America/Santiago' })}
             {/* De cuándo es el precio, con las mismas reglas del sitio (lib/price-freshness). */}
             {freshness === 'hoy' && checkedAgo && <> · <span className="text-accent">precio de hoy</span> ({checkedAgo})</>}
             {freshness === 'referencia' && product.price_checked_at && <> · precio del {formatDayMonth(product.price_checked_at)}</>}

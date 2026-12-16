@@ -532,8 +532,13 @@ export function VideoList({
   const [busy, setBusy] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, Note>>({});
   const [, startTransition] = useTransition();
-  /** La hora de este teléfono, que avanza sola: el "hace N min" de cada tarjeta. */
-  const [clock, setClock] = useState(() => Date.now());
+  /**
+   * La hora de este teléfono, que avanza sola: el "hace N min" de cada tarjeta.
+   * Parte en la hora en que el servidor armó la lista, no en Date.now(): si no,
+   * el servidor y el teléfono dibujaban un "hace N min" distinto cuando cambiaba
+   * el minuto entre los dos (error #418 de React). watchLive la pone al día al montar.
+   */
+  const [clock, setClock] = useState(renderedAt);
 
   // La revisión en vivo y las reglas de los toques se arman una vez por lista:
   // guardan lo que dijo Mercado Libre, los archivos ya bajados y los candados
