@@ -429,13 +429,13 @@ describe('readStorePrice', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('las tiendas que prohíben leer sus páginas, o que van por su conexión oficial, no se piden', async () => {
+  it('las tiendas que prohíben leer sus páginas no se piden', async () => {
     const fetchImpl = vi.fn(async () => page(ld(product())));
     await expect(readStorePrice('https://www.samsung.com/cl/smartphones/galaxy-s26/buy/', '', { fetchImpl })).resolves.toMatchObject({
       ok: false,
       reason: 'no_se_lee',
     });
-    await expect(readStorePrice('https://www.aliexpress.com/item/1005001234567890.html', '', { fetchImpl })).resolves.toMatchObject({
+    await expect(readStorePrice('https://www.mi.com/cl/product/xiaomi-15/', '', { fetchImpl })).resolves.toMatchObject({
       ok: false,
       reason: 'no_se_lee',
     });

@@ -164,7 +164,7 @@ describe('reviewStoreLink', () => {
       ['https://www.mercadolibre.cl/p/MLC61403702', 'Paris y MacOnline'],
       ['hola', 'Paris y MacOnline'],
       ['https://www.samsung.com/cl/smartphones/galaxy-s26/buy/', 'no permite en sus términos'],
-      ['https://www.aliexpress.com/item/1005001234567890.html', 'conexión oficial'],
+      ['https://www.aliexpress.com/item/1005001234567890.html', 'Paris y MacOnline'],
     ] as const) {
       const result = await reviewStoreLink(PRODUCT_ID, link);
       expect(result.ok).toBe(false);

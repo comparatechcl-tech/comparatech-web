@@ -3,14 +3,12 @@
  * Libre, y cómo se trata cada una.
  *
  * Desde el 23-11-2026 Mercado Libre no entrega precios a la aplicación. Para
- * que el sitio siga comparando, se suman tiendas por tres caminos permitidos
+ * que el sitio siga comparando, se suman tiendas por dos caminos permitidos
  * (revisados el 25-11-2026; ver el informe del dueño en _local/estrategia):
  *
  *  - 'ficha': la tienda no prohíbe en sus términos que un programa lea sus
  *    páginas ni lo bloquea, y publica el precio en los datos estructurados de
  *    la ficha. Se lee una vez al día, identificándose (lib/store-reader).
- *  - 'api': la tienda entrega los precios por su conexión oficial para
- *    afiliados (AliExpress).
  *  - 'manual': los términos de la tienda prohíben leer sus páginas con
  *    programas (Samsung, Xiaomi). Su precio solo entra por el catálogo de su
  *    programa de afiliados, si lo ofrece, o escrito a mano.
@@ -26,7 +24,7 @@
  * Puro y sin imports del servidor: lo usan el admin y las fichas.
  */
 
-export type PriceSource = 'ficha' | 'api' | 'manual';
+export type PriceSource = 'ficha' | 'manual';
 
 export interface StoreInfo {
   /** La clave que se guarda en la base (store_offers.store). */
@@ -38,7 +36,7 @@ export interface StoreInfo {
   /** Cómo se sabe su precio. */
   price: PriceSource;
   /** El programa por el que paga comisión, si tiene uno abierto a ComparaTech. */
-  affiliate: { network: 'awin'; merchantId: number } | { network: 'aliexpress' } | null;
+  affiliate: { network: 'awin'; merchantId: number } | null;
   /** Dónde buscar un producto en la tienda, para encontrar su ficha. */
   searchUrl?: (query: string) => string;
   /**
@@ -106,13 +104,6 @@ export const STORES: readonly StoreInfo[] = [
       const gid = url.searchParams.get('gid');
       return gid && /^\d{1,20}$/.test(gid) ? gid : null;
     },
-  },
-  {
-    key: 'aliexpress',
-    name: 'AliExpress',
-    hosts: ['www.aliexpress.com', 'aliexpress.com', 'es.aliexpress.com'],
-    price: 'api',
-    affiliate: { network: 'aliexpress' },
   },
 ];
 

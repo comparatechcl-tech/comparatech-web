@@ -100,7 +100,7 @@ export function leerProducto(rutaJson, n) {
  * Las tiendas que un video puede nombrar como origen del precio (lib/stores del sitio). Cualquier otro texto se
  * ignora: en pantalla solo va un nombre conocido.
  */
-const TIENDAS = ['Paris', 'Samsung', 'Xiaomi', 'MacOnline', 'AliExpress'];
+const TIENDAS = ['Paris', 'Samsung', 'Xiaomi', 'MacOnline'];
 
 /** El nombre de la tienda del precio si es una conocida, o null (el precio es de Mercado Libre). */
 export function tiendaDelPrecio(v) {

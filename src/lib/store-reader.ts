@@ -585,10 +585,7 @@ export async function readStorePrice(rawUrl: string, robotsTxt: string, options:
     return {
       ok: false,
       reason: 'no_se_lee',
-      detail:
-        store.price === 'api'
-          ? `El precio de ${store.name} llega por su conexión oficial, no leyendo la ficha.`
-          : `Los términos de ${store.name} no permiten leer sus páginas con programas.`,
+      detail: `Los términos de ${store.name} no permiten leer sus páginas con programas.`,
     };
   }
   if (!robotsAllows(robotsTxt, new URL(url).pathname)) {

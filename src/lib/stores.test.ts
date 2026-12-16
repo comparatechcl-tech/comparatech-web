@@ -134,7 +134,8 @@ describe('versiones de una ficha', () => {
 describe('paysCommission', () => {
   it('distingue las tiendas con programa de afiliados de las que solo se comparan', () => {
     expect(paysCommission(getStore('paris')!)).toBe(true);
-    expect(paysCommission(getStore('aliexpress')!)).toBe(true);
+    expect(paysCommission(getStore('samsung')!)).toBe(true);
+    expect(getStore('aliexpress')).toBeNull();
     expect(paysCommission(getStore('maconline')!)).toBe(false);
   });
 });

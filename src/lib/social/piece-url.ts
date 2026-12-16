@@ -87,7 +87,7 @@ const FLAG_FULL = 2;
  * tienda las marcas son las de siempre, así que las direcciones ya firmadas
  * siguen sirviendo. Una tienda nueva se agrega al final.
  */
-export const PIECE_STORES = ['paris', 'samsung', 'xiaomi', 'maconline', 'aliexpress'] as const;
+export const PIECE_STORES = ['paris', 'samsung', 'xiaomi', 'maconline'] as const;
 const STORE_SHIFT = 2;
 
 /** Clave de la firma, o null si CRON_SECRET falta o es demasiado corto. */

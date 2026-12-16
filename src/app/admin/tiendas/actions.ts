@@ -126,10 +126,7 @@ async function inspect(rawUrl: string, rawSku: string | null | undefined): Promi
       ok: false,
       result: {
         ok: false,
-        error:
-          store.price === 'api'
-            ? `El precio de ${store.name} va a llegar por su conexión oficial de afiliados: falta conectarla.`
-            : `${store.name} no permite en sus términos leer sus páginas con programas. Su precio solo puede entrar por su programa de afiliados.`,
+        error: `${store.name} no permite en sus términos leer sus páginas con programas. Su precio solo puede entrar por su programa de afiliados.`,
       },
     };
   }

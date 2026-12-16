@@ -3,8 +3,8 @@ import { NextRequest } from 'next/server';
 
 /*
  * ?probar=<ficha> de /api/cron/tiendas: a una tienda cuyo precio no se lee
- * de la ficha (Samsung y Xiaomi por sus términos, AliExpress por su conexión
- * oficial) no se le pide nada, ni siquiera el robots.txt.
+ * de la ficha (Samsung y Xiaomi, por sus términos) no se le pide nada, ni
+ * siquiera el robots.txt.
  */
 
 vi.mock('@/lib/cron-auth', () => ({ isCronAuthorized: () => true }));
@@ -29,11 +29,10 @@ beforeEach(() => {
 });
 
 describe('probar una ficha desde el cron', () => {
-  it('a Samsung, Xiaomi y AliExpress no les pide nada', async () => {
+  it('a Samsung y Xiaomi no les pide nada', async () => {
     for (const url of [
       'https://www.samsung.com/cl/smartphones/galaxy-s26/buy/',
       'https://www.mi.com/cl/product/xiaomi-15/',
-      'https://www.aliexpress.com/item/1005001234567890.html',
     ]) {
       const res = await GET(probe(url));
       const body = (await res.json()) as Record<string, unknown>;
@@ -53,7 +52,7 @@ describe('probar una ficha desde el cron', () => {
 
 describe('readFicha', () => {
   it('a una tienda cuyo precio no se lee de la ficha no le pide nada, ni el robots.txt', async () => {
-    for (const key of ['samsung', 'xiaomi', 'aliexpress']) {
+    for (const key of ['samsung', 'xiaomi']) {
       const store = getStore(key)!;
       await expect(readFicha(`https://${store.hosts[0]}/cl/algo`, store, null, true)).resolves.toMatchObject({ ok: false, reason: 'no_se_lee' });
     }

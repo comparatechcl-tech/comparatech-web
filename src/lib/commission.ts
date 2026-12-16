@@ -73,7 +73,7 @@ export function estimateCommission(price: number, rootId: string | null): number
  * "comisión aprox. $2.870 por venta (7% Mercado Libre)". Con la raíz
  * desconocida se dice que es un supuesto. Vacío si el precio no sirve.
  *
- * Cuando entren otros programas (Awin, AliExpress; ver lib/stores), cada
+ * Cuando entren otros programas (Awin; ver lib/stores), cada
  * tienda dirá la suya con la misma forma: monto, porcentaje y programa.
  */
 export function commissionText(price: number, rootId: string | null): string {

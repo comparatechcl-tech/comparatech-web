@@ -45,18 +45,15 @@ export async function robotsFor(store: StoreInfo): Promise<RobotsFor> {
  * siempre a la tienda ("Leer de nuevo"). Solo se guardan las lecturas buenas:
  * si una lectura nueva falla, se borra la que había (ya no vale).
  *
- * A una tienda cuyo precio no se lee de la ficha (Samsung, Xiaomi,
- * AliExpress) no se le pide nada, ni su robots.txt.
+ * A una tienda cuyo precio no se lee de la ficha (Samsung, Xiaomi) no se le
+ * pide nada, ni su robots.txt.
  */
 export async function readFicha(url: string, store: StoreInfo, sku: string | null, fresh = false): Promise<StoreRead> {
   if (store.price !== 'ficha') {
     return {
       ok: false,
       reason: 'no_se_lee',
-      detail:
-        store.price === 'api'
-          ? `El precio de ${store.name} llega por su conexión oficial, no leyendo la ficha.`
-          : `Los términos de ${store.name} no permiten leer sus páginas con programas.`,
+      detail: `Los términos de ${store.name} no permiten leer sus páginas con programas.`,
     };
   }
   const key = `${url}|${sku ?? ''}`;
