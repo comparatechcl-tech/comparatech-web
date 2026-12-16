@@ -121,20 +121,23 @@ export function Header({ categories, dealsCount = 0 }: { categories: CategoryInf
           <ThemeToggle />
         </div>
 
-        <div className="flex items-center gap-3 lg:hidden">
+        {/* Cada botón ocupa 44 × 44 px, lo mínimo para tocarlo bien con el
+            dedo (antes era solo el ícono, ~21 px). El margen negativo evita
+            que el encabezado crezca y corre el último botón hacia el borde. */}
+        <div className="-my-1.5 -mr-2.5 flex items-center lg:hidden">
           {/* Las ofertas a un toque desde cualquier página: en el celular
               estaban dentro del menú, dos toques más lejos. */}
           <Link prefetch={false}
             href="/ofertas"
             aria-label={dealsCount > 0 ? `Ofertas (${dealsCount})` : 'Ofertas'}
-            className="flex items-center gap-1 text-orange-600 transition hover:text-orange-500 dark:text-orange-400"
+            className="flex h-11 min-w-11 items-center justify-center gap-1 px-1 text-orange-600 transition hover:text-orange-500 dark:text-orange-400"
           >
             <Flame size={21} aria-hidden />
             <DealsCount count={dealsCount} />
           </Link>
           <button
             type="button"
-            className="text-muted transition hover:text-fg"
+            className="flex h-11 w-11 items-center justify-center text-muted transition hover:text-fg"
             onClick={() => {
               setSearchOpen((v) => !v);
               setOpen(false);
@@ -150,7 +153,7 @@ export function Header({ categories, dealsCount = 0 }: { categories: CategoryInf
               del menú fuera de la pantalla. */}
           <button
             type="button"
-            className="text-muted transition hover:text-fg"
+            className="flex h-11 w-11 items-center justify-center text-muted transition hover:text-fg"
             onClick={() => {
               setOpen((v) => !v);
               setSearchOpen(false);
@@ -224,7 +227,7 @@ export function Header({ categories, dealsCount = 0 }: { categories: CategoryInf
             <Link prefetch={false}
               key={l.href}
               href={l.href}
-              className={`flex items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium transition ${
+              className={`flex min-h-11 items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium transition ${
                 active ? 'bg-accent/10 text-accent' : 'text-fg hover:bg-surface2'
               }`}
               onClick={() => setOpen(false)}
