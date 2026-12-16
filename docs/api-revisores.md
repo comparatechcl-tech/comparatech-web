@@ -34,6 +34,7 @@ Parámetros opcionales en la dirección:
 | `revisor=ana` | Solo la parte que le toca hoy a esa persona. El reparto cambia cada día. |
 | `pendientes=1` | Deja fuera los productos que ya tienen precio de hoy (revisados en las últimas 24 horas, por quien sea). Con esto la lista siempre es lo que falta, aunque otra persona u otro computador haya revisado una parte. |
 | `en_pausa=1` | Agrega al final los productos en pausa (su ficha puede no mostrar precio). Sin él, los productos dados de baja no van. |
+| `candidatos=0` | Deja fuera los productos nuevos del final (ver más abajo). Sin él, van siempre. |
 
 La lista es todo el sitio, en orden de prioridad: primero lo que más conviene
 revisar (lo que más se abre hacia Mercado Libre) y después el resto, de lo que
@@ -52,6 +53,22 @@ lleva más tiempo sin revisarse a lo más reciente. Se arma al momento. Cada pro
 | `a_la_venta` | `false` si está en pausa. |
 | `clics_30d` | Clics hacia Mercado Libre en los últimos 30 días. |
 | `revisor` | A quién le toca hoy, si hay revisores configurados. |
+| `nuevo` | `true` en los productos nuevos del final; `false` en los del sitio. |
+
+### Productos nuevos al final de la lista (desde el 16-12-2026)
+
+Después de los productos del sitio vienen productos que **todavía no están
+publicados**: cada mañana el sitio toma hasta 20 de lo más buscado en Mercado
+Libre. Van con `"nuevo": true`, `"precio": 0`, `"estado": "sin_precio"` y
+`"a_la_venta": false`, y no cuentan en `cuantos` (vienen además). La
+respuesta JSON dice cuántos son en `nuevos`.
+
+Se revisan igual que los demás: abrir la ficha y mandar de vuelta el precio
+que muestra (con su `id` o su `ml_id`), o `ya_no_se_vende` si no muestra
+precio. Con el precio **se publican solos** en el sitio (`"estado":
+"publicado"`), salvo que dejen muy poca comisión (`"descartado"`). Con
+`ya_no_se_vende` no entran (`"descartado"`). Los que nadie revisa en 7 días
+salen de la lista.
 
 Ejemplo de respuesta JSON (recortado):
 
@@ -176,7 +193,7 @@ La respuesta dice qué pasó con cada uno:
 ```json
 {
   "revisor": "ana",
-  "guardados": 1, "en_pausa": 0, "retenidos": 2, "confirmar": 0, "errores": 0,
+  "guardados": 1, "en_pausa": 0, "retenidos": 2, "confirmar": 0, "publicados": 0, "descartados": 0, "errores": 0,
   "resultados": [
     { "estado": "guardado", "id": "0e69…", "precio": 16990, "tachado": 19990, "cambio": false, "volvio_al_sitio": false, "tachado_descartado": false },
     { "estado": "retenido", "id": "…", "mensaje": "El precio guardado era $29.999 y llegó $69.990 (+133%): queda para que lo confirme el dueño." },
@@ -186,7 +203,9 @@ La respuesta dice qué pasó con cada uno:
 ```
 
 `estado` puede ser `guardado`, `retenido`, `en_pausa` (solo si ya estaba en
-pausa), `confirmar` o `error` (con `mensaje`). Un `retenido` no es un error: no
+pausa), `confirmar` o `error` (con `mensaje`). Para los productos nuevos del
+final de la lista: `publicado` (con `slug`, `precio`, `tachado`) o
+`descartado` (con `mensaje`). Un `retenido` no es un error: no
 hay que reenviarlo; el dueño lo resuelve en el admin.
 
 ## Proponer productos nuevos

@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => {
   const upserts: { table: string; rows: Record<string, unknown>[] }[] = [];
   const from = (table: string) => {
     const builder: Record<string, unknown> = {};
-    for (const method of ['select', 'eq', 'in', 'not', 'lt', 'or', 'order', 'limit', 'range', 'update']) {
+    for (const method of ['select', 'eq', 'neq', 'gte', 'in', 'not', 'lt', 'or', 'order', 'limit', 'range', 'update']) {
       builder[method] = () => builder;
     }
     builder.upsert = (saved: Record<string, unknown>[]) => {
@@ -38,6 +38,8 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('@/lib/supabase/server', () => ({ getSupabaseAdmin: () => mocks.admin }));
+// Publicar (lib/candidate-approve) arrastra la caché de React: acá no se publica nada.
+vi.mock('@/lib/candidate-approve', () => ({ approveCandidateCore: vi.fn(), withOptionalColumns: vi.fn() }));
 // Lo más buscado (lib/trends-refresh) se prueba aparte: acá no cuenta en las consultas a ML.
 vi.mock('@/lib/trends-refresh', () => ({ refreshTrends: async () => ({ ok: true, busquedas: 0 }) }));
 vi.mock('@/lib/ml-enrichment', async (original) => ({
@@ -493,11 +495,11 @@ describe('GET /api/cron/prospect', () => {
       },
     ];
 
-    it('queda en pausa: no le pide nada a ML, y sin novedades tampoco manda el correo', async () => {
+    it('queda en pausa: no pide precios a ML (solo busca productos sin precio), y sin novedades tampoco manda el correo', async () => {
       mocks.rows.cron_runs = closedRefresh();
       digestOverrides.pricesClosed = true;
-      const fetchMock = vi.fn(async () => {
-        throw new Error('en pausa no se consulta a Mercado Libre');
+      const fetchMock = vi.fn(async (_url: string) => {
+        throw new Error('Mercado Libre no responde');
       });
       vi.stubGlobal('fetch', fetchMock);
 
@@ -514,9 +516,11 @@ describe('GET /api/cron/prospect', () => {
         errores_ml: {},
       });
       expect(body.en_pausa).toContain('Mercado Libre tiene cerrada la consulta de precios');
-      // Ni búsquedas, ni fichas, ni precios: nada de lo que hace la corrida normal.
+      // Desde el 16-12-2026 busca productos sin precio (lib/auto-candidates), pero nunca pide un precio.
       expect(body.found).toBeUndefined();
-      expect(fetchMock).not.toHaveBeenCalled();
+      expect(body.sin_precio).toBeDefined();
+      const urls = fetchMock.mock.calls.map(([url]) => String(url));
+      expect(urls.some((u) => u.includes('/items'))).toBe(false);
       expect(mocks.upserts).toEqual([]);
 
       // Queda anotada como bien hecha (no es una falla); el correo no sale porque no hay nada que hacer.

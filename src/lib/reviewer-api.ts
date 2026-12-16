@@ -64,6 +64,8 @@ export interface ExportRow {
   clics_30d: number;
   /** A quién le toca hoy, si hay revisores configurados (lib/admin-roles). */
   revisor: string | null;
+  /** true: producto nuevo que todavía no está en el sitio (lib/auto-candidates); con su precio se publica solo. */
+  nuevo?: boolean;
 }
 
 /** Las filas de la salida, en el orden de la lista. `assign` dice a quién le toca cada producto hoy. */
@@ -104,6 +106,7 @@ const CSV_COLUMNS: (keyof ExportRow)[] = [
   'a_la_venta',
   'clics_30d',
   'revisor',
+  'nuevo',
 ];
 
 function csvCell(value: unknown): string {

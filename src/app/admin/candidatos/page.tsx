@@ -18,6 +18,7 @@ import {
 import { readActiveCatalog, reviewableCandidates } from '@/lib/candidate-queue';
 import { CandidatesList } from './CandidatesList';
 import { CandidateFilters } from './CandidateFilters';
+import { AUTO_CANDIDATE_SOURCE } from '@/lib/auto-candidate-source';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,6 +41,8 @@ async function readPending(admin: SupabaseClient | null): Promise<{ rows: Candid
           .from('product_candidates')
           .select(columns)
           .eq('status', 'pending_review')
+          // Los que esperan el precio de un revisor no se aprueban a mano (lib/auto-candidates).
+          .neq('source', AUTO_CANDIDATE_SOURCE)
           .order('prospected_at', { ascending: false })
           .order('id', { ascending: true })
           .range(from, to) as unknown as PromiseLike<{
@@ -101,6 +104,17 @@ async function countReviewedToday(admin: SupabaseClient | null, now: Date): Prom
   return all.error ? 0 : (all.count ?? 0);
 }
 
+/** Candidatos automáticos que esperan el precio de un revisor (lib/auto-candidates). 0 si algo falla. */
+async function countWaitingForPrice(admin: SupabaseClient | null): Promise<number> {
+  if (!admin) return 0;
+  const { count, error } = await admin
+    .from('product_candidates')
+    .select('id', { count: 'exact', head: true })
+    .eq('status', 'pending_review')
+    .eq('source', AUTO_CANDIDATE_SOURCE);
+  return error ? 0 : (count ?? 0);
+}
+
 export default async function CandidatosPage({
   searchParams,
 }: {
@@ -110,12 +124,13 @@ export default async function CandidatosPage({
   const admin = getSupabaseAdmin();
   const now = new Date();
 
-  const [pending, published, todayReviewed, directLinks, catalog] = await Promise.all([
+  const [pending, published, todayReviewed, directLinks, catalog, waitingForPrice] = await Promise.all([
     readPending(admin),
     readPublishedByCategory(admin),
     countReviewedToday(admin, now),
     directLinksUsable(admin),
     admin ? readActiveCatalog(admin) : Promise.resolve({ rows: [], error: null }),
+    countWaitingForPrice(admin),
   ]);
 
   // Sin los otros colores de un modelo que ya se publicó (salvo que sean
@@ -155,6 +170,12 @@ export default async function CandidatosPage({
             Por revisar: <strong className="text-fg">{filtered ? `${view.total} de ${view.totalAll}` : view.totalAll}</strong>{' '}
             · Página {view.page} de {view.pages}
           </p>
+          {waitingForPrice > 0 && (
+            <p className="mt-1 text-xs text-muted">
+              Además, {waitingForPrice} {waitingForPrice === 1 ? 'producto nuevo espera' : 'productos nuevos esperan'} el precio del
+              plugin: con su precio se publican solos, sin pasar por acá.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <Link

@@ -29,7 +29,7 @@ vi.mock('@/lib/candidate-approve', () => ({ approveCandidateCore: (...args: unkn
 
 import { queueChannelCandidate, queueOutcomeText } from '@/lib/channel-queue';
 
-function admin(existing: { id: string; status: string } | null, error: { message: string } | null = null) {
+function admin(existing: { id: string; status: string; source?: string } | null, error: { message: string } | null = null) {
   return {
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: existing, error }) }) }),
@@ -73,6 +73,12 @@ describe('queueChannelCandidate', () => {
     expect(await queueChannelCandidate(admin(null), item, 'x')).toEqual({ outcome: 'en_cola', detail: 'Falta el link de afiliado' });
     fakes.approve.mockResolvedValueOnce({ ok: true, outcome: 'en_pausa', reason: 'sin_ganador', slug: 's' });
     expect(await queueChannelCandidate(admin(null), item, 'x')).toEqual({ outcome: 'en_pausa' });
+  });
+
+  it('un candidato automático que espera precio se publica con el del aviso (16-12-2026)', async () => {
+    const waiting = admin({ id: 'c', status: 'pending_review', source: 'sin_precio' });
+    expect(await queueChannelCandidate(waiting, item, 'x')).toEqual({ outcome: 'publicado' });
+    expect(fakes.save).toHaveBeenCalledTimes(1);
   });
 
   it('no toca lo que ya está en la cola ni lo que una persona descartó', async () => {

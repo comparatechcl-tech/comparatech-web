@@ -70,9 +70,9 @@ describe('exportRows / toCsv', () => {
   it('el CSV lleva BOM, cabecera, comillas donde hace falta y si/no en lo booleano', () => {
     const csv = toCsv(exportRows([candidate()], NOW, 50, () => 'ana'));
     const lines = csv.split('\r\n');
-    expect(lines[0]).toBe('﻿prioridad,id,ml_id,nombre,marca,link,precio,tachado,revisado_el,estado,a_la_venta,clics_30d,revisor');
+    expect(lines[0]).toBe('﻿prioridad,id,ml_id,nombre,marca,link,precio,tachado,revisado_el,estado,a_la_venta,clics_30d,revisor,nuevo');
     expect(lines[1]).toBe(
-      '1,0e69da95-b999-48cb-a65c-6945bf8eb4d4,MLC41251575,"Pack Viral Look, ""Lifter Gloss""",Maybelline,https://www.mercadolibre.cl/p/MLC41251575,16990,19990,2026-12-01T17:25:00Z,hoy,si,10,ana'
+      '1,0e69da95-b999-48cb-a65c-6945bf8eb4d4,MLC41251575,"Pack Viral Look, ""Lifter Gloss""",Maybelline,https://www.mercadolibre.cl/p/MLC41251575,16990,19990,2026-12-01T17:25:00Z,hoy,si,10,ana,'
     );
     expect(lines[2]).toBe('');
   });

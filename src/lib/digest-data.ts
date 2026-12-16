@@ -11,6 +11,7 @@ import {
   refreshStatusFromRuns,
 } from '@/lib/admin-stats';
 import { chileDateKey, chileDayStart, shiftDateKey } from '@/lib/clicks';
+import { AUTO_CANDIDATE_SOURCE } from '@/lib/auto-candidate-source';
 import {
   pickTopToApprove,
   rankForApproval,
@@ -48,6 +49,8 @@ async function readPending(admin: SupabaseClient): Promise<{ rows: PendingRow[];
           .from('product_candidates')
           .select(columns)
           .eq('status', 'pending_review')
+          // Los que esperan el precio de un revisor no se aprueban a mano (lib/auto-candidates).
+          .neq('source', AUTO_CANDIDATE_SOURCE)
           .order('id', { ascending: true })
           .range(from, to) as unknown as PromiseLike<{ data: unknown; error: DbError }>
     );

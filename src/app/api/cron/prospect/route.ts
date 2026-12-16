@@ -6,7 +6,7 @@ import { isCronAuthorized } from '@/lib/cron-auth';
 import { pingHealthcheck, startCronRun, type CronRun } from '@/lib/cron-runs';
 import { fetchAllRows, readRefreshRuns, refreshStatusFromRuns } from '@/lib/admin-stats';
 import { enrichFromMlProduct, getMlToken, mlTokenError } from '@/lib/ml-enrichment';
-import { categoryFromDomain } from '@/lib/categories';
+import { categoryFromDomain, knownRootCategory } from '@/lib/categories';
 import { gatherDigestInput } from '@/lib/digest-data';
 import { buildDigestHtml, buildDigestSubject, buildDigestText, isQuietDay } from '@/lib/daily-digest';
 import { parseRecipients, sendEmail } from '@/lib/email';
@@ -36,8 +36,19 @@ import {
   type ProspectSourceName,
   type SourceProblem,
 } from '@/lib/prospect-source';
-import { EXTRA_SEARCHES, findByHighlights, findBySearches } from '@/lib/prospect-finders';
+import { EXTRA_SEARCHES, findByHighlights, findBySearches, findByTrendKeywords } from '@/lib/prospect-finders';
+import { readTrendKeywords } from '@/lib/trends-db';
 import { refreshTrends } from '@/lib/trends-refresh';
+import { startOfChileDay } from '@/lib/clicks';
+import {
+  AUTO_CANDIDATES_PER_DAY,
+  autoCandidateRow,
+  countAutoCandidatesSince,
+  expireAutoCandidates,
+  pickAutoCandidates,
+  type AutoCandidateInput,
+} from '@/lib/auto-candidates';
+import { AUTO_CANDIDATE_SOURCE } from '@/lib/auto-candidate-source';
 
 /**
  * Prospección diaria del catálogo.
@@ -78,6 +89,11 @@ import { refreshTrends } from '@/lib/trends-refresh';
  * bloquea aplicaciones por exceso de llamadas. En pausa no le pide nada a ML;
  * igual archiva los pendientes viejos y manda el correo del día. Se reanuda
  * sola cuando el refresco de precios anota que ML volvió a responder.
+ *
+ * Desde el 16-12-2026, en pausa sí busca en lo más buscado (rutas de la API
+ * que siguen abiertas: tendencias, búsqueda en el catálogo y la ficha) y deja
+ * hasta 20 productos nuevos al día sin precio, para que un revisor les ponga
+ * el que ve en la ficha (lib/auto-candidates). No pide ningún precio.
  *
  * Parámetros útiles para correrlo a mano:
  *   ?dry=1             analiza y reporta sin escribir nada ni mandar correo
@@ -292,6 +308,8 @@ async function expireStalePending(admin: SupabaseAdmin): Promise<{ expired: numb
     .from('product_candidates')
     .update({ status: 'expired', reviewed_at: new Date().toISOString() }, { count: 'exact' })
     .eq('status', 'pending_review')
+    // Los que esperan el precio de un revisor no se aprueban a mano (lib/auto-candidates).
+    .neq('source', AUTO_CANDIDATE_SOURCE)
     .lt('prospected_at', cutoff)
     .or(`reviewed_at.is.null,reviewed_at.lt."${cutoff}"`);
   if (error) {
@@ -351,6 +369,8 @@ async function refreshPendingCandidates(
     .from('product_candidates')
     .select(`${base}, ml_root_category`)
     .eq('status', 'pending_review')
+    // Los que esperan el precio de un revisor no se aprueban a mano (lib/auto-candidates).
+    .neq('source', AUTO_CANDIDATE_SOURCE)
     .order('checked_at', { ascending: true, nullsFirst: true })
     .limit(MAX_PENDING_REFRESH);
   if (read.error && isMissingSchemaError(read.error)) {
@@ -360,6 +380,8 @@ async function refreshPendingCandidates(
       .from('product_candidates')
       .select(base)
       .eq('status', 'pending_review')
+      // Los que esperan el precio de un revisor no se aprueban a mano (lib/auto-candidates).
+      .neq('source', AUTO_CANDIDATE_SOURCE)
       .order('prospected_at', { ascending: false })
       .limit(MAX_PENDING_REFRESH);
   }
@@ -524,6 +546,165 @@ async function sendDailyDigest(admin: SupabaseAdmin, sourceProblem: SourceProble
   }
 }
 
+/** Fichas que se piden por tanda al buscar candidatos sin precio: se para apenas se llena el cupo del día. */
+const AUTO_INSPECT_BATCH = 40;
+
+type AutoRunReport =
+  | { skipped: string; vencidos?: unknown }
+  | {
+      agregados: number;
+      ya_hoy: number;
+      vencidos: unknown;
+      encontrados: number;
+      conocidos: number;
+      fichas_miradas: number;
+      fuera_del_mapa: number;
+      descartes_recordados: number;
+      busqueda: Record<string, number>;
+      nuevos: { nombre: string; categoria: string }[];
+    }
+  | { error: string; vencidos?: unknown };
+
+/**
+ * Candidatos sin precio (lib/auto-candidates), mientras ML tenga cerrada la
+ * consulta de precios. Busca lo más buscado de las categorías principales
+ * (lib/prospect-finders: findByTrendKeywords, no las subcategorías, que traen
+ * accesorios) con el mismo descarte de lo ya visto; de cada ficha nueva pide
+ * solo la ficha.
+ */
+async function addAutoCandidates(
+  admin: SupabaseAdmin,
+  startedAt: number,
+  outOfTime: () => boolean,
+  dryRun: boolean
+): Promise<AutoRunReport> {
+  const now = new Date();
+  const vencidos = dryRun ? { skipped: 'dry_run' } : await expireAutoCandidates(admin, now);
+  const already = await countAutoCandidatesSince(admin, startOfChileDay(now).toISOString());
+  if (already === null) return { skipped: 'no se pudo leer la cola (¿falta una columna?)', vencidos };
+  const room = AUTO_CANDIDATES_PER_DAY - already;
+  if (room <= 0) return { skipped: `ya entraron ${already} hoy`, vencidos };
+
+  const token = await getMlToken();
+  if (!token) return { error: `No se pudo obtener token de ML (${mlTokenError() ?? 'sin detalle'})`, vencidos };
+
+  // Lo más buscado de las categorías principales, recién guardado por refreshTrends en esta misma corrida.
+  const keywords = await readTrendKeywords(admin, now);
+  if (keywords.length === 0) return { skipped: 'no hay lista de lo más buscado de estos días', vencidos };
+  const findings = await findByTrendKeywords(token, keywords, () => Date.now() - startedAt > SEARCH_DEADLINE_MS);
+  const found = findings.ids;
+
+  // Todo lo que el sitio tiene o tuvo (también en pausa, oculto o eliminado): si salió es porque no se vendía.
+  const [siteRead, known, excludedSeen] = await Promise.all([
+    fetchAllRows<{ ml_product_id: string | null; ml_family_id: string | null }>(
+      (from, to) =>
+        admin
+          .from('products')
+          .select('ml_product_id, ml_family_id')
+          .order('id', { ascending: true })
+          .range(from, to) as unknown as PromiseLike<{ data: unknown; error: DbError }>
+    ),
+    loadKnownCandidates(admin, found),
+    loadExcludedSeen(admin, found),
+  ]);
+  if (siteRead.error) return { error: `No se pudo leer el catálogo: ${siteRead.error.message}`, vencidos };
+  const productIds = new Set(siteRead.rows.map((r) => r.ml_product_id).filter(Boolean) as string[]);
+  const familyIds = new Set(siteRead.rows.map((r) => r.ml_family_id).filter(Boolean) as string[]);
+
+  const unseen = found.filter((id) => !productIds.has(id) && !known.blocked.has(id) && !excludedSeen.has(id));
+  const accepted: AutoCandidateInput[] = [];
+  const seenRecords: SeenRecord[] = [];
+  let inspected = 0;
+  let unmapped = 0;
+
+  for (const part of chunk(unseen, AUTO_INSPECT_BATCH)) {
+    if (accepted.length >= room || outOfTime()) break;
+    const fetched = (
+      await mapWithConcurrency(part, CONCURRENCY, async (productId) => {
+        if (outOfTime()) return null;
+        const product = await getProduct(productId, token);
+        return product ? { productId, product } : null;
+      })
+    ).filter(Boolean) as { productId: string; product: unknown }[];
+    inspected += fetched.length;
+
+    const items: AutoCandidateInput[] = [];
+    for (const { productId, product } of fetched) {
+      const name = (product as { name?: string })?.name?.trim();
+      const imageUrl = firstPictureUrl(product);
+      const status = (product as { status?: unknown })?.status;
+      if (!name || !imageUrl || (typeof status === 'string' && status !== 'active')) {
+        seenRecords.push({ ml_product_id: productId, reason: 'sin_datos', domain_id: null });
+        continue;
+      }
+      const enrichment = enrichFromMlProduct(product, name);
+      const category = categoryFromDomain(enrichment.domainId);
+      if (!category) {
+        unmapped++;
+        seenRecords.push({ ml_product_id: productId, reason: 'dominio_no_mapeado', domain_id: enrichment.domainId });
+        continue;
+      }
+      // Belleza entra solo por los avisos del canal (decisión del 28-11-2026).
+      if (category === 'belleza') continue;
+      items.push({
+        productId,
+        name,
+        imageUrl,
+        category,
+        familyId: enrichment.familyId,
+        domainId: enrichment.domainId,
+        brand: enrichment.brand,
+        description: enrichment.description,
+        specs: enrichment.specs,
+        root: knownRootCategory(enrichment.domainId),
+      });
+    }
+
+    const batchFamilies = new Set([...familyIds, ...(accepted.map((a) => a.familyId).filter(Boolean) as string[])]);
+    const picked = pickAutoCandidates(items, { productIds, familyIds: batchFamilies }, room - accepted.length);
+    accepted.push(...picked.accepted);
+    for (const { item, reason } of picked.skipped) {
+      seenRecords.push({
+        ml_product_id: item.productId,
+        reason: reason === 'variante_del_lote' ? 'variante_del_lote' : 'familia_publicada',
+        domain_id: item.domainId,
+      });
+    }
+  }
+
+  if (!dryRun) {
+    const nowIso = new Date().toISOString();
+    if (accepted.length > 0) {
+      const rows = accepted.map((item) => autoCandidateRow(item, nowIso));
+      let { error } = await admin.from('product_candidates').upsert(rows, { onConflict: 'ml_product_id' });
+      if (error && isMissingSchemaError(error)) {
+        ({ error } = await admin
+          .from('product_candidates')
+          .upsert(rows.map(withoutOptionalColumns), { onConflict: 'ml_product_id' }));
+      }
+      if (error) return { error: `No se pudieron guardar los candidatos: ${error.message}`, vencidos };
+    }
+    if (seenRecords.length > 0) {
+      await admin
+        .from('prospect_seen')
+        .upsert(seenRecords.map((r) => ({ ...r, seen_at: nowIso })), { onConflict: 'ml_product_id' });
+    }
+  }
+
+  return {
+    agregados: dryRun ? 0 : accepted.length,
+    ya_hoy: already,
+    vencidos,
+    encontrados: found.length,
+    conocidos: found.length - unseen.length,
+    fichas_miradas: inspected,
+    fuera_del_mapa: unmapped,
+    descartes_recordados: seenRecords.length,
+    busqueda: findings.report,
+    nuevos: accepted.map((a) => ({ nombre: a.name, categoria: a.category })),
+  };
+}
+
 const NOOP_RUN: CronRun = { finish: async () => {} };
 
 /** Lo que queda anotado en la corrida (summary.en_pausa) cuando no se busca. */
@@ -590,19 +771,30 @@ export async function GET(req: NextRequest) {
       const digest: DigestResult = dryRun ? { ok: true, skipped: 'dry_run' } : await sendDailyDigest(admin, null);
       // Lo más buscado en ML (lib/trends) sí se puede leer: ordena Precios y redes.
       const tendencias = dryRun ? { ok: true, skipped: 'dry_run' } : await refreshTrends(admin);
+      // Productos nuevos sin precio, para que un revisor les ponga el de la ficha (lib/auto-candidates).
+      let sin_precio: AutoRunReport;
+      try {
+        sin_precio = await addAutoCandidates(admin, startedAt, outOfTime, dryRun);
+      } catch (err) {
+        sin_precio = { error: err instanceof Error ? err.message : String(err) };
+      }
       const body = {
         ok: true,
         dry_run: dryRun,
         fuente: source,
         en_pausa: PAUSED_BY_PRICES,
         tendencias,
-        inserted: 0,
+        sin_precio,
+        inserted: 'agregados' in sin_precio ? sin_precio.agregados : 0,
         expired: expiry,
         digest,
         errores_ml: mlErrorsThisRun(),
         elapsed_ms: Date.now() - startedAt,
       };
-      const error = digest.ok ? undefined : `correo: ${digest.error}`;
+      const error =
+        [digest.ok ? null : `correo: ${digest.error}`, 'error' in sin_precio ? `sin precio: ${sin_precio.error}` : null]
+          .filter(Boolean)
+          .join(' · ') || undefined;
       await Promise.all([run.finish(true, body, error), pingHealthcheck(healthcheckUrl, digest.ok)]);
       return NextResponse.json(body);
     }

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchAllPages } from '@/lib/candidate-sort';
 import { buildPublishedCatalog, partitionCandidates } from '@/lib/prospect-filter';
+import { AUTO_CANDIDATE_SOURCE } from '@/lib/auto-candidate-source';
 
 /**
  * Qué cuenta como "por revisar", con una sola regla para la cola, la
@@ -80,6 +81,8 @@ export async function countPendingModels(admin: SupabaseClient | null): Promise<
           .from('product_candidates')
           .select('id, ml_product_id, ml_family_id, price')
           .eq('status', 'pending_review')
+          // Los que esperan el precio de un revisor no se aprueban a mano (lib/auto-candidates).
+          .neq('source', AUTO_CANDIDATE_SOURCE)
           .order('id', { ascending: true })
           .range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: DbError }>
     ),

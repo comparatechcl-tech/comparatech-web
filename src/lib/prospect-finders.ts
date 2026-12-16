@@ -324,3 +324,72 @@ export async function findBySearches(
     },
   };
 }
+
+/** Fichas que se toman de cada búsqueda en los candidatos sin precio: las primeras son las que calzan. */
+export const RESULTS_PER_TREND = 3;
+
+/**
+ * Lo más buscado de las categorías principales (la lista que guarda
+ * lib/trends-refresh, en su orden), llevado al catálogo igual que
+ * findBySearches: el tipo de producto de cada búsqueda y, si el sitio lo
+ * publica, sus primeras fichas con caja de compra.
+ *
+ * Lo usan los candidatos sin precio (lib/auto-candidates). Las búsquedas de
+ * las subcategorías, que usa findBySearches, traían sobre todo accesorios y
+ * repuestos (cargadores, pasta térmica, soportes): sin precio no hay piso de
+ * comisión que los saque, y una persona tendría que mirarlos uno por uno.
+ */
+export async function findByTrendKeywords(
+  token: string,
+  keywords: readonly string[],
+  outOfTime: () => boolean,
+  perKeyword = RESULTS_PER_TREND
+): Promise<{ ids: string[]; report: Record<string, number> }> {
+  const picked: Keyword[] = keywords.map((keyword, rank) => ({ keyword, categoryId: 'tendencias', rank, categoryOrder: 0 }));
+  const found: { keyword: Keyword; ids: string[] }[] = [];
+  let withoutSiteType = 0;
+  let failed = 0;
+  let cutForTime = 0;
+
+  await mapWithConcurrency(picked, SEARCH_CONCURRENCY, async (keyword) => {
+    if (outOfTime()) {
+      cutForTime++;
+      return;
+    }
+    const domains = await discoverDomains(keyword.keyword, token);
+    if (domains.status !== 'ok') {
+      failed++;
+      return;
+    }
+    const domain = pickSiteDomain(domains.items);
+    if (!domain) {
+      withoutSiteType++;
+      return;
+    }
+    if (outOfTime()) {
+      cutForTime++;
+      return;
+    }
+    const results = await searchCatalogProducts(keyword.keyword, domain, token, RESULTS_PER_SEARCH);
+    if (results.status !== 'ok') {
+      failed++;
+      return;
+    }
+    const ids = results.items
+      .filter((r) => r.buyBox && categoryFromDomain(r.domainId ?? domain) !== null)
+      .slice(0, perKeyword)
+      .map((r) => r.id);
+    found.push({ keyword, ids });
+  });
+
+  return {
+    ids: rankSearchResults(found),
+    report: {
+      busquedas: keywords.length,
+      sin_tipo_del_sitio: withoutSiteType,
+      con_fichas: found.filter((f) => f.ids.length > 0).length,
+      con_error: failed,
+      cortadas_por_tiempo: cutForTime,
+    },
+  };
+}

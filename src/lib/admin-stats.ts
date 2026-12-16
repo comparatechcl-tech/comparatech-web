@@ -3,6 +3,7 @@ import { isMissingSchemaError } from '@/lib/supabase/errors';
 import { isMeliLaUrl } from '@/lib/outbound';
 import { chileDateKey, chileDayStart, shiftDateKey, startOfChileDay } from '@/lib/clicks';
 import { collapseToModels, readActiveCatalog, reviewableCandidates } from '@/lib/candidate-queue';
+import { AUTO_CANDIDATE_SOURCE } from '@/lib/auto-candidate-source';
 
 /**
  * Números del panel "Resumen" del admin (/admin) y del contador de la
@@ -388,6 +389,8 @@ export async function readCandidateStats(admin: SupabaseClient | null, now: Date
             .from('product_candidates')
             .select('id, ml_product_id, ml_family_id, price, category, prospected_at')
             .eq('status', 'pending_review')
+            // Los que esperan el precio de un revisor no se aprueban a mano (lib/auto-candidates).
+            .neq('source', AUTO_CANDIDATE_SOURCE)
             .order('id', { ascending: true })
             .range(from, to) as unknown as PromiseLike<{ data: unknown; error: DbError }>
       ),

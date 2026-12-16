@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logAdminEvent } from '@/lib/admin-audit';
 import { approveCandidateCore } from '@/lib/candidate-approve';
+import { AUTO_CANDIDATE_SOURCE } from '@/lib/auto-candidate-source';
 import { directLinksUsable } from '@/lib/admin-settings';
 import { CHANNEL_OFFER_INFO, channelOfferInfo, noticePrice } from '@/lib/channel-price';
 import type { NoticeOccasion } from '@/lib/content/occasion';
@@ -88,13 +89,15 @@ export async function queueChannelCandidate(admin: SupabaseClient, item: QueueIt
   try {
     const { data: existing, error } = await admin
       .from('product_candidates')
-      .select('id, status')
+      .select('id, status, source')
       .eq('ml_product_id', item.mlId)
       .maybeSingle();
     if (error) return { outcome: 'error', detail: `no se pudo leer la cola: ${error.message}` };
-    const status = (existing as { status?: string } | null)?.status;
-    if (status === 'pending_review') return { outcome: 'ya_en_cola' };
-    if (status) return { outcome: 'descartado_antes' };
+    const { status, source } = (existing as { status?: string; source?: string } | null) ?? {};
+    // Un candidato automático espera justo esto, un precio: el aviso lo publica.
+    const waitingForPrice = status === 'pending_review' && source === AUTO_CANDIDATE_SOURCE;
+    if (status === 'pending_review' && !waitingForPrice) return { outcome: 'ya_en_cola' };
+    if (status && !waitingForPrice) return { outcome: 'descartado_antes' };
 
     const token = await getMlToken();
     if (!token) return { outcome: 'sin_ml', detail: mlTokenError() ?? undefined };

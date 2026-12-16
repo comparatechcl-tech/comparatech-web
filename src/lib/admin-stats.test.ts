@@ -56,7 +56,7 @@ function fakeAdmin(handlers: Record<string, Handler>): SupabaseClient {
           state.filters.push(`${name}:${args.map((a) => JSON.stringify(a)).join(',')}`);
           return builder;
         };
-      for (const m of ['eq', 'not', 'gte', 'order', 'limit']) builder[m] = chain(m);
+      for (const m of ['eq', 'neq', 'not', 'gte', 'order', 'limit']) builder[m] = chain(m);
       builder.select = (_cols: string, opts?: { head?: boolean }) => {
         state.head = Boolean(opts?.head);
         return builder;

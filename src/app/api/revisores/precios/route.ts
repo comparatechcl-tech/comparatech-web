@@ -6,6 +6,8 @@ import { isReviewerApiAuthorized, parseImportBody, type ImportItem } from '@/lib
 import { parsePesos } from '@/lib/manual-price';
 import { decideReviewerPrice } from '@/lib/reviewer-guard';
 import { readHoldProduct, recordHold } from '@/lib/reviewer-holds-db';
+import { findPendingAutoCandidate, settleAutoCandidate } from '@/lib/auto-candidates';
+import { minCommissionFromEnv } from '@/lib/prospect-filter';
 
 /**
  * Los precios que vio un revisor externo, de vuelta al sitio (lib/reviewer-api).
@@ -29,6 +31,11 @@ import { readHoldProduct, recordHold } from '@/lib/reviewer-holds-db';
  * "ya no se vende" de algo a la venta, y un cambio de 40% o más (aunque
  * venga con `confirmar`). Un tachado de más de 3 veces el precio (o de 2,5
  * si es nuevo), o que no lo supera, se descarta y el precio se guarda sin él (`tachado_descartado`).
+ *
+ * Desde el 16-12-2026 la lista trae al final productos nuevos (`nuevo: true`,
+ * lib/auto-candidates) que todavía no están en el sitio. Su precio los
+ * publica al tiro ('publicado') si deja la comisión mínima; si no, o con
+ * "ya no se vende", no entran ('descartado').
  */
 
 export const dynamic = 'force-dynamic';
@@ -47,14 +54,28 @@ type ItemResult =
   | { estado: 'retenido'; id: string; mensaje: string }
   | { estado: 'en_pausa'; id: string; estaba_a_la_venta: boolean; retirado: boolean }
   | { estado: 'confirmar'; id: string; mensaje: string }
+  | {
+      estado: 'publicado';
+      id: string;
+      slug: string;
+      precio: number;
+      tachado: number | null;
+      tachado_descartado: boolean;
+      en_pausa: boolean;
+    }
+  | { estado: 'descartado'; id: string; mensaje: string }
   | { estado: 'error'; id: string | null; mensaje: string };
 
 async function handle(admin: NonNullable<ReturnType<typeof getSupabaseAdmin>>, actor: string, item: ImportItem): Promise<ItemResult> {
   const id = item.id ?? (item.ml_id ? await productIdByMl(admin, item.ml_id) : null);
-  if (!id) return { estado: 'error', id: null, mensaje: `No hay en el sitio un producto con la ficha ${item.ml_id}.` };
-
-  const product = await readHoldProduct(admin, id);
-  if (!product) return { estado: 'error', id, mensaje: 'Ese producto ya no existe.' };
+  const product = id ? await readHoldProduct(admin, id) : null;
+  if (!product || !id) {
+    // ¿Es un producto nuevo de la lista (candidato automático)? Con su precio se publica solo.
+    const candidate = await findPendingAutoCandidate(admin, { id: item.id, mlId: item.ml_id });
+    if (candidate) return settleAutoCandidate(admin, actor, candidate, item, minCommissionFromEnv());
+    if (!id) return { estado: 'error', id: null, mensaje: `No hay en el sitio un producto con la ficha ${item.ml_id}.` };
+    return { estado: 'error', id, mensaje: 'Ese producto ya no existe.' };
+  }
 
   if (item.ya_no_se_vende) {
     // Ya en pausa: anotarlo de nuevo no saca nada del sitio.
@@ -120,9 +141,11 @@ export async function POST(req: NextRequest) {
       resultados.push({ estado: 'error', id: item.id, mensaje: err instanceof Error ? err.message : String(err) });
     }
   }
-  const resumen = { guardados: 0, en_pausa: 0, retenidos: 0, confirmar: 0, errores: 0 };
+  const resumen = { guardados: 0, en_pausa: 0, retenidos: 0, confirmar: 0, publicados: 0, descartados: 0, errores: 0 };
   for (const r of resultados) {
     if (r.estado === 'guardado') resumen.guardados++;
+    else if (r.estado === 'publicado') resumen.publicados++;
+    else if (r.estado === 'descartado') resumen.descartados++;
     else if (r.estado === 'en_pausa') resumen.en_pausa++;
     else if (r.estado === 'retenido') resumen.retenidos++;
     else if (r.estado === 'confirmar') resumen.confirmar++;

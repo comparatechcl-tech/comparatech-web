@@ -4,6 +4,7 @@ import { assignedReviewer, chileDayIndex, getReviewerNames } from '@/lib/admin-r
 import { EXPORT_DEFAULT, EXPORT_MAX, exportRows, isReviewerApiAuthorized, toCsv } from '@/lib/reviewer-api';
 import { priceState } from '@/lib/price-freshness';
 import { readValidationList } from '@/lib/validation-list';
+import { autoExportRows, readPendingAutoCandidates } from '@/lib/auto-candidates';
 
 /**
  * La lista de productos a revisar, para un sistema externo de revisores
@@ -18,6 +19,11 @@ import { readValidationList } from '@/lib/validation-list';
  * tienen precio de hoy (así varias personas o computadores no repiten lo
  * revisado por otro). `en_pausa=1` agrega los productos en
  * pausa al final. Se arma al momento: pedirla una vez al día basta.
+ *
+ * Desde el 16-12-2026, después de los productos del sitio vienen los nuevos
+ * que todavía no están publicados (`nuevo: true`, precio 0, lib/auto-candidates):
+ * hasta 20 por día, de lo más buscado en Mercado Libre. No cuentan en
+ * `cuantos`. Con su precio se publican solos; `candidatos=0` los deja fuera.
  */
 
 export const dynamic = 'force-dynamic';
@@ -35,6 +41,7 @@ export async function GET(req: NextRequest) {
   const onlyFor = sp.get('revisor')?.trim() || null;
   const withPaused = sp.get('en_pausa') === '1';
   const onlyPending = sp.get('pendientes') === '1';
+  const withNew = sp.get('candidatos') !== '0';
 
   const now = new Date();
   const reviewers = getReviewerNames();
@@ -49,7 +56,14 @@ export async function GET(req: NextRequest) {
     .filter((r) => withPaused || r.row.is_active)
     .filter((r) => !onlyPending || priceState(r.row.price_checked_at, now.getTime()) !== 'hoy')
     .filter((r) => !onlyFor || assign(r.row.id) === onlyFor);
-  const rows = exportRows(ranked, now.getTime(), limit, assign);
+  const productRows = exportRows(ranked, now.getTime(), limit, assign);
+  const fresh = withNew ? await readPendingAutoCandidates(admin) : { rows: [], error: null };
+  const newRows = autoExportRows(
+    fresh.rows.filter((r) => !onlyFor || assign(r.id) === onlyFor),
+    productRows.length + 1,
+    assign
+  );
+  const rows = [...productRows.map((r) => ({ ...r, nuevo: false })), ...newRows];
 
   if (format === 'csv') {
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(now);
@@ -66,7 +80,8 @@ export async function GET(req: NextRequest) {
       generado_el: now.toISOString(),
       total: rows.length,
       revisores: reviewers,
-      aviso: list.productsError ?? list.clicksError ?? null,
+      aviso: list.productsError ?? list.clicksError ?? fresh.error ?? null,
+      nuevos: newRows.length,
       productos: rows,
     },
     { headers: { 'Cache-Control': 'no-store' } }

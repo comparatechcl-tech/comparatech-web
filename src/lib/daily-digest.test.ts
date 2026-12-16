@@ -412,7 +412,7 @@ function fakeAdmin(handler: (q: QueryState) => Res): SupabaseClient {
     from(table: string) {
       const state: QueryState = { table, columns: '', head: false, filters: [] };
       const builder: Record<string, unknown> = {};
-      for (const m of ['eq', 'not', 'gte', 'lt', 'order', 'limit', 'range', 'in', 'maybeSingle']) {
+      for (const m of ['eq', 'neq', 'not', 'gte', 'lt', 'order', 'limit', 'range', 'in', 'maybeSingle']) {
         builder[m] = (...args: unknown[]) => {
           state.filters.push(`${m}:${JSON.stringify(args)}`);
           return builder;
