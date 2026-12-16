@@ -157,7 +157,7 @@ export default async function HistorialDePreciosPage() {
           </li>
           <li>
             Solo hay historial de los productos de nuestro catálogo, que salen de lo más vendido y lo más buscado en
-            Mercado Libre, y de lo que Mercado Libre recomienda en su canal para afiliados.{' '}
+            Mercado Libre, y de lo que Mercado Libre publica en su canal para afiliados.{' '}
             <Link href="/como-funciona" className="text-accent hover:underline">
               Cómo funciona ComparaTech
             </Link>
