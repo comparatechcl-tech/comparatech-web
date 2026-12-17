@@ -31,7 +31,7 @@ import { estimateCommission } from '@/lib/commission';
  * La comisión de cada tienda por una venta (términos de Awin, 2026-12): la
  * usan el orden de lo que sale y la cifra que ve el dueño en el admin.
  */
-const STORE_COMMISSION: Record<string, number> = { paris: 0.022, samsung: 0.033, xiaomi: 0.03 };
+export const STORE_COMMISSION: Readonly<Record<string, number>> = { paris: 0.022, samsung: 0.033, xiaomi: 0.03 };
 
 /** Lo que hace falta de cada ficha de otra tienda. */
 export type StorePriceRow = Pick<

@@ -34,6 +34,9 @@ export const AWIN_FEED_COLUMNS = [
   'in_stock',
   'is_for_sale',
   'product_price_old',
+  // La foto y la categoría: para las historias de tiendas (lib/social/store-catalog-stories).
+  'merchant_image_url',
+  'category_name',
 ] as const;
 
 /** Un producto del feed, listo para cruzar con el sitio. */
@@ -52,6 +55,10 @@ export interface FeedProduct {
   url: string;
   /** La versión dentro de la ficha, en las tiendas de una ficha por modelo (Xiaomi: gid). */
   sku: string | null;
+  /** La foto que publica la tienda (merchant_image_url), o null. Sin revisar el dominio: eso lo hace quien la baja. */
+  image?: string | null;
+  /** La categoría de Awin (category_name; Samsung la manda vacía), o null. */
+  category?: string | null;
 }
 
 /** CSV con comillas (RFC 4180): las comas y saltos dentro de comillas son del campo. */
@@ -120,6 +127,8 @@ export function feedProducts(store: string, csv: string): FeedProduct[] {
       inStock: row.in_stock === '1' && forSale,
       url: clean.url,
       sku: skuFromStoreUrl(row.merchant_deep_link ?? ''),
+      image: (row.merchant_image_url ?? '').trim() || null,
+      category: (row.category_name ?? '').trim() || null,
     });
   }
   return out;

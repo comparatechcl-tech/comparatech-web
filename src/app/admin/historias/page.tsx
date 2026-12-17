@@ -159,6 +159,17 @@ export default async function HistoriasPage() {
         </span>
         <ChevronRight size={18} className="shrink-0 text-accent" aria-hidden />
       </Link>
+      {/* Del catálogo de Awin: no dependen de Mercado Libre ni de que el producto esté en el sitio. */}
+      <Link
+        href="/admin/historias/tiendas"
+        className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-sm text-fg transition hover:bg-accent/5"
+      >
+        <span>
+          <strong>Historias de tiendas:</strong> productos de Samsung y Xiaomi con su precio y su link de afiliado, para
+          subir a mano.
+        </span>
+        <ChevronRight size={18} className="shrink-0 text-accent" aria-hidden />
+      </Link>
       <Link
         href="/admin/historias/carrusel/populares"
         className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-sm text-fg transition hover:bg-accent/5"
