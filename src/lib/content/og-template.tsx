@@ -185,7 +185,6 @@ export function ProductOgTemplate({
   theme = null,
   at,
   linkInProfile = false,
-  noPrice = false,
 }: {
   product: OgProduct;
   format: OgFormat;
@@ -196,16 +195,10 @@ export function ProductOgTemplate({
   at?: Date;
   /** Solo la historia que sale sola: "Link en el perfil" en el lugar del sticker. */
   linkInProfile?: boolean;
-  /**
-   * Solo la historia y el feed: sin precio, descuento ni envío, y en su lugar
-   * "¿A cuánto está hoy?" (lib/content/offer-template). El pin y la vista
-   * previa de links no lo usan.
-   */
-  noPrice?: boolean;
 }) {
   if (format === 'story' || format === 'feed') {
     return (
-      <OfferTemplate product={product} photo={photo} format={format} theme={theme} at={at} linkInProfile={linkInProfile} noPrice={noPrice} />
+      <OfferTemplate product={product} photo={photo} format={format} theme={theme} at={at} linkInProfile={linkInProfile} />
     );
   }
 

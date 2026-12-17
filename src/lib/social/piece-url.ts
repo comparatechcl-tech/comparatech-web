@@ -26,18 +26,11 @@ import { priceStoreOf } from '@/lib/price-freshness';
  * 'perfil' es la historia que sale sola (lib/social/meta-story): la misma
  * pieza de 'story', con "Link en el perfil" en el lugar del sticker, porque
  * la API de Instagram no pone stickers de enlace.
- *
- * 'sinprecio' es la historia "¿A cuánto está hoy?" que se sube a mano desde
- * /admin/historias/sin-precio (lib/social/no-price-stories): la misma pieza
- * de 'story', sin precio, descuento ni envío. Sin guion en el nombre: la
- * dirección se separa por guiones.
  */
-export type PieceFormat = 'feed' | 'story' | 'perfil' | 'sinprecio';
+export type PieceFormat = 'feed' | 'story' | 'perfil';
 
-export const PIECE_FORMATS: PieceFormat[] = ['feed', 'story', 'perfil', 'sinprecio'];
+export const PIECE_FORMATS: PieceFormat[] = ['feed', 'story', 'perfil'];
 
-/** Los formatos que no muestran precio: firman con todo lo del precio en 0. */
-export const NO_PRICE_FORMATS: readonly PieceFormat[] = ['sinprecio'];
 
 /** Lo que la pieza muestra y no sale de la base. */
 export interface PieceSnapshot {
@@ -112,11 +105,7 @@ function isValidSnapshot(s: PieceSnapshot): boolean {
     PIECE_FORMATS.includes(s.format) &&
     ints.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 9_999_999_999) &&
     (s.store === null || storeCode(s.store) > 0) &&
-    // Sin precio, todo lo del precio en 0: así cada pieza tiene una sola dirección
-    // y nadie puede colar una cifra en una imagen que no la muestra. Con precio, uno de verdad.
-    (NO_PRICE_FORMATS.includes(s.format)
-      ? s.price === 0 && s.listPrice === 0 && s.checkedAt === 0 && !s.freeShipping && !s.full && s.store === null
-      : s.price > 0)
+    s.price > 0
   );
 }
 
@@ -205,20 +194,3 @@ export function snapshotOf(product: PieceProduct, format: PieceFormat, now: Date
   };
 }
 
-/**
- * La pieza sin precio de un producto ("¿A cuánto está hoy?"): no congela
- * nada del precio, porque no lo muestra. Vence igual que las demás.
- */
-export function noPriceSnapshot(productId: string, now: Date): PieceSnapshot {
-  return {
-    productId,
-    format: 'sinprecio',
-    price: 0,
-    listPrice: 0,
-    checkedAt: 0,
-    freeShipping: false,
-    full: false,
-    store: null,
-    expiresAt: pieceExpiry(now),
-  };
-}

@@ -103,11 +103,7 @@ export default async function HistoriasPage() {
       {!error && items.length === 0 && posted.length === 0 && (
         <p className="mt-6 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted">
           <strong className="text-fg">Ahora no hay ofertas buenas para subir a mano.</strong> Aparecen cuando
-          llegan precios nuevos (del plugin o del canal). Mientras, puedes subir{' '}
-          <Link href="/admin/historias/sin-precio" className="font-medium text-accent hover:underline">
-            historias sin precio
-          </Link>
-          .
+          llegan precios nuevos (del plugin o del canal).
         </p>
       )}
 
@@ -140,17 +136,6 @@ export default async function HistoriasPage() {
         <span>
           <strong>Precios de hoy:</strong> revisa a mano el precio de los productos más abiertos. Los que queden con
           descuento o hayan bajado aparecen acá.
-        </span>
-        <ChevronRight size={18} className="shrink-0 text-accent" aria-hidden />
-      </Link>
-      {/* Sin precio: sirven aunque hoy no se haya revisado ningún precio (desde el 28-11-2026). */}
-      <Link
-        href="/admin/historias/sin-precio"
-        className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-sm text-fg transition hover:bg-accent/5"
-      >
-        <span>
-          <strong>Historias sin precio:</strong> &quot;¿A cuánto está hoy?&quot; con lo que más se abrió esta semana. No
-          necesitan precios revisados.
         </span>
         <ChevronRight size={18} className="shrink-0 text-accent" aria-hidden />
       </Link>

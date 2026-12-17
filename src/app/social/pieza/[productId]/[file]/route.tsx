@@ -106,8 +106,7 @@ async function draw(s: PieceSnapshot): Promise<Drawn> {
     // La temática (Navidad) se decide al dibujar, no al firmar: una historia programada antes que se publica
     // después de la ventana sale sin ella. Lo dibujado se guarda 10 minutos como mucho (RECENT_TTL_MS).
     // 'perfil' es la historia que sale sola: el mismo dibujo, con "Link en el perfil" donde va el sticker.
-    // 'sinprecio' es la historia "¿A cuánto está hoy?": el mismo dibujo, sin precio, descuento ni envío.
-    const format = s.format === 'perfil' || s.format === 'sinprecio' ? 'story' : s.format;
+    const format = s.format === 'perfil' ? 'story' : s.format;
     const png = new ImageResponse(
       <ProductOgTemplate
         product={product}
@@ -115,7 +114,6 @@ async function draw(s: PieceSnapshot): Promise<Drawn> {
         photo={photo}
         theme={offerThemeAt(new Date())}
         linkInProfile={s.format === 'perfil'}
-        noPrice={s.format === 'sinprecio'}
       />,
       {
         ...OG_SIZES[format],

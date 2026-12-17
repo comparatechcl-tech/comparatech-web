@@ -21,12 +21,6 @@
  * final del archivo).
  *
  * Necesita Inter en 400, 600 y 800 (lib/content/og-fonts).
- *
- * Sin precio (`noPrice`): la misma tarjeta, pero en vez de la franja del
- * descuento y el bloque del precio lleva la pregunta "¿A cuánto está hoy?" y
- * a dónde ir a verlo (TodayPriceCta). Es para cualquier producto, aunque su
- * precio no se haya revisado hoy: la pieza no afirma ningún precio, ni
- * descuento, ni envío.
  */
 import { socialProductName } from '@/lib/content/social-name';
 import { captionDiscount, chileDateTime, formatPrice } from '@/lib/content/captions';
@@ -104,7 +98,6 @@ const BAND_H = 110; // franja del descuento
 const RULE_H = 8; // sin descuento, la franja queda en un filete cian grueso
 const PANEL_H = 172; // bloque del precio...
 const PANEL_CHIPS_H = 252; // ...y con la fila de etiquetas, con aire arriba y abajo (el dueño, 20-10-2026)
-const PANEL_CTA_H = 236; // sin precio: la pregunta y a dónde ir a ver el precio
 
 // Temática de Navidad (lib/content/christmas): un listón rojo de lado a lado entre la cabecera y el nombre,
 // con "Navidad 2026 · Faltan 43 días", y el moño a la derecha. La tarjeta termina en el mismo punto: lo
@@ -236,7 +229,6 @@ export function OfferTemplate({
   theme = null,
   at = new Date(),
   linkInProfile = false,
-  noPrice = false,
 }: {
   product: OgProduct;
   photo: string | null;
@@ -247,25 +239,22 @@ export function OfferTemplate({
   at?: Date;
   /** Solo en la historia: "Link en el perfil" donde va el sticker de enlace. */
   linkInProfile?: boolean;
-  /** Sin precio: en vez del precio, "¿A cuánto está hoy?" (TodayPriceCta). Ni descuento ni etiquetas. */
-  noPrice?: boolean;
 }) {
   const frame = FRAMES[format];
   // Navidad: la cuenta regresiva sale del día en que se dibuja la pieza (en Chile).
   const ribbon = theme === 'navidad' ? christmasRibbon(at) : null;
   const ribbonTop = frame.top + HEADER_H + RIBBON_TOP_GAP;
   const snow = ribbon ? snowFor(frame.height, { top: frame.top, cardBottom: frame.cardBottom, sticker: frame.glow }) : [];
-  // Sin precio no se dice nada de la oferta: ni descuento ni envío (eran de otro día, o no se saben).
-  const discount = noPrice ? 0 : captionDiscount(product);
+  const discount = captionDiscount(product);
   const hasList = discount > 0 && !!product.original_price;
-  const checked = noPrice ? null : chileDateTime(product.price_checked_at);
+  const checked = chileDateTime(product.price_checked_at);
   const brand = product.brand?.trim();
   // Encima del nombre va la marca y, si el canal guardó una ocasión con el precio de hoy, la ocasión antes
-  // ("REGALO DE NAVIDAD · LATTAFA"). Sin precio no se dice: la ocasión acompañaba a un precio que ya no se muestra.
-  const occasion = noPrice ? null : occasionLabelOf(product, at);
+  // ("REGALO DE NAVIDAD · LATTAFA").
+  const occasion = occasionLabelOf(product, at);
   const kicker = occasion ? (brand ? `${occasion} · ${brand}` : occasion) : brand;
-  const freeShipping = !noPrice && product.offer_info?.free_shipping === true;
-  const full = !noPrice && product.offer_info?.is_full === true;
+  const freeShipping = product.offer_info?.free_shipping === true;
+  const full = product.offer_info?.is_full === true;
   const hasChips = freeShipping || full;
 
   // Si hubo que cortar el nombre, se dice con puntos suspensivos: "… Astro Bot y Gran" a secas parece un error.
@@ -286,7 +275,7 @@ export function OfferTemplate({
   const titleGap = ribbon ? RIBBON_TOP_GAP + RIBBON_H + RIBBON_GAP : TITLE_GAP;
   const cardH = frame.cardBottom - (frame.top + HEADER_H + titleGap + titleH + CARD_GAP);
   const bandH = hasList ? BAND_H : RULE_H;
-  const panelH = noPrice ? PANEL_CTA_H : hasChips ? PANEL_CHIPS_H : PANEL_H;
+  const panelH = hasChips ? PANEL_CHIPS_H : PANEL_H;
   const photoH = cardH - HAIRLINE * 2 - bandH - panelH;
   const stage = {
     display: 'flex',
@@ -385,9 +374,9 @@ export function OfferTemplate({
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', fontSize: 31, lineHeight: '36px', color: COLORS.muted }}>
-          {noPrice ? null : <span>{checked ? `Precio revisado ${checked.date} ${checked.time}` : 'Precio sujeto a cambios'}</span>}
+          <span>{checked ? `Precio revisado ${checked.date} ${checked.time}` : 'Precio sujeto a cambios'}</span>
           {/* Con el precio de otra tienda (lib/social/store-prices), dice cuál. */}
-          <span>{product.offer_info?.store_name && !noPrice ? `Precio en ${product.offer_info.store_name}` : 'Precios en Mercado Libre'}</span>
+          <span>{product.offer_info?.store_name ? `Precio en ${product.offer_info.store_name}` : 'Precios en Mercado Libre'}</span>
         </div>
       </div>
 
@@ -457,17 +446,13 @@ export function OfferTemplate({
             backgroundImage: 'linear-gradient(165deg, #12233F 0%, #0B1220 62%)',
           }}
         >
-          {noPrice ? (
-            <TodayPriceCta room={INNER_W - CARD_PAD * 2} />
-          ) : (
-            // La fila mide siempre lo mismo: un precio de 8 cifras se achica un poco y queda centrado en ella
-            <div style={{ display: 'flex', alignItems: 'center', height: PRICE_ROW_H }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', fontWeight: 800 }}>
-                <div style={{ display: 'flex', fontSize: Math.round(priceSize * 0.5), lineHeight: PRICE_LH, marginTop: Math.round(priceSize * 0.04), marginRight: Math.round(priceSize * 0.05), color: COLORS.cyan }}>$</div>
-                <div style={{ display: 'flex', fontSize: priceSize, lineHeight: PRICE_LH, letterSpacing: PRICE_TRACK * priceSize }}>{digits}</div>
-              </div>
+          {/* La fila mide siempre lo mismo: un precio de 8 cifras se achica un poco y queda centrado en ella */}
+          <div style={{ display: 'flex', alignItems: 'center', height: PRICE_ROW_H }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', fontWeight: 800 }}>
+              <div style={{ display: 'flex', fontSize: Math.round(priceSize * 0.5), lineHeight: PRICE_LH, marginTop: Math.round(priceSize * 0.04), marginRight: Math.round(priceSize * 0.05), color: COLORS.cyan }}>$</div>
+              <div style={{ display: 'flex', fontSize: priceSize, lineHeight: PRICE_LH, letterSpacing: PRICE_TRACK * priceSize }}>{digits}</div>
             </div>
-          )}
+          </div>
           {hasChips ? (
             <div style={{ display: 'flex', gap: 16, marginTop: 26 }}>
               {freeShipping ? <Chip text="Envío gratis" icon={ICON_SHIPPING} /> : null}

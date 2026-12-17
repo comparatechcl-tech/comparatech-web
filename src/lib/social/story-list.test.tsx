@@ -189,10 +189,10 @@ describe('/admin/historias: lo que la página le explica al dueño', () => {
     expect(page).not.toMatch(AVOIDED);
   });
 
-  it('lleva a las historias sin precio, que sirven aunque no haya precios revisados', async () => {
+  it('ya no lleva a las historias sin precio (se sacaron el 17-12-2026)', async () => {
     const html = renderToStaticMarkup(await HistoriasPage());
-    expect(html.match(/href="\/admin\/historias\/sin-precio"/g)).toHaveLength(2);
-    expect(text(html)).toContain('Mientras, puedes subir historias sin precio');
+    expect(html).not.toContain('/admin/historias/sin-precio');
+    expect(text(html)).not.toContain('historias sin precio');
     expect(text(html)).not.toMatch(AVOIDED);
   });
 });

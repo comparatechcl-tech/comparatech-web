@@ -66,15 +66,6 @@ export const NETWORK_RULES: PickRules & { repeatAfterDays: number } = {
 export const STORY_MARK = 'historia';
 
 /**
- * Marca (en `caption`) de las historias sin precio ("¿A cuánto está hoy?")
- * subidas a mano desde /admin/historias/sin-precio, con posted_price null.
- * Aparte de STORY_MARK a propósito: una historia sin precio no le quita el
- * producto a las historias, los reels ni el carrusel que sí llevan precio
- * (lib/social/no-price-stories).
- */
-export const NO_PRICE_STORY_MARK = 'historia-sin-precio';
-
-/**
  * Marca (en `caption`) de los videos subidos a mano desde el admin, una fila
  * por red. Igual que las historias, llevan su propia cuenta de "ya subido"
  * (lib/social/videos) y no le quitan productos al plan de publicaciones.
@@ -92,7 +83,6 @@ export { CAROUSEL_MARK, POPULAR_CAROUSEL_MARK, STORES_CAROUSEL_MARK };
 
 const HAND_MARKS: ReadonlySet<string> = new Set([
   STORY_MARK,
-  NO_PRICE_STORY_MARK,
   VIDEO_MARK,
   VIDEO_REQUEST_MARK,
   CAROUSEL_MARK,
