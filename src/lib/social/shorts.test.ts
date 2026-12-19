@@ -6,7 +6,7 @@ vi.mock('react', async (importOriginal) => ({
 }));
 
 import type { DailyState } from './meta-daily';
-import { METRICOOL_MONTHLY_FREE, chileLocal, chileMonthStart, planShorts, shortsMetricoolInfo, type ShortsInput } from './shorts';
+import { METRICOOL_MONTHLY_FREE, chileLocal, chileMonthStart, isMetricoolId, planShorts, shortsMetricoolInfo, type ShortsInput } from './shorts';
 import type { SocialProduct } from './telegram';
 
 /**
@@ -133,6 +133,13 @@ describe('planShorts', () => {
     expect(one.omitidas[0].motivo).toMatch(/cupo/);
     expect(planShorts(input({ monthCount: METRICOOL_MONTHLY_FREE })).listo).toBe(false);
     expect(planShorts(input({ monthCount: null })).motivo).toMatch(/contar/);
+  });
+});
+
+describe('el cupo de Metricool', () => {
+  it('cuenta lo programado en Metricool y no los videos que el sitio sube directo a YouTube', () => {
+    expect(['-6244056255056361660', '5233877700119121715'].every(isMetricoolId)).toBe(true);
+    expect(['odefHW_T4C8', '_jdJ_EBvWd8', '12345678901', '', null, undefined].some(isMetricoolId)).toBe(false);
   });
 });
 

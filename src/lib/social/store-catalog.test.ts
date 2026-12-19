@@ -231,7 +231,7 @@ describe('tecnología primero (17-12-2026)', () => {
   it('los electrodomésticos van después de la tecnología aunque dejen más comisión', () => {
     const fridge = samsung('Refrigerador French Door 646 L', 2_199_990);
     const phone = samsung('Galaxy A57 5G 256 GB', 399_990);
-    const feeds: CatalogFeed[] = [{ store: 'samsung', readAt: '2026-12-17T12:00:00.000Z', products: [fridge, phone] }];
+    const feeds: CatalogFeed[] = [{ store: 'samsung', readAt: Date.parse('2026-12-17T12:00:00.000Z'), products: [fridge, phone] }];
     expect(selectCatalogStories(feeds, new Set()).map((p) => p.item.name)).toEqual([phone.name, fridge.name]);
   });
 });

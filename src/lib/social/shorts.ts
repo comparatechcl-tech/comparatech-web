@@ -32,7 +32,7 @@ import { applyStorePrices } from '@/lib/social/store-prices';
 export const SHORTS_NETWORKS = ['tiktok', 'youtube'] as const;
 export type ShortsNetwork = (typeof SHORTS_NETWORKS)[number];
 
-/** Las publicaciones gratis al mes de Metricool. Hoy solo TikTok y YouTube pasan por ahí. */
+/** Las publicaciones gratis al mes de Metricool. Desde el 08-12-2026 solo TikTok pasa por ahí: YouTube lo sube el sitio. */
 export const METRICOOL_MONTHLY_FREE = 20;
 /** Días sin repetir el mismo producto en una red (igual que /admin/videos). */
 export const SHORTS_REPEAT_DAYS = 14;
@@ -241,6 +241,16 @@ export function planShorts(input: ShortsInput): ShortsPlan {
   return plan;
 }
 
+/**
+ * ¿Esta publicación pasó por Metricool? Su identificador es un número largo,
+ * a veces negativo; el de un video subido directo a YouTube tiene 11 letras y
+ * cifras, y no gasta cupo. Contarlos juntos dejó a TikTok sin videos del 9 al
+ * 19-12-2026 ("32 de 20", cuando iban 3). Puro.
+ */
+export function isMetricoolId(externalId: string | null | undefined): boolean {
+  return /^-?\d{12,}$/.test(externalId ?? '');
+}
+
 /** La medianoche del día 1 del mes de `now`, en Chile. */
 export function chileMonthStart(now: Date): Date {
   return chileDayStart(`${chileDateKey(now).slice(0, 7)}-01`);
@@ -279,13 +289,16 @@ export async function readShortsPlan(admin: SupabaseClient, now: Date, siteUrl: 
     postedAt: r.posted_at,
   }));
 
-  const { count, error: countError } = await admin
+  const { data: monthRows, error: countError } = await admin
     .from('social_posts')
-    .select('id', { count: 'exact', head: true })
+    .select('external_id')
     .in('channel', [...SHORTS_NETWORKS])
     .neq('status', 'error')
     .not('external_id', 'is', null)
     .gte('posted_at', chileMonthStart(now).toISOString());
 
-  return planShorts({ now, siteUrl, state, product, marks, monthCount: countError ? null : (count ?? 0) });
+  const monthCount = countError
+    ? null
+    : ((monthRows ?? []) as { external_id: string | null }[]).filter((r) => isMetricoolId(r.external_id)).length;
+  return planShorts({ now, siteUrl, state, product, marks, monthCount });
 }
