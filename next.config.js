@@ -69,6 +69,9 @@ function clarityEnabled() {
   return /^[a-z0-9]{6,20}$/.test(id);
 }
 
+/** Las fotos de las fichas de tienda (/tiendas): los servidores de cada marca, los mismos de STORE_PHOTO_HOSTS en src/lib/social/store-catalog.ts. */
+const STORE_PHOTOS = 'https://images.samsung.com https://i02.appmifile.com https://i05.appmifile.com';
+
 function buildContentSecurityPolicy() {
   // En los deploys de Preview, Vercel inyecta su barra de comentarios desde
   // vercel.live. Sin esto la consola de Preview se llena de avisos de CSP
@@ -88,7 +91,7 @@ function buildContentSecurityPolicy() {
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline'${clarityScript}${extra('https://vercel.live')}`,
     `style-src 'self' 'unsafe-inline'${extra('https://vercel.live')}`,
-    `img-src 'self' data: https://*.mlstatic.com${media}${clarityData}${extra('https://vercel.live https://vercel.com blob:')}`,
+    `img-src 'self' data: https://*.mlstatic.com ${STORE_PHOTOS}${media}${clarityData}${extra('https://vercel.live https://vercel.com blob:')}`,
     // Sin el origen no se escribe: default-src ya deja el video solo en 'self'.
     ...(storage ? [`media-src 'self' ${storage}`] : []),
     `font-src 'self'${extra('https://vercel.live https://assets.vercel.com')}`,

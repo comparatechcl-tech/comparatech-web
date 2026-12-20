@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { isCronAuthorized } from '@/lib/cron-auth';
 import { earlierRunInProgress, startCronRun } from '@/lib/cron-runs';
@@ -11,6 +11,9 @@ import { STORES_JOB, slugsOf, syncStoreOffers } from '@/lib/store-sync';
 import { awinFeedConfigured, fetchAwinFeed } from '@/lib/awin-feed-fetch';
 import { syncAwinFeeds } from '@/lib/awin-sync';
 import { syncParisSitemap } from '@/lib/paris-sitemap';
+import { syncStorePages } from '@/lib/store-pages-sync';
+import { STORE_PAGES_TAG } from '@/lib/store-pages';
+import type { FeedProduct } from '@/lib/awin-feed';
 
 /**
  * Vuelve a leer el precio de las fichas de otras tiendas enlazadas a
@@ -24,6 +27,9 @@ import { syncParisSitemap } from '@/lib/paris-sitemap';
  *
  * Después, un archivo del sitemap de Paris (lib/paris-sitemap): enlaza solos
  * los productos que calzan, leyendo a lo más 8 fichas.
+ *
+ * Con los mismos catálogos arma las fichas de tienda (/tiendas,
+ * lib/store-pages-sync).
  *
  * La llama un workflow de GitHub Actions cada 2 horas; cada ficha se lee
  * cuando le toca (dos veces al día), así que una pasada de más no pide nada.
@@ -54,6 +60,17 @@ async function probeFicha(raw: string): Promise<Record<string, unknown>> {
   return { ok: false, tienda: clean.store.key, ms, motivo: read.reason, detalle: read.detail, versiones: read.variants?.length ?? 0 };
 }
 
+/** Baja cada catálogo una sola vez y lo deja a mano para las fichas de tienda. */
+function feedCollector() {
+  const feeds = new Map<string, readonly FeedProduct[]>();
+  const fetchFeed = async (store: string) => {
+    const read = await fetchAwinFeed(store);
+    if (read.ok) feeds.set(store, read.products);
+    return read;
+  };
+  return { feeds, fetchFeed };
+}
+
 export async function GET(req: NextRequest) {
   if (!isCronAuthorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const admin = getSupabaseAdmin();
@@ -70,10 +87,12 @@ export async function GET(req: NextRequest) {
 
   if (dry) {
     try {
-      const awin = awinFeedConfigured() ? await syncAwinFeeds(admin, { fetchFeed: fetchAwinFeed }, { now, write: false }) : null;
+      const { feeds, fetchFeed } = feedCollector();
+      const awin = awinFeedConfigured() ? await syncAwinFeeds(admin, { fetchFeed }, { now, write: false }) : null;
+      const fichasTienda = await syncStorePages(admin, feeds, { now, write: false });
       const paris = await syncParisSitemap(admin, { now, write: false, maxReads: 2 });
       const { summary } = await syncStoreOffers(admin, { now, write: false, limit: DRY_LIMIT });
-      return NextResponse.json({ ...summary, awin: awin ? { ok: awin.ok, tiendas: awin.tiendas } : 'sin clave', paris: paris.summary });
+      return NextResponse.json({ ...summary, awin: awin ? { ok: awin.ok, tiendas: awin.tiendas } : 'sin clave', fichas_tienda: fichasTienda, paris: paris.summary });
     } catch (err) {
       return NextResponse.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, { status: 500 });
     }
@@ -93,7 +112,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(body);
     }
 
-    const awin = awinFeedConfigured() ? await syncAwinFeeds(admin, { fetchFeed: fetchAwinFeed }, { now, write: true }) : null;
+    const { feeds, fetchFeed } = feedCollector();
+    const awin = awinFeedConfigured() ? await syncAwinFeeds(admin, { fetchFeed }, { now, write: true }) : null;
+    // Después de los enlaces: un modelo recién enlazado a un producto ya no repite página.
+    const storePages = await syncStorePages(admin, feeds, { now, write: true });
+    if (storePages.cambio) revalidateTag(STORE_PAGES_TAG);
     const paris = await syncParisSitemap(admin, { now, write: true }).catch((err: unknown) => ({
       summary: { ok: false, error: err instanceof Error ? err.message : String(err) },
       changedProductIds: [] as string[],
@@ -109,10 +132,10 @@ export async function GET(req: NextRequest) {
     // El detalle de cada ficha no va a la bitácora: con cientos de fichas pesaría demasiado.
     const { detalle, ...brief } = summary;
     const awinBrief = awin ? { ok: awin.ok, tiendas: awin.tiendas } : null;
-    const ok = summary.ok && (awin?.ok ?? true);
-    const error = !summary.ok ? summary.error : awin && !awin.ok ? `awin: ${awin.tiendas.filter((t) => !t.ok).map((t) => `${t.tienda} ${t.error}`).join('; ')}` : undefined;
+    const ok = summary.ok && (awin?.ok ?? true) && storePages.ok;
+    const error = !summary.ok ? summary.error : !storePages.ok ? `fichas de tienda: ${storePages.error}` : awin && !awin.ok ? `awin: ${awin.tiendas.filter((t) => !t.ok).map((t) => `${t.tienda} ${t.error}`).join('; ')}` : undefined;
     // Una falla del sitemap de Paris se anota, pero no marca la pasada como fallida: el resto sí corrió.
-    const body = { ...brief, awin: awinBrief, paris: paris.summary, fichas_rearmadas: slugs.length };
+    const body = { ...brief, awin: awinBrief, fichas_tienda: storePages, paris: paris.summary, fichas_rearmadas: slugs.length };
     await run.finish(ok, body, error);
     return NextResponse.json({ ...body, detalle: detalle.slice(0, 40) }, { status: ok ? 200 : 500 });
   } catch (err) {

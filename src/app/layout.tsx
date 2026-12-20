@@ -10,6 +10,7 @@ import { SITE_URL } from '@/lib/site';
 import { isVercel } from '@/lib/runtime-env';
 import { CONTACT_EMAIL } from '@/lib/contact';
 import { getSiteCategories } from '@/lib/queries/site-categories';
+import { hasStorePages } from '@/lib/queries/store-pages';
 import { getDeals } from '@/lib/queries/products';
 import { UtmCapture } from '@/components/analytics/UtmCapture';
 import { ClarityTag } from '@/components/analytics/ClarityTag';
@@ -74,11 +75,12 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // El contador de ofertas del menú sale del mismo catálogo en caché que las
   // categorías. Si esa lectura falla, el menú se muestra igual, sin número.
-  const [categories, dealsCount] = await Promise.all([
+  const [categories, dealsCount, showStores] = await Promise.all([
     getSiteCategories(),
     getDeals()
       .then((deals) => deals.length)
       .catch(() => 0),
+    hasStorePages(),
   ]);
 
   return (
@@ -102,7 +104,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </HideOnAdmin>
           <main className="flex-1">{children}</main>
           <HideOnAdmin>
-            <Footer categories={categories} />
+            <Footer categories={categories} showStores={showStores} />
           </HideOnAdmin>
         </ThemeProvider>
         {/* Visitas agregadas de Vercel (sin cookies) y el origen de la visita

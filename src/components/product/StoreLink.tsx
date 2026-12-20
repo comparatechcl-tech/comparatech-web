@@ -18,18 +18,23 @@ export function StoreLink({
   storeName,
   sponsored = false,
   className = '',
+  dedupKey,
+  label,
 }: {
   href: string;
-  productId: string;
+  /** null en las fichas de tienda (/tiendas): ahí `dedupKey` dice cuál es. */
+  productId: string | null;
   store: string;
   storeName: string;
   sponsored?: boolean;
   className?: string;
+  dedupKey?: string;
+  label?: string;
 }) {
   function track() {
     // Un clic por producto, tienda y sesión.
     try {
-      const key = storeClickDedupKey(productId, store);
+      const key = storeClickDedupKey(productId ?? dedupKey ?? '', store);
       if (sessionStorage.getItem(key)) return;
       sessionStorage.setItem(key, '1');
     } catch {
@@ -73,12 +78,12 @@ export function StoreLink({
       href={href}
       target="_blank"
       rel={sponsored ? 'nofollow sponsored noopener' : 'nofollow noopener'}
-      aria-label={`Ver en ${storeName} (se abre en otra pestaña)`}
+      aria-label={`${label ?? `Ver en ${storeName}`} (se abre en otra pestaña)`}
       onClick={track}
       onAuxClick={handleAuxClick}
       className={`inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-center text-sm font-semibold text-fg transition hover:border-accent hover:text-accent ${className}`}
     >
-      Ver en {storeName}
+      {label ?? `Ver en ${storeName}`}
     </a>
   );
 }

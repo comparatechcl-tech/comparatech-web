@@ -21,7 +21,7 @@ function telegramUrl(): string | null {
   }
 }
 
-export function Footer({ categories }: { categories: CategoryInfo[] }) {
+export function Footer({ categories, showStores = false }: { categories: CategoryInfo[]; showStores?: boolean }) {
   const telegram = telegramUrl();
 
   return (
@@ -96,6 +96,13 @@ export function Footer({ categories }: { categories: CategoryInfo[] }) {
                   Historial de precios
                 </Link>
               </li>
+              {showStores && (
+                <li>
+                  <Link prefetch={false} href="/tiendas" className="transition hover:text-accent">
+                    Tiendas oficiales
+                  </Link>
+                </li>
+              )}
               <li>
                 <Link prefetch={false} href="/comparador" className="transition hover:text-accent">
                   Comparador
@@ -136,12 +143,12 @@ export function Footer({ categories }: { categories: CategoryInfo[] }) {
         </div>
 
         <p className="mt-8 border-t border-border pt-6 text-xs leading-relaxed text-muted">
-          Los precios y la disponibilidad son responsabilidad del vendedor en
-          Mercado Libre y pueden cambiar en cualquier momento.
+          Los precios y la disponibilidad son responsabilidad de cada vendedor
+          {showStores ? ' o tienda' : ' en Mercado Libre'} y pueden cambiar en cualquier momento.
         </p>
         <div className="mt-4 flex flex-col gap-1 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} ComparaTech. Todos los derechos reservados.</p>
-          <p>Datos de Mercado Libre · Los precios pueden variar</p>
+          <p>Datos de Mercado Libre{showStores ? ' y de cada tienda' : ''} · Los precios pueden variar</p>
         </div>
       </div>
     </footer>

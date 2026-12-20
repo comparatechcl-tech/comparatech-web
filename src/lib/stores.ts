@@ -155,12 +155,15 @@ export const AWIN_PUBLISHER_ID = 3166723;
  * La dirección a la que se manda a la persona desde el sitio: en las tiendas
  * de Awin, el link de afiliado que lleva a esa misma ficha (cread.php con
  * `ued`, el formato de deep link de Awin); en las demás, la ficha tal cual.
+ * `clickref` es una marca propia que Awin devuelve en sus informes (qué página
+ * mandó la visita): nunca lleva datos de la persona.
  */
-export function storeOutboundUrl(store: StoreInfo, url: string): string {
+export function storeOutboundUrl(store: StoreInfo, url: string, clickref?: string): string {
   if (store.affiliate?.network !== 'awin') return url;
   const params = new URLSearchParams({
     awinmid: String(store.affiliate.merchantId),
     awinaffid: String(AWIN_PUBLISHER_ID),
+    ...(clickref ? { clickref: clickref.slice(0, 50) } : {}),
     ued: url,
   });
   return `https://www.awin1.com/cread.php?${params.toString()}`;

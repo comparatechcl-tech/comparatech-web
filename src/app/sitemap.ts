@@ -15,6 +15,8 @@ import { getGuideView } from '@/lib/queries/guides';
 import { SITE_URL } from '@/lib/site';
 import { hasPricesToday } from '@/lib/price-freshness';
 import type { Product } from '@/lib/types';
+import { getListedStorePages } from '@/lib/queries/store-pages';
+import { PAGE_STORES, storePagePath } from '@/lib/store-pages';
 
 /**
  * Solo lo que se puede indexar y tiene contenido: productos a la venta y
@@ -26,11 +28,12 @@ import type { Product } from '@/lib/types';
  * cambie nada le enseña a Google a no creerle al sitemap.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [products, deals, lastChanges, guideViews] = await Promise.all([
+  const [products, deals, lastChanges, guideViews, storePages] = await Promise.all([
     getAllProducts(),
     getDeals(),
     getLastPriceChanges(),
     Promise.all(GUIDES.map(async (guide) => ({ guide, view: await getGuideView(guide) }))),
+    getListedStorePages(),
   ]);
 
   const modified = (p: Product) => productLastModified(p, lastChanges);
@@ -172,5 +175,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...withDate(modified(p)),
   }));
 
-  return [...staticRoutes, ...productRoutes];
+  // Las fichas de tienda (lib/store-pages), con el día en que cambió su precio; y sus listados.
+  const lastPriceDay = (days: string[]) => (days.length > 0 ? { lastModified: new Date(`${days.sort()[days.length - 1]}T12:00:00Z`) } : {});
+  const storeRoutes: MetadataRoute.Sitemap =
+    storePages.length === 0
+      ? []
+      : [
+          { url: `${SITE_URL}/tiendas`, changeFrequency: 'daily', priority: 0.6 },
+          ...PAGE_STORES.filter((s) => storePages.some((p) => p.store === s)).map((s) => ({
+            url: `${SITE_URL}/tiendas/${s}`,
+            changeFrequency: 'daily' as const,
+            priority: 0.7,
+          })),
+          ...storePages.map((p) => ({
+            url: `${SITE_URL}${storePagePath(p)}`,
+            changeFrequency: 'daily' as const,
+            priority: 0.7,
+            ...lastPriceDay(p.history.map((h) => h.day)),
+          })),
+        ];
+
+  return [...staticRoutes, ...productRoutes, ...storeRoutes];
 }

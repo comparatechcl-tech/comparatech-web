@@ -9,7 +9,7 @@ import { NextRequest } from 'next/server';
 
 vi.mock('@/lib/cron-auth', () => ({ isCronAuthorized: () => true }));
 vi.mock('@/lib/supabase/server', () => ({ getSupabaseAdmin: () => ({}) }));
-vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 vi.mock('@/lib/store-reader', () => ({
   readRobots: vi.fn(async () => ({ ok: true, txt: '' })),
   readStorePrice: vi.fn(async () => ({ ok: false, reason: 'error', detail: 'x' })),

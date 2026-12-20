@@ -11,7 +11,8 @@
 import { MAX_CLICK_BODY_BYTES, normalizeSrc } from '@/lib/clicks';
 
 export interface StoreClickBody {
-  productId: string;
+  /** null en las fichas de tienda (/tiendas), que no son un producto del sitio. */
+  productId: string | null;
   /** La clave de la tienda (lib/stores). Quien lo recibe revisa que exista. */
   store: string;
   src: string | null;
@@ -30,7 +31,7 @@ export function storeClickDedupKey(productId: string, store: string): string {
 }
 
 /** El cuerpo que manda el botón de una tienda: lleva `t` (la tienda) en vez de `s`. */
-export function storeClickPayload(productId: string, store: string, src: string | null, mobile: boolean): string {
+export function storeClickPayload(productId: string | null, store: string, src: string | null, mobile: boolean): string {
   return JSON.stringify({ p: productId, t: store, src, mob: mobile });
 }
 
@@ -50,6 +51,7 @@ export function parseStoreClickBody(text: string): StoreClickBody | null {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
   const body = data as Record<string, unknown>;
   if (typeof body.t !== 'string' || !STORE_KEY_RE.test(body.t)) return null;
-  if (typeof body.p !== 'string' || !UUID_RE.test(body.p)) return null;
-  return { productId: body.p.toLowerCase(), store: body.t, src: normalizeSrc(body.src), mobile: body.mob === true };
+  const noProduct = body.p === null;
+  if (!noProduct && (typeof body.p !== 'string' || !UUID_RE.test(body.p))) return null;
+  return { productId: noProduct ? null : (body.p as string).toLowerCase(), store: body.t, src: normalizeSrc(body.src), mobile: body.mob === true };
 }

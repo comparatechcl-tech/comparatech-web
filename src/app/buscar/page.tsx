@@ -9,6 +9,9 @@ import { FilterPanel } from '@/components/search/FilterPanel';
 import { formatDiscountPct } from '@/lib/format';
 import { readSearchQuery, searchHref, searchProducts } from '@/lib/search';
 import { stripDiacritics } from '@/lib/text';
+import { getListedStorePages } from '@/lib/queries/store-pages';
+import { searchStorePages } from '@/lib/store-pages';
+import { StoreCardGrid } from '@/components/product/StoreCardGrid';
 
 export const metadata: Metadata = {
   title: 'Buscar productos',
@@ -16,6 +19,9 @@ export const metadata: Metadata = {
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/** Fichas de tienda (/tiendas) que se muestran bajo los resultados. */
+const MAX_STORE_RESULTS = 12;
 
 /** Ofertas que se sugieren cuando la búsqueda no encuentra nada. */
 const FALLBACK_DEALS = 8;
@@ -44,17 +50,24 @@ export default async function BuscarPage({ searchParams }: { searchParams: Searc
     return true;
   });
 
+  // Lo que venden las tiendas oficiales y calza con la búsqueda, con los mismos
+  // filtros. Sus precios no tienen descuento: con ese filtro no se ofrecen.
+  const storeResults = (q && !minDiscount ? searchStorePages(await getListedStorePages(), q) : [])
+    .filter((p) => (!brand || stripDiacritics(p.name.toLowerCase()).includes(brand)) && (!maxPrice || p.price <= maxPrice))
+    .slice(0, MAX_STORE_RESULTS);
+
   // Sin texto, o con una búsqueda amplia, la grilla traía el catálogo entero
   // (663 tarjetas, 2,5 MB) y crecía con él. Se muestra de a tandas, igual
   // que las categorías: ?pagina= dice cuántas se ven.
   const pagina = parsePageCount(params.pagina, results.length);
   const shown = results.slice(0, pagina * CATEGORY_PAGE);
   const remaining = results.length - shown.length;
+  const found = results.length + storeResults.length;
 
   // Una búsqueda sin resultados no puede ser un callejón sin salida: quien
   // busca ya quiere comprar algo, así que se le ofrece lo mejor de hoy y el
   // camino a las categorías.
-  const noResults = q !== '' && results.length === 0;
+  const noResults = q !== '' && results.length === 0 && storeResults.length === 0;
   const [deals, categories] = noResults
     ? [(await getDeals()).slice(0, FALLBACK_DEALS), getPopulatedCategories(all)]
     : [[], []];
@@ -95,10 +108,10 @@ export default async function BuscarPage({ searchParams }: { searchParams: Searc
         <>
           {q && (
             <p className="mb-4 text-sm text-muted">
-              {results.length === 1 ? '1 resultado' : `${results.length} resultados`} para “{q}”
+              {found === 1 ? '1 resultado' : `${found} resultados`} para “{q}”
             </p>
           )}
-          <ProductGrid products={shown} placement="buscar" />
+          {(shown.length > 0 || storeResults.length === 0) && <ProductGrid products={shown} placement="buscar" />}
 
           {remaining > 0 && (
             <div className="mt-8 flex flex-col items-center gap-2">
@@ -120,6 +133,15 @@ export default async function BuscarPage({ searchParams }: { searchParams: Searc
                 Mostrando {shown.length} de {results.length}
               </p>
             </div>
+          )}
+
+          {storeResults.length > 0 && (
+            <section aria-labelledby="en-tiendas" className="mt-10">
+              <h2 id="en-tiendas" className="mb-4 font-heading text-lg font-semibold">
+                En tiendas oficiales
+              </h2>
+              <StoreCardGrid pages={storeResults} />
+            </section>
           )}
         </>
       )}

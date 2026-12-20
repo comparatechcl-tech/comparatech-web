@@ -20,6 +20,13 @@ import { IconTile, categoryIconStyle } from '@/components/brand/CategoryIcon';
 import { ListingBody, listingHref } from './ListingBody';
 import { FilterLinks } from './FilterLinks';
 import { filterChips, filterPath, filtersOfType } from '@/lib/listing-filters';
+import Link from 'next/link';
+import { getListedStorePages } from '@/lib/queries/store-pages';
+import { pagesForCategory } from '@/lib/store-pages';
+import { StoreCardGrid } from '@/components/product/StoreCardGrid';
+
+/** Cuántas fichas de tienda se muestran al final de una categoría. */
+const STORE_CARDS = 8;
 
 type Params = Promise<{ categoria: string }>;
 type SearchParams = Promise<{
@@ -99,6 +106,7 @@ export default async function CategoriaPage({
   const pagina = parsePageCount(query.pagina, listed.length);
   const shown = listed.slice(0, pagina * CATEGORY_PAGE);
   const path = `/categoria/${categoria}`;
+  const storePages = pagesForCategory(await getListedStorePages(), categoria, STORE_CARDS);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
@@ -133,6 +141,20 @@ export default async function CategoriaPage({
         total={listed.length}
         moreHref={listingHref(path, orden, pagina + 1)}
       />
+
+      {storePages.length > 0 && (
+        <section aria-labelledby="en-tiendas" className="mt-12">
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="en-tiendas" className="font-heading text-lg font-semibold">
+              {info.name} en tiendas oficiales
+            </h2>
+            <Link href="/tiendas" prefetch={false} className="text-sm font-medium text-accent hover:underline">
+              Ver todas
+            </Link>
+          </div>
+          <StoreCardGrid pages={storePages} />
+        </section>
+      )}
     </div>
   );
 }

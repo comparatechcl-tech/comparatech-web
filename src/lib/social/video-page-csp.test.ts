@@ -28,10 +28,10 @@ const SUPABASE = 'https://abcd1234.supabase.co';
 /** Lo único del proyecto de Supabase que el navegador puede pedir: la carpeta pública del bucket de videos. */
 const FOLDER = `${SUPABASE}/storage/v1/object/public/reels/`;
 
-/** La política de siempre, tal como estaba antes de los videos. */
+/** La política de siempre, tal como estaba antes de los videos (más las fotos de las fichas de tienda, 20-12-2026). */
 const BEFORE =
   "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
-  "img-src 'self' data: https://*.mlstatic.com; font-src 'self'; connect-src 'self'; " +
+  "img-src 'self' data: https://*.mlstatic.com https://images.samsung.com https://i02.appmifile.com https://i05.appmifile.com; font-src 'self'; connect-src 'self'; " +
   "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 
 async function policy(env: { supabase?: string; node?: string; vercel?: string } = {}): Promise<string | null> {
@@ -77,7 +77,7 @@ describe('CSP: los videos del Storage de Supabase', () => {
   it('con el proyecto de Supabase definido, la carpeta del bucket entra en imágenes, video y descargas', async () => {
     const d = directives(await policy({ supabase: SUPABASE }));
     // La portada.
-    expect(d['img-src']).toBe(`'self' data: https://*.mlstatic.com ${FOLDER}`);
+    expect(d['img-src']).toBe(`'self' data: https://*.mlstatic.com https://images.samsung.com https://i02.appmifile.com https://i05.appmifile.com ${FOLDER}`);
     // El reproductor.
     expect(d['media-src']).toBe(`'self' ${FOLDER}`);
     // Bajar el archivo para compartirlo o guardarlo.
@@ -182,7 +182,7 @@ describe('CSP: los videos del Storage de Supabase', () => {
 
   it('en los deploys de Preview conserva lo de la barra de Vercel junto a la carpeta', async () => {
     const d = directives(await policy({ supabase: SUPABASE, vercel: 'preview' }));
-    expect(d['img-src']).toBe(`'self' data: https://*.mlstatic.com ${FOLDER} https://vercel.live https://vercel.com blob:`);
+    expect(d['img-src']).toBe(`'self' data: https://*.mlstatic.com https://images.samsung.com https://i02.appmifile.com https://i05.appmifile.com ${FOLDER} https://vercel.live https://vercel.com blob:`);
     expect(d['connect-src']).toBe(`'self' ${FOLDER} https://vercel.live wss://ws-us3.pusher.com`);
     expect(d['media-src']).toBe(`'self' ${FOLDER}`);
     expect(d['frame-src']).toBe('https://vercel.live');
