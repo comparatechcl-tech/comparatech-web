@@ -6,6 +6,7 @@
  *   node scripts/reels/generar.mjs          → los sugeridos de ahora (4)
  *   node scripts/reels/generar.mjs --n 2    → otra cantidad (1 a 6)
  *   node scripts/reels/generar.mjs --seco   → pide el plan y dice qué haría, sin armar ni subir
+ *   node scripts/reels/generar.mjs --tiendas → los de productos de Samsung y Xiaomi (/admin/videos/tiendas)
  *
  * El sitio decide qué productos van (GET /api/social/videos/plan) y entrega, por cada uno, sus datos, la
  * foto y las direcciones firmadas para subir el video, su portada y su copia sin música. Este proceso baja la
@@ -61,6 +62,8 @@ import {
  */
 export const PRODUCTION = 'https://www.comparatech.cl';
 const PLAN_PATH = '/api/social/videos/plan';
+/** Los videos de tiendas: mismo formato de plan, con productos del catálogo de cada tienda. */
+const STORES_PLAN_PATH = '/api/social/videos/tiendas';
 /** Volumen de la canción de fondo (0 a 1): el video no tiene voz, pero tampoco tiene que reventar los oídos. */
 const MUSIC_VOLUME = 0.9;
 /** Una canción de más de esto no es una pista de fondo de 10 segundos. */
@@ -73,7 +76,7 @@ const PLAN_ATTEMPTS = 3;
 /** Las respuestas con que un servidor manda a otra dirección. */
 const REDIRECTS = [301, 302, 303, 307, 308];
 const HIDDEN = '[oculto]';
-const USAGE = 'Uso: node scripts/reels/generar.mjs [--n 4] [--seco] [--sitio http://localhost:3000]';
+const USAGE = 'Uso: node scripts/reels/generar.mjs [--n 4] [--seco] [--tiendas] [--sitio http://localhost:3000]';
 
 const comma = (n, digits = 1) => n.toFixed(digits).replace('.', ',');
 const megabytes = (bytes) => `${comma(bytes / 1048576)} MB`;
@@ -82,7 +85,7 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` 
 
 /** Lee la línea de comando. Una opción que no se conoce es un error: mejor avisar que ignorarla. */
 export function parseArgs(argv) {
-  const options = { count: DEFAULT_COUNT, dry: false, site: null };
+  const options = { count: DEFAULT_COUNT, dry: false, site: null, stores: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const eq = arg.indexOf('=');
@@ -98,6 +101,8 @@ export function parseArgs(argv) {
     };
     if (key === '--seco' && eq < 0) {
       options.dry = true;
+    } else if (key === '--tiendas' && eq < 0) {
+      options.stores = true;
     } else if (key === '--n') {
       const raw = value();
       const count = Number(raw);
@@ -204,12 +209,12 @@ function redirectProblem(origin, res) {
  * Pide el plan al sitio. Reintenta solo ante caídas de red o de pasarela; un 500 es el sitio diciendo que algo
  * salió mal, y una redirección no se arregla insistiendo.
  */
-async function requestPlan({ origin, secret, count, fetchFn, retryDelayMs }) {
+async function requestPlan({ origin, secret, count, stores, fetchFn, retryDelayMs }) {
   for (let attempt = 1; ; attempt++) {
     const last = attempt >= PLAN_ATTEMPTS;
     let res;
     try {
-      res = await fetchFn(`${origin}${PLAN_PATH}?n=${count}`, {
+      res = await fetchFn(`${origin}${stores ? STORES_PLAN_PATH : PLAN_PATH}?n=${count}`, {
         headers: { Authorization: `Bearer ${secret}` },
         // Las redirecciones no se siguen (el secreto va solo a la dirección pedida), pero tampoco se tratan
         // como una caída: con 'manual' llega la respuesta y se puede decir a dónde manda el sitio.
@@ -254,9 +259,9 @@ function imageKind(bytes) {
   return null;
 }
 
-/** Baja la foto del producto a `dir`. Solo de Mercado Libre, hasta 8 MB, y tiene que ser una imagen. */
-async function downloadPhoto(fetchFn, url, dir) {
-  const urlProblem = photoUrlProblem(url);
+/** Baja la foto del producto a `dir`. Solo de Mercado Libre (o de las tiendas, con `stores`), hasta 8 MB, y tiene que ser una imagen. */
+async function downloadPhoto(fetchFn, url, dir, stores) {
+  const urlProblem = photoUrlProblem(url, { stores });
   if (urlProblem) throw new Error(`la foto ${urlProblem}`);
   let res;
   try {
@@ -441,7 +446,7 @@ async function makeOne(ctx, item, silentUrl) {
   const dir = await mkdtemp(path.join(ctx.tmpRoot, 'comparatech-reel-'));
   openDirs.add(dir);
   try {
-    const photo = await downloadPhoto(ctx.fetchFn, item.foto, dir);
+    const photo = await downloadPhoto(ctx.fetchFn, item.foto, dir, ctx.stores);
     const music = await downloadMusic(ctx, item, dir);
     const product = resolverProducto(reelInput(item), { foto: photo, quien: 'producto' });
     const video = path.join(dir, 'reel.mp4');
@@ -480,6 +485,7 @@ async function makeOne(ctx, item, silentUrl) {
  *   secret?: string,
  *   count?: number,
  *   dry?: boolean,
+ *   stores?: boolean,
  *   fetch?: typeof globalThis.fetch,
  *   log?: (line: string) => void,
  *   render?: (job: { product: any, template: string, video: string, cover: string }) => Promise<{ bytes: number, lowered?: boolean, notes?: string[] }>,
@@ -493,6 +499,7 @@ export async function generate({
   secret,
   count = DEFAULT_COUNT,
   dry = false,
+  stores = false,
   fetch: fetchFn = globalThis.fetch,
   log = console.log,
   render = renderReel,
@@ -512,7 +519,7 @@ export async function generate({
 
   let plan;
   try {
-    plan = readPlan(await requestPlan({ origin, secret, count, fetchFn, retryDelayMs }));
+    plan = readPlan(await requestPlan({ origin, secret, count, stores, fetchFn, retryDelayMs }));
   } catch (err) {
     say(`No se pudo pedir el plan de videos: ${oneLine(reason(err), 2000)}`);
     return totals;
@@ -536,12 +543,12 @@ export async function generate({
   // Nunca más de los que se pueden pedir, mande lo que mande el sitio: armar cada uno ocupa el equipo un buen rato.
   const items = plan.items.slice(0, MAX_COUNT);
   const total = items.length;
-  say(`Videos del día${plan.date ? ` ${plan.date}` : ''}: el sitio sugiere ${total}.${dry ? ' En seco: no se arma ni se sube nada.' : ''}`);
+  say(`${stores ? 'Videos de tiendas' : 'Videos del día'}${plan.date ? ` ${plan.date}` : ''}: el sitio sugiere ${total}.${dry ? ' En seco: no se arma ni se sube nada.' : ''}`);
   if (origin !== PRODUCTION) say(`Aviso: el plan se pidió a un servidor local (${origin}), no al sitio publicado.`);
   if (plan.deleted) say(`El sitio borró ${plan.deleted} ${plan.deleted === 1 ? 'archivo' : 'archivos'} de días anteriores.`);
   if (plan.unreadHistory) say(`Aviso: ${plan.unreadHistory} ${plan.unreadHistory === 1 ? 'producto quedó' : 'productos quedaron'} fuera porque no se pudo leer su historial de precios.`);
 
-  const ctx = { fetchFn, render, mute, tmpRoot, allowLocal: origin !== PRODUCTION };
+  const ctx = { fetchFn, render, mute, tmpRoot, stores, allowLocal: origin !== PRODUCTION };
   for (let i = 0; i < total; i++) {
     const item = items[i];
     const name = oneLine(item?.nombre_corto || item?.nombre || 'producto sin nombre', 70);
@@ -566,7 +573,7 @@ export async function generate({
       fail(`este proceso no tiene la plantilla "${item.plantilla}"`);
       continue;
     }
-    const photoProblem = photoUrlProblem(item.foto);
+    const photoProblem = photoUrlProblem(item.foto, { stores });
     const uploadProblem =
       uploadUrlProblem(item.subir?.portada, `${item.archivo}.jpg`, { allowLocal: origin !== PRODUCTION }) ??
       uploadUrlProblem(item.subir?.video, `${item.archivo}.mp4`, { allowLocal: origin !== PRODUCTION });

@@ -126,11 +126,18 @@ export function planItemProblem(item) {
 }
 
 /**
+ * Los servidores de fotos de Samsung y Xiaomi, para los videos de tiendas. Los mismos de STORE_PHOTO_HOSTS en
+ * src/lib/social/store-catalog.ts (un test los compara).
+ */
+export const STORE_PHOTO_HOSTS = ['images.samsung.com', 'i02.appmifile.com', 'i05.appmifile.com'];
+
+/**
  * ¿Se puede bajar la foto de esta dirección? Solo por https y solo de los servidores de imágenes de Mercado
  * Libre (mlstatic.com y sus subdominios). Así, aunque el plan viniera alterado, este proceso no baja nada de
- * otra parte. Devuelve null si está bien, o el motivo.
+ * otra parte. Con `stores` (los videos de tiendas), solo de los servidores de cada marca. Devuelve null si está
+ * bien, o el motivo.
  */
-export function photoUrlProblem(value) {
+export function photoUrlProblem(value, { stores = false } = {}) {
   let url;
   try {
     url = new URL(String(value));
@@ -140,6 +147,7 @@ export function photoUrlProblem(value) {
   if (url.protocol !== 'https:') return 'no viene por https';
   if (url.username || url.password || url.port) return 'trae una dirección que no es la de una foto de Mercado Libre';
   const host = url.hostname.toLowerCase();
+  if (stores) return STORE_PHOTO_HOSTS.includes(host) ? null : 'no es de una de las tiendas';
   if (host !== 'mlstatic.com' && !host.endsWith('.mlstatic.com')) return 'no es de Mercado Libre (mlstatic.com)';
   return null;
 }
@@ -218,5 +226,6 @@ export function reelInput(item) {
     envio_gratis: item.envio_gratis === true,
     full: item.full === true,
     ...(item.tienda ? { tienda: item.tienda } : {}),
+    ...(item.en_sitio === true ? { en_sitio: true } : {}),
   };
 }

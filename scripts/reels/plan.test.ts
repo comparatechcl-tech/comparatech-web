@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { resolverProducto } from './datos.mjs';
-import { noCommands, oneLine, photoUrlProblem, planItemProblem, readPlan, reelInput, uploadUrlProblem } from './plan.mjs';
+import { STORE_PHOTO_HOSTS as SITE_STORE_PHOTO_HOSTS } from '@/lib/social/store-catalog';
+import { STORE_PHOTO_HOSTS, noCommands, oneLine, photoUrlProblem, planItemProblem, readPlan, reelInput, uploadUrlProblem } from './plan.mjs';
 import { cargarPlantilla, existePlantilla, nombresDePlantillas } from './plantillas/index.mjs';
 import { VIDEO_LOOK_VERSION, fileName, offerFingerprint, sampleItems } from './pruebas/sitio-de-mentira.mjs';
 
@@ -133,6 +134,23 @@ describe('el sitio de mentira', () => {
     expect(offerFingerprint({ ...phone, precio: 1, motivo: 'otro', puntos: 1, precio_revisado: '2026-10-14T00:00:00Z', foto: 'https://http2.mlstatic.com/otra.jpg' })).toBe(base);
     // Sin marca o sin precio_lista, el valor es null (como lo entrega el plan), no un campo que falta.
     expect(offerFingerprint({ ...phone, marca: undefined })).toBe(offerFingerprint({ ...phone, marca: null }));
+  });
+});
+
+describe('los videos de tiendas', () => {
+  it('bajan fotos solo de los mismos servidores que el sitio acepta, y solo si se piden', () => {
+    expect(STORE_PHOTO_HOSTS).toEqual(SITE_STORE_PHOTO_HOSTS);
+    for (const host of STORE_PHOTO_HOSTS) {
+      expect(photoUrlProblem(`https://${host}/a.png`, { stores: true })).toBeNull();
+      expect(photoUrlProblem(`https://${host}/a.png`)).not.toBeNull();
+    }
+    expect(photoUrlProblem('https://http2.mlstatic.com/a.jpg', { stores: true })).not.toBeNull();
+    expect(photoUrlProblem('https://images.samsung.com.evil.cl/a.png', { stores: true })).not.toBeNull();
+    expect(photoUrlProblem('http://images.samsung.com/a.png', { stores: true })).not.toBeNull();
+  });
+  it('mandan a buscarlo en el sitio solo con un sí explícito', () => {
+    expect(reelInput({ en_sitio: true })).toHaveProperty('en_sitio', true);
+    expect(reelInput({ en_sitio: 'si' })).not.toHaveProperty('en_sitio');
   });
 });
 

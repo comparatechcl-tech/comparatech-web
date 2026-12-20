@@ -355,7 +355,8 @@ async function armarCierre(producto, cta, dicho, gorro = null) {
   dicho.push(llamada.filas.join(' '));
   Z.llamadaCortada = llamada.filas.join(' ') !== cta ? llamada.filas.join(' ') : null;
   Z.pie = [];
-  const notas = ['Link de compra en el perfil'];
+  // Los videos de tiendas: el link del perfil no lleva a esos productos, pero el buscador del sitio sí los encuentra.
+  const notas = [producto.enSitio ? 'Búscalo en comparatech.cl' : 'Link de compra en el perfil'];
   if (producto.revisado) notas.push(`Precio revisado ${producto.revisado.fecha} ${producto.revisado.hora}`);
   for (const nota of notas) Z.pie.push(await capas.renglon(nota, { tam: 34, alto: 44, peso: 400, color: COLOR.nota, anchoMax: ancho }));
   // El bloque entero va centrado en la zona que las apps dejan libre. navidad: entre ComparaTech y la llamada va

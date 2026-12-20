@@ -157,6 +157,8 @@ export function resolverProducto(p, { foto, quien = 'producto', sinFoto = null }
     full,
     // De qué tienda es el precio cuando no es de Mercado Libre: la letra chica dice "Precio en Paris".
     ...(tiendaDelPrecio(p.tienda) ? { tienda: tiendaDelPrecio(p.tienda) } : {}),
+    // Los videos de tiendas: el cierre manda a buscarlo en el sitio y no al link del perfil.
+    ...(p.en_sitio === true ? { enSitio: true } : {}),
     foto,
     avisos,
   };

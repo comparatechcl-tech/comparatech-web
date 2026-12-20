@@ -30,6 +30,8 @@ export interface BuildRequest {
 
 /** El nombre de la pasada en la bitácora de los crons (cron_runs). */
 export const VIDEOS_JOB = 'videos';
+/** Lo mismo para los videos de tiendas: cuenta aparte, para no gastar los pedidos de los del día. */
+export const STORE_VIDEOS_JOB = 'videos_tiendas';
 
 /** La pasada corre cada media hora: si la última tiene más que esto, no está corriendo. */
 const ACTIVE_WINDOW_MS = 45 * 60_000;

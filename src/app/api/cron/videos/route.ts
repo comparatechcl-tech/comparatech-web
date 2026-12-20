@@ -3,7 +3,8 @@ import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { isCronAuthorized } from '@/lib/cron-auth';
 import { startCronRun } from '@/lib/cron-runs';
 import { isProductionRuntime } from '@/lib/runtime-env';
-import { MAX_REQUESTS, VIDEOS_JOB, recentBuildRequests, requestVideoBuild } from '@/lib/video-build';
+import { pendingStoreVideos } from '@/lib/social/store-videos';
+import { MAX_REQUESTS, STORE_VIDEOS_JOB, VIDEOS_JOB, recentBuildRequests, requestVideoBuild } from '@/lib/video-build';
 import { dispatchVideoBuild, videoDispatchToken } from '@/lib/video-dispatch';
 
 /**
@@ -15,6 +16,10 @@ import { dispatchVideoBuild, videoDispatchToken } from '@/lib/video-dispatch';
  * La llama pg_cron de Supabase cada media hora (migración 0023). Sin videos
  * por armar no le pide nada a GitHub.
  *
+ * Si no falta ninguno de los del día, mira los de tiendas (Samsung y Xiaomi,
+ * lib/social/store-videos) y los pide a lo más una vez cada 3 horas. Cuando
+ * sí faltan del día no hace falta: la misma pasada de GitHub arma los dos.
+ *
  * Solo pide en el sitio publicado (isProductionRuntime) y con la llave
  * GITHUB_VIDEOS_TOKEN puesta. En cualquier otro lado responde cuántos videos
  * habría por armar, sin pedir nada.
@@ -22,6 +27,20 @@ import { dispatchVideoBuild, videoDispatchToken } from '@/lib/video-dispatch';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
+
+/** Pide los videos de tiendas que falten. Nunca lanza: si algo falla, los del día siguen igual. */
+async function requestStoreVideos(admin: NonNullable<ReturnType<typeof getSupabaseAdmin>>, now: Date): Promise<void> {
+  try {
+    if ((await recentBuildRequests(admin, now, STORE_VIDEOS_JOB)) > 0) return;
+    const missing = await pendingStoreVideos(admin, now);
+    if (missing === 0) return;
+    const run = await startCronRun(admin, STORE_VIDEOS_JOB);
+    const result = await dispatchVideoBuild();
+    await run.finish(result.ok, { pedido: result.ok, intento: true, porArmar: missing }, result.ok ? undefined : result.detail);
+  } catch (err) {
+    console.warn('[videos de tiendas] no se pudieron pedir:', err instanceof Error ? err.message : String(err));
+  }
+}
 
 export async function GET(req: NextRequest) {
   if (!isCronAuthorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -61,6 +80,7 @@ export async function GET(req: NextRequest) {
     }
     const result = await requestVideoBuild(admin, now, { write: true });
     await run.finish(result.ok, result, result.ok ? undefined : result.detalle);
+    if (result.motivo === 'nada_por_armar') await requestStoreVideos(admin, now);
     return NextResponse.json(result, { status: result.ok ? 200 : 502 });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

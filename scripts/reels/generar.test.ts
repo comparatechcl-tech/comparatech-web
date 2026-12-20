@@ -127,12 +127,14 @@ function runCli(args: string[], { script = 'scripts/reels/generar.mjs', env = {}
 
 describe('parseArgs', () => {
   it('sin opciones pide 4 videos al sitio publicado', () => {
-    expect(parseArgs([])).toEqual({ count: 4, dry: false, site: null });
+    expect(parseArgs([])).toEqual({ count: 4, dry: false, site: null, stores: false });
   });
 
   it('lee --n, --seco y --sitio', () => {
-    expect(parseArgs(['--n', '2', '--seco', '--sitio', 'http://localhost:3000'])).toEqual({ count: 2, dry: true, site: 'http://localhost:3000' });
+    expect(parseArgs(['--n', '2', '--seco', '--sitio', 'http://localhost:3000'])).toEqual({ count: 2, dry: true, site: 'http://localhost:3000', stores: false });
     expect(parseArgs(['--n=6'])).toMatchObject({ count: 6 });
+    // Los videos de tiendas se piden aparte: sin la opción, el plan es el de siempre.
+    expect(parseArgs(['--tiendas', '--n', '6'])).toMatchObject({ count: 6, stores: true });
   });
 
   it('una opción que no conoce, o un valor fuera de rango, es un error', () => {

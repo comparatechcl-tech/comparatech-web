@@ -83,6 +83,18 @@ export default async function VideosPage() {
         <NextPass renderedAt={now.getTime()} auto={autoBuild} />
       </p>
 
+      <Link
+        href="/admin/videos/tiendas"
+        className="mt-4 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-fg transition hover:border-accent/50"
+      >
+        <span>
+          <strong>Videos de tiendas:</strong> productos de Samsung y Xiaomi con su precio y tu link de afiliado, para subir a mano.
+        </span>
+        <span aria-hidden className="text-accent">
+          →
+        </span>
+      </Link>
+
       {/*
         Un video ya subido no se corrige: si el precio cambió después de
         marcarlo, lo que está en las redes dice otro precio. Arriba y en rojo,

@@ -12,6 +12,7 @@ import { socialProductName } from '@/lib/content/social-name';
 import { SITE_URL } from '@/lib/site';
 import { addInterestSignals, countUnreadHistory, readInterestEvidence, readSocialEvidence } from '@/lib/social/drops';
 import { interestScore, type InterestEvidence } from '@/lib/social/interest';
+import { isStoreVideoId } from '@/lib/social/store-video-id';
 import { mlCheckUrl, postedPriceShift } from '@/lib/social/live-price';
 import { priceOnlyKnown, priceSourceOf, priceStoreOf, type KnownPriceSource } from '@/lib/price-freshness';
 import { applyStorePrices, socialCommission, storeLinkOf, storeNameOf } from '@/lib/social/store-prices';
@@ -115,7 +116,7 @@ export const VIDEO_TEMPLATES = ['impacto', 'navidad'] as const;
 export const VIDEO_TEMPLATE_WEIGHTS: Readonly<Record<string, number>> = { impacto: 1, navidad: 1 };
 
 /** ¿Es una plantilla que el generador arma hoy? Un video de una que se retiró ya no es el que saldría ahora. */
-function isCurrentTemplate(template: string): boolean {
+export function isCurrentTemplate(template: string): boolean {
   return (VIDEO_TEMPLATES as readonly string[]).includes(template);
 }
 
@@ -447,7 +448,7 @@ export interface StoredVideo extends VideoObject {
  * se cuenta aparte, ni como video ni como viejo. Una copia sin su video (se
  * cortó la subida del .mp4) no se muestra; se borra con su carpeta.
  */
-async function listVideoFolder(admin: SupabaseClient, date: string): Promise<StoredVideo[]> {
+async function listVideoFolder(admin: SupabaseClient, date: string, ofStores = false): Promise<StoredVideo[]> {
   const { data, error } = await admin.storage
     .from(VIDEO_BUCKET)
     .list(date, { limit: FOLDER_LIST_MAX, sortBy: { column: 'name', order: 'asc' } });
@@ -469,9 +470,15 @@ async function listVideoFolder(admin: SupabaseClient, date: string): Promise<Sto
   const videos: StoredVideo[] = [];
   for (const [file, renderedAt] of uploaded) {
     const parsed = covers.has(file) ? parseVideoObjectName(file) : null;
-    if (parsed) videos.push({ ...parsed, file, renderedAt, silent: silent.has(file) });
+    // Los videos de tiendas comparten carpeta y no se mezclan con los del sitio (lib/social/store-videos).
+    if (parsed && isStoreVideoId(parsed.productId) === ofStores) videos.push({ ...parsed, file, renderedAt, silent: silent.has(file) });
   }
   return videos;
+}
+
+/** Los videos de tiendas de un día (lib/social/store-videos). [] si el almacén todavía no existe. */
+export async function listStoreVideos(admin: SupabaseClient, date: string): Promise<StoredVideo[]> {
+  return listVideoFolder(admin, date, true);
 }
 
 /** Las direcciones firmadas de un video: el MP4 con música, su portada y su copia sin música. */

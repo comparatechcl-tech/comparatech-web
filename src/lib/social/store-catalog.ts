@@ -16,7 +16,7 @@ import type { FeedProduct } from '@/lib/awin-feed';
 import { colorlessName } from '@/lib/store-match';
 import { getStore, storeOutboundUrl, storeProductUrl } from '@/lib/stores';
 import { STORE_COMMISSION } from '@/lib/social/store-prices';
-import { STORY_NETWORKS, isStoryNetwork, type StoryNetwork } from '@/lib/social/story-networks';
+import { isStoryNetwork, type StoryNetwork } from '@/lib/social/story-networks';
 
 /** Las tiendas con catálogo en Awin que tienen historias. */
 export const CATALOG_STORES = ['samsung', 'xiaomi'] as const;
@@ -242,21 +242,22 @@ export interface CatalogPick {
 export function selectCatalogStories(
   feeds: readonly CatalogFeed[],
   marked: ReadonlySet<string>,
-  opts: { max?: number; perKind?: number } = {}
+  opts: { max?: number; perKind?: number; modelKey?: (item: FeedProduct) => string } = {}
 ): CatalogPick[] {
   const max = opts.max ?? CATALOG_RULES.max;
   const perKind = opts.perKind ?? CATALOG_RULES.perKind;
+  const modelKey = opts.modelKey ?? catalogModelKey;
 
   const queues: CatalogPick[][] = [];
   for (const feed of feeds) {
     // Los modelos ya subidos, aunque lo subido haya sido otro color o ya no esté a la venta.
     const markedModels = new Set(
-      feed.products.filter((p) => marked.has(catalogTarget(p.store, p.merchantId))).map(catalogModelKey)
+      feed.products.filter((p) => marked.has(catalogTarget(p.store, p.merchantId))).map(modelKey)
     );
     const byModel = new Map<string, FeedProduct>();
     for (const item of feed.products) {
       if (item.store !== feed.store || !isCatalogCandidate(item)) continue;
-      const model = catalogModelKey(item);
+      const model = modelKey(item);
       if (markedModels.has(model)) continue;
       const seen = byModel.get(model);
       if (!seen || item.price < seen.price) byModel.set(model, item);
@@ -302,6 +303,8 @@ export function selectCatalogStories(
 
 /** La acción con que se anotan las marcas en admin_audit_log. */
 export const CATALOG_MARK_ACTION = 'historia_tienda';
+/** Lo mismo para los videos de tiendas (lib/social/store-videos). */
+export const CATALOG_VIDEO_MARK_ACTION = 'video_tienda';
 
 /** Una fila del registro de actividad con una marca. */
 export interface CatalogMarkRow {
@@ -316,8 +319,8 @@ export interface CatalogMark {
 }
 
 /** Lo vigente de un producto: en qué redes está marcado, y el nombre con que se anotó. */
-export interface CatalogMarks {
-  networks: Partial<Record<StoryNetwork, CatalogMark>>;
+export interface CatalogMarks<N extends string = StoryNetwork> {
+  networks: Partial<Record<N, CatalogMark>>;
   name: string | null;
 }
 
@@ -325,13 +328,21 @@ export interface CatalogMarks {
  * Lo vigente de cada producto según el registro: por red, manda la última
  * fila ('subida' o 'deshecha'). Lo que no se entiende se salta. Puro.
  */
-export function foldCatalogMarks(rows: readonly CatalogMarkRow[]): Map<string, CatalogMarks> {
+export function foldCatalogMarks(rows: readonly CatalogMarkRow[]): Map<string, CatalogMarks>;
+export function foldCatalogMarks<N extends string>(
+  rows: readonly CatalogMarkRow[],
+  isNetwork: (value: unknown) => value is N
+): Map<string, CatalogMarks<N>>;
+export function foldCatalogMarks(
+  rows: readonly CatalogMarkRow[],
+  isNetwork: (value: unknown) => value is string = isStoryNetwork
+): Map<string, CatalogMarks<string>> {
   const sorted = [...rows].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
-  const out = new Map<string, CatalogMarks>();
+  const out = new Map<string, CatalogMarks<string>>();
   for (const row of sorted) {
     if (!parseCatalogTarget(row.target)) continue;
     const after = (row.after ?? {}) as { red?: unknown; estado?: unknown; precio?: unknown; nombre?: unknown };
-    if (!isStoryNetwork(after.red)) continue;
+    if (!isNetwork(after.red)) continue;
     const target = row.target as string;
     const entry = out.get(target) ?? { networks: {}, name: null };
     if (typeof after.nombre === 'string' && after.nombre) entry.name = after.nombre;
@@ -342,6 +353,6 @@ export function foldCatalogMarks(rows: readonly CatalogMarkRow[]): Map<string, C
     }
     out.set(target, entry);
   }
-  for (const [target, entry] of out) if (!STORY_NETWORKS.some((n) => entry.networks[n])) out.delete(target);
+  for (const [target, entry] of out) if (Object.keys(entry.networks).length === 0) out.delete(target);
   return out;
 }

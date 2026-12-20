@@ -112,6 +112,21 @@ jobs:
           # falló; lo que sí se armó ya quedó subido.
           node scripts/reels/generar.mjs "${args[@]}"
 
+      # Los videos de productos de Samsung y Xiaomi (/admin/videos/tiendas): se
+      # suben a mano. Van después de los del día y, si fallan, no los tocan.
+      - name: Armar los videos de tiendas
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          DRY: ${{ inputs.seco }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then exit 0; fi
+          args=(--tiendas --n 6)
+          if [ "$DRY" = "true" ]; then args+=(--seco); fi
+          node scripts/reels/generar.mjs "${args[@]}"
+
       # El video con música de la historia automática (12:40 de Chile). Si falla
       # no pasa nada grave: a esa hora sale la imagen, y los reels no se tocan.
       - name: Armar la historia del día con música
