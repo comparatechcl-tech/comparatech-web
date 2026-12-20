@@ -8,6 +8,10 @@ import { STORY_ACTOR, runMetaStory } from '@/lib/social/meta-story';
 import { pieceKey } from '@/lib/social/piece-url';
 import { readStoryPicks } from '@/lib/social/stories';
 import { findStoryVideo } from '@/lib/social/story-video';
+import { MAX_REQUESTS, recentBuildRequests } from '@/lib/video-build';
+import { dispatchVideoBuild, videoDispatchToken } from '@/lib/video-dispatch';
+
+const JOB = 'historia-diaria';
 
 /**
  * La historia automática de Instagram (lib/social/meta-story). La llama
@@ -15,6 +19,10 @@ import { findStoryVideo } from '@/lib/social/story-video';
  * 30-11-2026 eran dos pasadas fijas, migración 0020): la primera que
  * encuentra una oferta con precio de hace poco publica, las demás no hacen
  * nada. Una pasada de más no publica dos veces.
+ *
+ * Si falta el video con música, la pasada se lo pide a GitHub (tarda un par de
+ * minutos) y publica la siguiente. La de /api/cron/videos no sirve para esto:
+ * solo mira los reels, y la historia puede ser de otra oferta.
  *
  * Solo en el sitio publicado (isProductionRuntime): las vistas previas y el
  * PC del dueño usan la misma base y las mismas cuentas, y no deben publicar.
@@ -31,13 +39,18 @@ export async function GET(req: NextRequest) {
   const admin = getSupabaseAdmin();
   if (!admin) return NextResponse.json({ error: 'Supabase admin no configurado' }, { status: 500 });
 
-  const run = await startCronRun(admin, 'historia-diaria');
+  const run = await startCronRun(admin, JOB);
   try {
-    const summary = await runMetaStory(admin, new Date(), {
+    const now = new Date();
+    const summary = await runMetaStory(admin, now, {
       key: pieceKey(),
       readPicks: readStoryPicks,
       liveCheck: (items) => liveCheckOffers(admin, items, STORY_ACTOR),
       findVideo: (item, at) => findStoryVideo(admin, item, at),
+      requestVideo: async () => {
+        if (!videoDispatchToken() || (await recentBuildRequests(admin, now, JOB)) >= MAX_REQUESTS) return { pedido: false, intento: false };
+        return { pedido: (await dispatchVideoBuild()).ok, intento: true };
+      },
     });
     await run.finish(summary.ok, summary, summary.ok ? undefined : summary.skipped ?? summary.state?.error ?? 'no se pudo publicar');
     return NextResponse.json(summary, { status: summary.ok ? 200 : 502 });

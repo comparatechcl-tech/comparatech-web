@@ -33,9 +33,12 @@ import { STORY_NETWORKS } from './story-networks';
  * - el día se anota ANTES de publicar: si algo se corta o Meta no responde,
  *   no se vuelve a publicar. Solo se reintenta un error en que no salió nada;
  * - se puede pausar por hoy o hasta encenderla (meta_story_pause);
- * - sale en video con música si el de esa oferta, con esos mismos datos, ya
- *   está armado (lib/social/story-video, dueño 23-11-2026). Si no está o
- *   Instagram no lo acepta, sale la imagen: la historia del día no se pierde.
+ * - sale en video con música (lib/social/story-video, dueño 23-11-2026). Si
+ *   todavía no está armado, se pide y se espera a la pasada siguiente: el
+ *   20-12-2026 salió sin música porque el precio se revisó 14 minutos antes.
+ *   La imagen sin música queda para cuando ya no se puede esperar
+ *   (canWaitForVideo) o Instagram no acepta el video: la historia del día no
+ *   se pierde.
  *
  * La llama app/api/cron/historia-diaria cada media hora, de 9:00 a 21:00 de
  * Chile (migración 0024; antes dos veces al día, migración 0020): publica la
@@ -48,6 +51,11 @@ export const META_STORY_PAUSE_KEY = 'meta_story_pause';
 export const STORY_ACTOR = 'historia diaria';
 /** Cuántas ofertas se revisan en Mercado Libre, en orden, hasta dar con una igual. */
 export const STORY_CANDIDATES = 3;
+
+/** Desde esta hora de Chile ya no se espera el video: quedan pocas pasadas en el día. */
+export const VIDEO_WAIT_UNTIL_HOUR = 20;
+/** Tampoco si al precio le queda menos que esto para dejar de servir (STORY_RULES.maxPriceAgeMs): la pasada siguiente podría llegar tarde. */
+export const VIDEO_WAIT_MARGIN_MS = 3600_000;
 
 /** Cuánto hacia atrás se miran las marcas para saber si hubo una hoy: un día de Chile cabe de sobra. */
 const MARK_LOOKBACK_MS = 36 * 3600_000;
@@ -86,6 +94,10 @@ export interface StorySummary {
   /** Por qué no se publicó hoy, si no se publicó. */
   skipped?: string;
   state?: StoryState;
+  /** Se espera el video con música: se le pidió a GitHub en esta pasada. */
+  pedido?: boolean;
+  /** Se intentó pedir, lo haya aceptado o no: cuenta para el tope (recentBuildRequests). */
+  intento?: boolean;
 }
 
 export interface StoryDeps extends PublishDeps {
@@ -95,6 +107,8 @@ export interface StoryDeps extends PublishDeps {
   liveCheck(items: { productId: string; shown: ShownOffer }[]): Promise<Record<string, LiveCheck>>;
   /** La dirección pública del video con música de esta oferta, o null si no está armado. */
   findVideo?(item: StoryItem, at: Date): Promise<string | null>;
+  /** Pide que se arme el video que falta. No publica nada. */
+  requestVideo?(): Promise<{ pedido: boolean; intento: boolean }>;
   siteUrl?: string;
   now?: () => number;
 }
@@ -119,6 +133,13 @@ export function storyCandidates(items: StoryItem[]): StoryItem[] {
   return items
     .filter((item) => (item.warning === null || (item.handChecked === true && item.priceSource !== 'tienda')) && item.price > 0)
     .slice(0, STORY_CANDIDATES);
+}
+
+/** ¿Alcanza a esperar el video con música sin que se pierda la historia del día? Pura. */
+export function canWaitForVideo(item: Pick<StoryItem, 'checkedAt'>, at: Date): boolean {
+  if (chileHour(at) >= VIDEO_WAIT_UNTIL_HOUR) return false;
+  const checked = item.checkedAt ? Date.parse(item.checkedAt) : NaN;
+  return Number.isFinite(checked) && at.getTime() - checked < STORY_RULES.maxPriceAgeMs - VIDEO_WAIT_MARGIN_MS;
 }
 
 /** Lo que la imagen muestra de la oferta: con esto se compara en Mercado Libre. */
@@ -221,13 +242,37 @@ export async function runMetaStory(admin: SupabaseClient, at: Date, deps: StoryD
   if (candidates.length === 0) return { ok: true, skipped: 'No hay una oferta sin avisos para la historia de hoy.' };
   const checks = await deps.liveCheck(candidates.map((item) => ({ productId: item.id, shown: shownOf(item) })));
   // Confirmado en Mercado Libre, o revisado por el dueño (o del canal) hace poco: ver passesPublishCheck.
-  const item = candidates.find((c) => passesPublishCheck(c, checks[c.id], now(), STORY_RULES.maxPriceAgeMs));
+  const passing = candidates.filter((c) => passesPublishCheck(c, checks[c.id], now(), STORY_RULES.maxPriceAgeMs));
+  let item = passing[0];
   if (!item) {
     return {
       ok: true,
       skipped: 'Ninguna oferta pasó la revisión del precio (ni confirmada en Mercado Libre ni revisada a mano en las últimas horas).',
     };
   }
+
+  // La primera que ya tiene su video con música; si ninguna lo tiene, se pide y se espera.
+  let videoUrl: string | null = null;
+  let musicProblem: string | undefined;
+  if (deps.findVideo) {
+    for (const candidate of passing) {
+      try {
+        videoUrl = await deps.findVideo(candidate, at);
+      } catch (err) {
+        musicProblem ??= redactTokens(err instanceof Error ? err.message : String(err)).slice(0, 200);
+      }
+      if (videoUrl) {
+        item = candidate;
+        break;
+      }
+    }
+    if (videoUrl) musicProblem = undefined;
+    else if (passing.some((c) => canWaitForVideo(c, at))) {
+      const asked = deps.requestVideo ? await deps.requestVideo() : { pedido: false, intento: false };
+      return { ok: true, skipped: 'Se espera el video con música: sale en una de las próximas pasadas.', ...asked };
+    } else musicProblem ??= 'El video de hoy no estaba armado.';
+  }
+
   const path = profileStoryPath(item, deps.key, at);
   if (!path) return { ok: false, skipped: 'No se pudo firmar la imagen.' };
 
@@ -246,12 +291,9 @@ export async function runMetaStory(admin: SupabaseClient, at: Date, deps: StoryD
     const base = (deps.siteUrl ?? SITE_URL).replace(/\/+$/, '');
     // Preparar el video no publica nada: si falla aquí, se sigue con la imagen.
     let container: string | null = null;
-    let musicProblem: string | undefined;
-    if (deps.findVideo) {
+    if (videoUrl) {
       try {
-        const videoUrl = await deps.findVideo(item, at);
-        if (videoUrl) container = await prepareInstagramVideoStory(connection, creds, { videoUrl }, deps);
-        else musicProblem = 'El video de hoy no estaba armado.';
+        container = await prepareInstagramVideoStory(connection, creds, { videoUrl }, deps);
       } catch (err) {
         musicProblem = redactTokens(err instanceof Error ? err.message : String(err)).slice(0, 200);
       }

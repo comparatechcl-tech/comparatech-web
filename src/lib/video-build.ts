@@ -62,13 +62,14 @@ export async function videoCronActive(admin: SupabaseClient, now: Date): Promise
  * Cuántas veces se le pidió a GitHub armar videos en las últimas horas, haya
  * aceptado o no (un pedido que falla también cuenta: si no, una llave mala
  * se reintentaría cada media hora). 0 si no se pudo contar. Nunca lanza.
+ * `job`: quién pidió (la historia automática también pide el suyo).
  */
-export async function recentBuildRequests(admin: SupabaseClient, now: Date): Promise<number> {
+export async function recentBuildRequests(admin: SupabaseClient, now: Date, job: string = VIDEOS_JOB): Promise<number> {
   try {
     const { count, error } = await admin
       .from('cron_runs')
       .select('id', { count: 'exact', head: true })
-      .eq('job', VIDEOS_JOB)
+      .eq('job', job)
       .or('summary->>pedido.eq.true,summary->>intento.eq.true')
       .gte('started_at', new Date(now.getTime() - REQUESTS_WINDOW_MS).toISOString());
     return error ? 0 : (count ?? 0);

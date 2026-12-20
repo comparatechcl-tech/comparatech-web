@@ -370,13 +370,46 @@ describe('runMetaStory', () => {
     expect(store.events).toEqual([expect.objectContaining({ after: expect.objectContaining({ con_musica: true }) })]);
   });
 
-  it('sin el video armado sale la imagen, y queda anotado por qué', async () => {
+  it('sin el video armado lo pide y espera: no publica ni anota el día (20-12-2026 salió sin música)', async () => {
     const { runMetaStory } = await import('./meta-story');
     const g = graph();
-    const summary = await runMetaStory(fakeAdmin(), AT, { ...deps(g, [item(ID_A)], { [ID_A]: same }), findVideo: async () => null });
+    const requestVideo = vi.fn(async () => ({ pedido: true, intento: true }));
+    const base = deps(g, [item(ID_A), item(ID_B)], { [ID_A]: same, [ID_B]: same });
+    const waiting = await runMetaStory(fakeAdmin(), AT, { ...base, findVideo: async () => null, requestVideo });
+    expect(waiting).toMatchObject({ ok: true, pedido: true, intento: true, skipped: expect.stringContaining('Se espera el video con música') });
+    expect(waiting.state).toBeUndefined();
+    expect(requestVideo).toHaveBeenCalledTimes(1);
+    expect(g.calls).toEqual([]);
+    expect(store.settings.meta_story).toBeUndefined();
+
+    // La pasada siguiente lo encuentra y publica, aunque sea el de la segunda oferta.
+    const next = await runMetaStory(fakeAdmin(), new Date(AT.getTime() + 30 * 60_000), {
+      ...base,
+      findVideo: async (i: StoryItem) => (i.id === ID_B ? 'https://almacen.example/reels/b.mp4' : null),
+      requestVideo,
+    });
+    expect(next).toMatchObject({ ok: true, state: { productId: ID_B, status: 'publicado', withMusic: true } });
+    expect(next.state?.musicProblem).toBeUndefined();
+    expect(requestVideo).toHaveBeenCalledTimes(1);
+    expect(published(g.calls)).toBe(1);
+  });
+
+  it('si ya no se puede esperar el video, sale la imagen y queda anotado por qué', async () => {
+    const { runMetaStory, canWaitForVideo } = await import('./meta-story');
+    const g = graph();
+    const requestVideo = vi.fn(async () => ({ pedido: true, intento: true }));
+    // Revisado 5 horas y media antes: en la pasada siguiente el precio casi no sirve.
+    const old = item(ID_A, { checkedAt: new Date(AT.getTime() - 5.5 * 3600_000).toISOString() });
+    const summary = await runMetaStory(fakeAdmin(), AT, { ...deps(g, [old], { [ID_A]: same }), findVideo: async () => null, requestVideo });
     expect(summary).toMatchObject({ ok: true, state: { status: 'publicado', withMusic: false, musicProblem: 'El video de hoy no estaba armado.' } });
     expect(g.calls.find((c) => c.path === '1784/media')?.params.image_url).toContain('/social/pieza/');
+    expect(requestVideo).not.toHaveBeenCalled();
     expect(published(g.calls)).toBe(1);
+
+    // 23:05 UTC son las 20:05 de Chile; 22:55, las 19:55.
+    expect(canWaitForVideo({ checkedAt: '2026-11-23T22:40:00Z' }, new Date('2026-11-23T23:05:00Z'))).toBe(false);
+    expect(canWaitForVideo({ checkedAt: '2026-11-23T22:40:00Z' }, new Date('2026-11-23T22:55:00Z'))).toBe(true);
+    expect(canWaitForVideo({ checkedAt: null }, AT)).toBe(false);
   });
 
   it('si Instagram rechaza el video, publica la imagen una sola vez', async () => {
