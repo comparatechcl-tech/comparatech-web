@@ -14,7 +14,10 @@
  * - las palabras de versión también (S26 no es S26 FE, Watch 5 no es Watch 5
  *   Active, Tab no es Buds);
  * - la línea de la marca también (Redmi Watch 5 no es Xiaomi Watch 5);
- * - la capacidad tiene que coincidir; si el sitio la dice y el feed no, no;
+ * - la capacidad tiene que coincidir; si el sitio la dice y el feed no, no.
+ *   Samsung no la escribe en el nombre ("Galaxy A27 5G - awesome blue") pero
+ *   sí en la dirección de la ficha ("…-5g-blue-128gb-sm-a276…"): se lee de ahí;
+ * - en Galaxy A, Redmi y POCO el 5G es otro equipo (A07 no es A07 5G);
  * - nada de packs ni accesorios cruzados (Tab + Book Cover, Carcasa para S26);
  * - el precio de la tienda tiene que estar entre la mitad y 2,5 veces el
  *   guardado (la tienda oficial suele estar bastante más cara que Mercado
@@ -40,6 +43,8 @@ const USED_RE = /\b(reacondicionad[oa]s?|refurbished|refurb|openbox|open box|caj
 const NOT_MODEL = new Set('ps3 ps4 ps5 3ds w10 w11 w11h 1080p 720p 2160p 8k 2k tws 3d usb3 rgb ddr3 ddr4 ddr5 lpddr4 lpddr5 wifi6 hdmi2'.split(' '));
 /** Las líneas donde un número solo sí dice el modelo: Watch 6, Buds 8, iPhone 18. "Switch 2" no: es consola, juegos y accesorios. */
 const NUMBER_LINE_RE = /\b(watch|buds|band|tab|pad|iphone|ipad|airpods|pixel|fit|galaxy)\b/;
+/** Modelos que son puro nombre, sin número: solo estos se enlazan sin un código. */
+const NAMED_MODEL_RE = /\b(buds core|sound outdoor|sound pocket|sound play)\b/;
 const MEASURE_RE = /^\d+(kg|k|lt|l|lts|litros|w|kw|hz|mah|mm|cm|btu|ch|v|mp|mhz|ghz|m|mts|metros|hrs|h)$/;
 
 export interface NameFeatures {
@@ -58,6 +63,10 @@ export interface NameFeatures {
   used: boolean;
   /** Si el nombre es de una línea donde un número solo dice el modelo (NUMBER_LINE_RE). */
   numberLine: boolean;
+  /** El modelo que es puro nombre (NAMED_MODEL_RE), o null. */
+  named: string | null;
+  /** El nombre dice 5G. */
+  fiveG: boolean;
   /** Un juego: su plataforma (Switch 2, PS5) no dice cuál es. */
   game: boolean;
 }
@@ -87,7 +96,12 @@ export function colorlessName(name: string): string {
 
 export function nameFeatures(name: string): NameFeatures {
   // "6GB + 128GB" es RAM + almacenamiento, no un pack.
-  const n = normalizeName(name).replace(/\b(\d+\s*(?:gb|g|tb))\s*\+\s*(?=\d+\s*(?:gb|g|tb)\b)/g, '$1 ');
+  const n = normalizeName(
+    String(name || '')
+      // La versión de Bluetooth no dice qué modelo es, y el control por voz no es un pack.
+      .replace(/\b(bluetooth|bt)\s*v?\d+([.,]\d+)?/gi, '$1')
+      .replace(/\+\s*control (por|de) voz/gi, ' '),
+  ).replace(/\b(\d+\s*(?:gb|g|tb))\s*\+\s*(?=\d+\s*(?:gb|g|tb)\b)/g, '$1 ');
   const bundle = BUNDLE_RE.test(n);
   // "6GB + 128GB", "4G RAM 128G ROM", "512 GB": la mayor de 32 o más es la capacidad.
   const sizes = Array.from(n.matchAll(/\b(\d+)\s*(gb|g|tb)\b/g)).map((m) => Number(m[1]) * (m[2] === 'tb' ? 1024 : 1));
@@ -121,7 +135,24 @@ export function nameFeatures(name: string): NameFeatures {
     }
   }
   const line = /\bredmi\b/.test(n) ? 'redmi' : /\bpoco\b/.test(n) ? 'poco' : /\bxiaomi\b/.test(n) ? 'xiaomi' : null;
-  return { codes, numbers, variants, line, storage: big[0] ?? null, colors, accessory: ACCESSORY_RE.test(n), bundle, used: USED_RE.test(n), numberLine: NUMBER_LINE_RE.test(n), game: /\b(juego|videojuego|videojuegos|game)\b/.test(n) };
+  return { codes, numbers, variants, line, storage: big[0] ?? null, colors, accessory: ACCESSORY_RE.test(n), bundle, used: USED_RE.test(n), numberLine: NUMBER_LINE_RE.test(n), named: n.match(NAMED_MODEL_RE)?.[1] ?? null, fiveG: /\b5g\b/i.test(String(name || '')), game: /\b(juego|videojuego|videojuegos|game)\b/.test(n) };
+}
+
+/** Las líneas donde el mismo número existe con y sin 5G, como equipos distintos. */
+const splitsBy5g = (f: NameFeatures) => f.line === 'redmi' || f.line === 'poco' || [...f.codes].some((c) => /^a\d\d$/.test(c));
+
+/** La capacidad que dice la dirección de una ficha ("…-blue-128gb-sm-a276…"), o null. Puro. */
+export function storageFromUrl(url: string): number | null {
+  const path = String(url || '').split(/[?#]/)[0].toLowerCase();
+  const sizes = Array.from(path.matchAll(/[-/](\d+)(gb|tb)(?=[-/]|$)/g)).map((m) => Number(m[1]) * (m[2] === 'tb' ? 1024 : 1));
+  // En un notebook vienen dos (16gb-512gb): la mayor es el almacenamiento.
+  return sizes.filter((x) => x >= 64).sort((a, b) => b - a)[0] ?? null;
+}
+
+/** Los datos de un producto del feed: los de su nombre y, si no dice la capacidad, la de su dirección. */
+export function feedFeatures(item: Pick<FeedProduct, 'name' | 'url'>): NameFeatures {
+  const features = nameFeatures(item.name);
+  return features.storage === null && !features.accessory ? { ...features, storage: storageFromUrl(item.url) } : features;
 }
 
 const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
@@ -135,10 +166,12 @@ export function sameModel(site: NameFeatures, feed: NameFeatures): boolean {
   if (site.game !== feed.game) return false;
   // Un juego se reconoce por un código propio, nunca por el número de su consola.
   if (site.game && site.codes.size === 0) return false;
-  if (site.codes.size === 0 && (site.numbers.size === 0 || !site.numberLine)) return false;
+  if (site.named !== feed.named) return false;
+  if (!site.named && site.codes.size === 0 && (site.numbers.size === 0 || !site.numberLine)) return false;
   // Códigos de dos caracteres (v2, g7) no alcanzan solos: "Blackshark V2" no es "Leviathan V2".
-  if (site.numbers.size === 0 && [...site.codes].every((c) => c.length <= 2)) return false;
+  if (!site.named && site.numbers.size === 0 && [...site.codes].every((c) => c.length <= 2)) return false;
   if (!same(site.codes, feed.codes) || !same(site.numbers, feed.numbers) || !same(site.variants, feed.variants)) return false;
+  if (site.fiveG !== feed.fiveG && (splitsBy5g(site) || splitsBy5g(feed))) return false;
   // La línea: en Xiaomi, Redmi y POCO son productos distintos aunque compartan número.
   if (site.line && feed.line && site.line !== feed.line) return false;
   if (site.line && !feed.line) return false;
@@ -159,11 +192,11 @@ export interface SiteProduct {
  */
 export function matchFeedProduct(product: SiteProduct, feed: readonly FeedProduct[]): FeedProduct | null {
   const site = nameFeatures(product.name);
-  const candidates = feed.filter((f) => sameModel(site, nameFeatures(f.name)));
+  const candidates = feed.filter((f) => sameModel(site, feedFeatures(f)));
   if (candidates.length === 0) return null;
   // Sin capacidad en el sitio, el feed no puede ofrecer varias: no se sabría cuál es.
   if (site.storage === null) {
-    const storages = new Set(candidates.map((c) => nameFeatures(c.name).storage));
+    const storages = new Set(candidates.map((c) => feedFeatures(c).storage));
     if (storages.size > 1) return null;
   }
   const priced = candidates.filter((c) => product.price > 0 && c.price >= product.price * MIN_RATIO && c.price <= product.price * MAX_RATIO);

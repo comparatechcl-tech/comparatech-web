@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FeedProduct } from './awin-feed';
-import { matchFeedProduct, nameFeatures, sameModel } from './store-match';
+import { matchFeedProduct, nameFeatures, sameModel, storageFromUrl } from './store-match';
 
 const feed = (name: string, price: number, extra: Partial<FeedProduct> = {}): FeedProduct => ({
   store: 'samsung',
@@ -70,6 +70,47 @@ describe('sameModel (casos reales del 07-12-2026)', () => {
     expect(same('Samsung Cocina a Gas 4 Quemadores Negra', 'Encimera a Gas 4 quemadores Negra - black')).toBe(false);
     expect(same('Samsung Lavadora Secadora 11kg / 7kg Con Eco Bubble Blanca', 'Lavadora Secadora 11Kg / 7Kg con Eco Bubble - gris')).toBe(false);
     expect(same('22 Essential Monitor S30gd 100hz Plano Fhd Negro 22', '22" Essential Monitor S30GD 100Hz Plano FHD - negro')).toBe(true);
+  });
+});
+
+describe('casos reales del 20-12-2026 (feeds de Samsung y Xiaomi)', () => {
+  const galaxy = (name: string, price: number, path: string) => feed(name, price, { url: `https://www.samsung.com/cl/${path}/` });
+  const A27 = [
+    galaxy('Galaxy A27 5G - awesome blue', 539990, 'smartphones/galaxy-a/galaxy-a27-5g-blue-256gb-sm-a276bzbqltl'),
+    galaxy('Galaxy A27 5G - awesome blue', 409990, 'smartphones/galaxy-a/galaxy-a27-5g-blue-128gb-sm-a276bzbkltl'),
+    galaxy('Galaxy A27 5G - awesome black', 409990, 'smartphones/galaxy-a/galaxy-a27-5g-black-128gb-sm-a276bzkkltl'),
+  ];
+  const A07 = galaxy('Galaxy A07 - negro', 239990, 'smartphones/galaxy-a/galaxy-a07-black-128gb-sm-a075mzkgltl');
+  const A07_5G = galaxy('Galaxy A07 (5G) - negro', 269990, 'smartphones/galaxy-a/galaxy-a07-5g-black-128gb-sm-a076mzkbltl');
+
+  it('reads the capacity from the page address', () => {
+    expect(storageFromUrl(A27[0].url)).toBe(256);
+    expect(storageFromUrl('https://www.samsung.com/cl/computers/galaxy-book/galaxy-book6-14-inch-ultra-5-16gb-1tb-np740vjg-ka2cl/')).toBe(1024);
+    expect(storageFromUrl('https://www.samsung.com/cl/audio-sound/galaxy-buds/galaxy-buds-core-black-sm-r410nzkacho/')).toBeNull();
+    expect(matchFeedProduct({ name: 'Samsung Galaxy A27 5G 128G BLUE', price: 267990 }, A27)).toBe(A27[1]);
+    expect(matchFeedProduct({ name: 'Galaxy A27 5G 256 GB Awesome Black', price: 347483 }, A27)).toBe(A27[0]);
+    expect(matchFeedProduct({ name: 'Galaxy A27 5G 512 GB', price: 347483 }, A27)).toBeNull();
+    expect(matchFeedProduct({ name: 'Samsung Galaxy A27 5G', price: 267990 }, A27)).toBeNull();
+  });
+  it('a Galaxy A with 5G is another phone', () => {
+    expect(matchFeedProduct({ name: 'Samsung Galaxy A07 Lte 128gb Negro', price: 169990 }, [A07_5G, A07])).toBe(A07);
+    expect(matchFeedProduct({ name: 'Samsung Galaxy A07 Lte 128gb Negro', price: 169990 }, [A07_5G])).toBeNull();
+    expect(matchFeedProduct({ name: 'Samsung Galaxy A07 5G 128gb Negro', price: 169990 }, [A07])).toBeNull();
+    expect(same('Samsung Galaxy S26 5G 256gb Black', 'Galaxy S26 256GB - negro')).toBe(true);
+  });
+  it('a voice remote is not a bundle; a bluetooth version is not a model', () => {
+    expect(same('55" Crystal UHD U8500H 4K Samsung Vision AI Smart TV (2026) + Control por Voz', '55" Crystal UHD U8500H 4K Smart TV (2026) - negro')).toBe(true);
+    expect(same('50" Crystal UHD U8500H 4K Samsung Vision AI Smart TV (2026) + Control por Voz', '55" Crystal UHD U8500H 4K Smart TV (2026) - negro')).toBe(false);
+    expect(same('Audífonos Inalámbricos Redmi Buds 8 Pro de Xiaomi con Bluetooth 5.4', 'REDMI Buds 8 Pro Negro')).toBe(true);
+    expect(same('Tablet Xiaomi Redmi Pad 2 9.7 Wifi 64 GB', 'REDMI Pad 2 64GB')).toBe(false);
+  });
+  it('models known only by name', () => {
+    expect(same('Samsung Galaxy Buds Core Negro', 'Galaxy Buds Core - negro')).toBe(true);
+    expect(same('Samsung Galaxy Buds Core Negro', 'Carcasa para Galaxy Buds Core - negro')).toBe(false);
+    expect(same('Samsung Galaxy Buds FE', 'Galaxy Buds Core - negro')).toBe(false);
+    expect(same('Parlante Sound Outdoor Inalámbrico Color Negro Xiaomi 30w', 'Xiaomi Sound Outdoor Negro')).toBe(true);
+    expect(same('Bocina Portatil Xiaomi Sound Pocket Essential Green Verde', 'Xiaomi Sound Pocket Rosa')).toBe(false);
+    expect(same('Xiaomi Sound Pocket 5w', 'Xiaomi Sound Play Verde')).toBe(false);
   });
 });
 
