@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { assignedReviewer, chileDayIndex, getReviewerNames } from '@/lib/admin-roles';
-import { EXPORT_DEFAULT, EXPORT_MAX, exportRows, isReviewerApiAuthorized, toCsv } from '@/lib/reviewer-api';
-import { priceState } from '@/lib/price-freshness';
+import { EXPORT_DEFAULT, EXPORT_MAX, exportRows, isReviewerApiAuthorized, reviewedToday, toCsv } from '@/lib/reviewer-api';
 import { readValidationList } from '@/lib/validation-list';
 import { autoExportRows, readPendingAutoCandidates } from '@/lib/auto-candidates';
 
@@ -16,7 +15,7 @@ import { autoExportRows, readPendingAutoCandidates } from '@/lib/auto-candidates
  *
  * `cuantos`: 1 a 500 (50 si no viene). `revisor`: solo la parte que le toca
  * hoy a esa persona (lib/admin-roles). `pendientes=1` deja fuera los que ya
- * tienen precio de hoy (así varias personas o computadores no repiten lo
+ * se revisaron en este día de Chile (así varias personas o computadores no repiten lo
  * revisado por otro). `en_pausa=1` agrega los productos en
  * pausa al final. Se arma al momento: pedirla una vez al día basta.
  *
@@ -54,7 +53,7 @@ export async function GET(req: NextRequest) {
   const list = await readValidationList(admin, now);
   const ranked = list.ranked
     .filter((r) => withPaused || r.row.is_active)
-    .filter((r) => !onlyPending || priceState(r.row.price_checked_at, now.getTime()) !== 'hoy')
+    .filter((r) => !onlyPending || !reviewedToday(r.row.price_checked_at, now))
     .filter((r) => !onlyFor || assign(r.row.id) === onlyFor);
   const productRows = exportRows(ranked, now.getTime(), limit, assign);
   const fresh = withNew ? await readPendingAutoCandidates(admin) : { rows: [], error: null };

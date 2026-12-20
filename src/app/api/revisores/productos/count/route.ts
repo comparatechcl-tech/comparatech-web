@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { assignedReviewer, chileDayIndex, getReviewerNames } from '@/lib/admin-roles';
-import { isReviewerApiAuthorized } from '@/lib/reviewer-api';
-import { priceState } from '@/lib/price-freshness';
+import { isReviewerApiAuthorized, reviewedToday } from '@/lib/reviewer-api';
 import { readValidationList } from '@/lib/validation-list';
 
 /**
@@ -15,7 +14,7 @@ import { readValidationList } from '@/lib/validation-list';
  *   Authorization: Bearer <REVISORES_TOKEN>
  *
  * `total` son los productos a la venta de la lista; `revisados_hoy` los que
- * ya tienen precio de hoy (lib/price-freshness); `pendientes` el resto;
+ * ya se revisaron en este día de Chile (reviewedToday); `pendientes` el resto;
  * `en_pausa` los que no se venden (no entran en `total`). Con `revisor`,
  * solo la parte que le toca hoy a esa persona.
  */
@@ -47,7 +46,7 @@ export async function GET(req: NextRequest) {
       continue;
     }
     total++;
-    if (priceState(row.price_checked_at, now.getTime()) === 'hoy') revisadosHoy++;
+    if (reviewedToday(row.price_checked_at, now)) revisadosHoy++;
   }
 
   return NextResponse.json(

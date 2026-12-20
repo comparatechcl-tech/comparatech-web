@@ -1,5 +1,6 @@
 import { safeEqual } from '@/lib/safe-equal';
 import { mlProductUrl } from '@/lib/ml-urls';
+import { chileDateKey } from '@/lib/clicks';
 import { priceState, type PriceState } from '@/lib/price-freshness';
 import { parsePesos, type ValidationCandidate } from '@/lib/manual-price';
 import { parseMlInput } from '@/lib/ml-links';
@@ -281,4 +282,14 @@ export function parseProposalBody(body: unknown, reviewers: readonly string[]): 
     items.push({ ml_id: input.id, raw: text, precio, tachado: tachado && tachado > precio ? tachado : null });
   }
   return { ok: true, revisor, soloRevisar: b.solo_revisar === true, items, rechazados };
+}
+
+/**
+ * ¿Ya se revisó hoy? Por día de Chile, no por 24 horas: con las 24 horas, una
+ * pasada que partía más temprano que la de ayer recibía solo los productos
+ * que nadie había podido leer (20-12-2026: 86 de 989). Puro.
+ */
+export function reviewedToday(checkedAt: string | null, now: Date): boolean {
+  const checked = checkedAt ? new Date(checkedAt) : null;
+  return checked !== null && Number.isFinite(checked.getTime()) && chileDateKey(checked) === chileDateKey(now);
 }

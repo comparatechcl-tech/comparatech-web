@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ValidationCandidate } from './manual-price';
-import { PROPOSAL_MAX, exportRows, isReviewerApiAuthorized, parseImportBody, parseProposalBody, toCsv } from './reviewer-api';
+import { PROPOSAL_MAX, exportRows, isReviewerApiAuthorized, parseImportBody, parseProposalBody, reviewedToday, toCsv } from './reviewer-api';
 
 /** La puerta para el sistema externo de revisores (02-12-2026): lo puro. */
 
@@ -171,5 +171,18 @@ describe('parseProposalBody', () => {
     expect(parseProposalBody({ revisor: 'ana', productos: [{ precio: 1 }] }, R)).toMatchObject({ ok: false, error: expect.stringMatching(/ml_id/) });
     const many = Array.from({ length: PROPOSAL_MAX + 1 }, () => ({ ml_id: 'MLC1', precio: 1 }));
     expect(parseProposalBody({ revisor: 'ana', productos: many }, R)).toMatchObject({ ok: false, error: expect.stringMatching(/máximo/) });
+  });
+});
+
+describe('reviewedToday', () => {
+  it('cuenta por día de Chile: lo de ayer vuelve a la lista aunque tenga menos de 24 horas (20-12-2026)', () => {
+    const now = new Date('2026-12-20T13:44:00Z');
+    expect(reviewedToday('2026-12-19T16:16:00Z', now)).toBe(false);
+    expect(reviewedToday('2026-12-20T13:44:00Z', now)).toBe(true);
+    // Las 23:30 del 19 en Chile ya son el 20 en UTC.
+    expect(reviewedToday('2026-12-20T02:30:00Z', now)).toBe(false);
+    expect(reviewedToday('2026-12-20T03:30:00Z', now)).toBe(true);
+    expect(reviewedToday(null, now)).toBe(false);
+    expect(reviewedToday('nada', now)).toBe(false);
   });
 });
