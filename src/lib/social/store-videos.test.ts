@@ -51,8 +51,8 @@ describe('storeVideoId', () => {
 });
 
 describe('pickStoreVideos', () => {
-  const ultraA = samsung('Galaxy S26 - violeta cobalto', 1_209_990);
-  const ultraB = samsung('Samsung Galaxy S26 1TB in Azul Cielo (Unlocked)(SM-S948BLBULTL)', 1_309_990);
+  const ultraA = samsung('Galaxy S26 - violeta cobalto', 909_990);
+  const ultraB = samsung('Samsung Galaxy S26 1TB in Azul Cielo (Unlocked)(SM-S948BLBULTL)', 959_990);
 
   it('uno por modelo aunque la tienda lo nombre distinto, con el nombre limpio y un archivo que el armador acepta', () => {
     const picks = pickStoreVideos(feedOf(ultraB, ultraA), new Set(), [], DATE);

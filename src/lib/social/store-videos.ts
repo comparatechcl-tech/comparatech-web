@@ -59,7 +59,7 @@ export const STORE_VIDEO_RULES = {
   /** Cuántos del mismo tipo de producto: seis videos, seis cosas distintas. */
   perKind: 1,
   /** Más caro que esto casi nadie lo compra desde un video. */
-  maxPrice: 1_500_000,
+  maxPrice: 1_000_000,
   /** Lo subido no vuelve en estos días, igual que los demás videos. */
   repeatAfterDays: 30,
 } as const;
