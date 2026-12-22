@@ -27,4 +27,20 @@ describe('clarity', () => {
     expect(s).toContain('"abc123xyz9"');
     expect(s).toContain('analytics_Storage:"denied"');
   });
+
+  it('solo graba en el sitio real, no en localhost', () => {
+    const s = clarityInlineScript('abc123xyz9');
+    const run = (hostname: string) => {
+      const calls: string[] = [];
+      const fakeDoc = {
+        createElement: () => ({}),
+        getElementsByTagName: () => [{ parentNode: { insertBefore: () => calls.push('tag') } }],
+      };
+      const fakeWin: Record<string, unknown> = {};
+      new Function('location', 'window', 'document', s)({ hostname }, fakeWin, fakeDoc);
+      return calls.length;
+    };
+    expect(run('www.comparatech.cl')).toBe(1);
+    expect(run('localhost')).toBe(0);
+  });
 });

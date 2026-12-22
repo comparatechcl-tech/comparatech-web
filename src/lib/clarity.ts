@@ -26,14 +26,19 @@ export function clarityAllowedPath(pathname: string | null): boolean {
 /**
  * El código que pide Clarity, más el aviso de consentimiento "denegado": así
  * Clarity no guarda cookies (cada página cuenta como una visita aparte), que es
- * lo que promete /privacidad.
+ * lo que promete /privacidad. Solo corre en www.comparatech.cl.
  */
+export const CLARITY_HOST = 'www.comparatech.cl';
+
 export function clarityInlineScript(id: string): string {
+  // Solo en el sitio real: las pruebas en localhost no deben aparecer en Clarity.
   return (
+    `if(location.hostname==="${CLARITY_HOST}"){` +
     '(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};' +
     't=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;' +
     'y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})' +
     `(window,document,"clarity","script","${id}");` +
-    'window.clarity("consentv2",{ad_Storage:"denied",analytics_Storage:"denied"});'
+    'window.clarity("consentv2",{ad_Storage:"denied",analytics_Storage:"denied"});' +
+    '}'
   );
 }
