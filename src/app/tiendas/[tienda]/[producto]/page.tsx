@@ -16,6 +16,7 @@ import { PAGE_KINDS, isPageOnSale, isPageStore, listedPages, storePageLink, stor
 import { truncateAtWord } from '@/lib/text';
 import { getCatalogProducts } from '@/lib/queries/products';
 import { getStorePages } from '@/lib/queries/store-pages';
+import { structuredName } from '@/lib/structured-name';
 
 /**
  * La ficha de un producto que vende la tienda de una marca (lib/store-pages).
@@ -83,7 +84,7 @@ function jsonLd(page: StorePage, storeName: string) {
   return {
     '@context': 'https://schema.org',
     '@type': 'Product',
-    name: page.name,
+    name: structuredName(page.name),
     url: `${SITE_URL}${storePagePath(page)}`,
     image: [page.image],
     brand: { '@type': 'Brand', name: storeName },

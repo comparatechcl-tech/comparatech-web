@@ -40,7 +40,10 @@ async function policy(env: { supabase?: string; node?: string; vercel?: string }
   vi.stubEnv('VERCEL_ENV', env.vercel ?? 'production');
   const rules = await nextConfig.headers();
   const site = rules.find((rule) => rule.source === '/:path*');
-  return site?.headers.find((h) => h.key === 'Content-Security-Policy')?.value ?? null;
+  const csp = site?.headers.find((h) => h.key === 'Content-Security-Policy')?.value ?? null;
+  // Clarity (encendido el 21-12-2026) abre sus propios dominios y se prueba aparte:
+  // aquí solo importa lo de los videos.
+  return csp?.replace(/ https:\/\/\*\.clarity\.ms| https:\/\/c\.bing\.com/g, '') ?? null;
 }
 
 /** La política por directiva: nombre → sus fuentes. */

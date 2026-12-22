@@ -1,6 +1,7 @@
 import type { Product } from '@/lib/types';
 import { modelPath, versionCapacity, versionColor, type ModelDef } from '@/lib/models';
 import { jsonLdString, productOffer } from '@/components/seo/ProductJsonLd';
+import { structuredName } from '@/lib/structured-name';
 
 /**
  * El dato estructurado de una página de modelo: un ProductGroup con cada
@@ -32,7 +33,7 @@ export function productGroupJsonLd(model: ModelDef, allVersions: Product[], site
   return {
     '@context': 'https://schema.org',
     '@type': 'ProductGroup',
-    name: model.name,
+    name: structuredName(model.name),
     ...(model.alias ? { alternateName: model.alias } : {}),
     url: `${siteUrl}${modelPath(model.slug)}`,
     description,
@@ -44,7 +45,7 @@ export function productGroupJsonLd(model: ModelDef, allVersions: Product[], site
       const size = versionCapacity(v.specs);
       return {
         '@type': 'Product',
-        name: v.name,
+        name: structuredName(v.name),
         url: `${siteUrl}/producto/${v.slug}`,
         ...(v.ml_product_id ? { sku: v.ml_product_id } : {}),
         image: [v.image_url],

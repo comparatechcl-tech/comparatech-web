@@ -3,6 +3,7 @@ import { resolveDescription } from '@/lib/product-description';
 import { buyUrl } from '@/lib/outbound';
 import { SITE_URL } from '@/lib/site';
 import { PRICE_TODAY_MS, priceState } from '@/lib/price-freshness';
+import { structuredName } from '@/lib/structured-name';
 
 /**
  * JSON dentro de un <script>. Un nombre o una spec con "</script>" cerraría
@@ -72,7 +73,7 @@ export function ProductJsonLd({ product }: { product: Product }) {
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Product',
-    name: product.name,
+    name: structuredName(product.name),
     // La ficha de este sitio (la misma del canonical) y el código del
     // producto en el catálogo de Mercado Libre: con eso Google sabe que
     // varias páginas hablan del mismo producto.
