@@ -2,6 +2,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logAdminEvent } from '@/lib/admin-audit';
 import { fetchAllRows } from '@/lib/admin-stats';
+import { chileDateKey, chileDayStart } from '@/lib/clicks';
 import { HOLD_ACTION, HOLD_RESOLVED_ACTION, RETAIN_DAYS, pendingHolds, type HoldEvent, type HoldKind, type PendingHold } from '@/lib/reviewer-holds';
 
 /**
@@ -61,6 +62,28 @@ export async function recordHoldResolved(admin: SupabaseClient, actor: string, h
 
 export interface PendingHoldWithProduct extends PendingHold {
   product: HoldProduct;
+}
+
+/**
+ * Los productos que quedaron retenidos en este día de Chile. Para la lista
+ * del plugin cuentan como revisados hoy: ya se leyó su precio y volver a
+ * leerlo el mismo día solo lo vuelve a retener (el 24-12-2026, 35 productos
+ * se retuvieron 67 veces). Mañana vuelven a la lista. Si la lectura falla,
+ * el conjunto va vacío y la lista queda como antes.
+ */
+export async function readHeldTodayIds(admin: SupabaseClient, now: Date): Promise<Set<string>> {
+  const since = chileDayStart(chileDateKey(now)).toISOString();
+  const res = await fetchAllRows<{ target: string | null }>((from, to) =>
+    admin
+      .from('admin_audit_log')
+      .select('target')
+      .eq('action', HOLD_ACTION)
+      .gte('at', since)
+      .order('id', { ascending: true })
+      .range(from, to) as unknown as PromiseLike<{ data: unknown; error: DbError }>
+  );
+  if (res.error) return new Set();
+  return new Set(res.rows.map((r) => r.target).filter((t): t is string => !!t));
 }
 
 /** Los retenidos pendientes con su producto (sin los ocultos o borrados). */

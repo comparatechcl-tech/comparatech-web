@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { assignedReviewer, chileDayIndex, getReviewerNames } from '@/lib/admin-roles';
 import { isReviewerApiAuthorized, reviewedToday } from '@/lib/reviewer-api';
 import { readValidationList } from '@/lib/validation-list';
+import { readHeldTodayIds } from '@/lib/reviewer-holds-db';
 
 /**
  * Cuántos productos hay por revisar, para el mismo sistema externo que usa
@@ -36,6 +37,7 @@ export async function GET(req: NextRequest) {
   const dayIndex = chileDayIndex(now);
 
   const list = await readValidationList(admin, now);
+  const heldToday = await readHeldTodayIds(admin, now);
   const mine = list.ranked.filter((r) => !onlyFor || assignedReviewer(r.row.id, dayIndex, reviewers) === onlyFor);
   let total = 0;
   let revisadosHoy = 0;
@@ -46,7 +48,8 @@ export async function GET(req: NextRequest) {
       continue;
     }
     total++;
-    if (reviewedToday(row.price_checked_at, now)) revisadosHoy++;
+    // Lo retenido hoy también se leyó hoy: cuenta como revisado (vuelve mañana).
+    if (reviewedToday(row.price_checked_at, now) || heldToday.has(row.id)) revisadosHoy++;
   }
 
   return NextResponse.json(

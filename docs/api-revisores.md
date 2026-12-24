@@ -32,7 +32,7 @@ Parámetros opcionales en la dirección:
 | `formato=csv` | Entrega un archivo CSV (se abre en Excel) en vez de JSON. |
 | `cuantos=100` | Cuántos productos, de 1 a 500. Sin él, 50. |
 | `revisor=ana` | Solo la parte que le toca hoy a esa persona. El reparto cambia cada día. |
-| `pendientes=1` | Deja fuera los productos que ya se revisaron hoy (en este día de Chile, por quien sea). Cada mañana vuelve completa, sin importar a qué hora se revisó ayer. Con esto la lista siempre es lo que falta, aunque otra persona u otro computador haya revisado una parte. |
+| `pendientes=1` | Deja fuera los productos que ya se revisaron hoy (en este día de Chile, por quien sea), y también los que hoy quedaron retenidos (vuelven mañana). Cada mañana vuelve completa, sin importar a qué hora se revisó ayer. Con esto la lista siempre es lo que falta, aunque otra persona u otro computador haya revisado una parte. |
 | `en_pausa=1` | Agrega al final los productos en pausa (su ficha puede no mostrar precio). Sin él, los productos dados de baja no van. |
 | `candidatos=0` | Deja fuera los productos nuevos del final (ver más abajo). Sin él, van siempre. |
 
@@ -120,7 +120,7 @@ contar solo la parte que le toca hoy a esa persona.
 ```
 
 `total` son los productos a la venta; `revisados_hoy` los que ya se
-revisaron en este día de Chile (desde el 20-12-2026; antes, en las últimas 24
+revisaron en este día de Chile (o quedaron retenidos hoy, desde el 24-12-2026) (desde el 20-12-2026; antes, en las últimas 24
 horas); `pendientes` la resta.
 `en_pausa` no entra en `total`.
 

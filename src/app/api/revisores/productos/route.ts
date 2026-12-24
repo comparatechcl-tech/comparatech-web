@@ -4,6 +4,7 @@ import { assignedReviewer, chileDayIndex, getReviewerNames } from '@/lib/admin-r
 import { EXPORT_DEFAULT, EXPORT_MAX, exportRows, isReviewerApiAuthorized, reviewedToday, toCsv } from '@/lib/reviewer-api';
 import { readValidationList } from '@/lib/validation-list';
 import { autoExportRows, readPendingAutoCandidates } from '@/lib/auto-candidates';
+import { readHeldTodayIds } from '@/lib/reviewer-holds-db';
 
 /**
  * La lista de productos a revisar, para un sistema externo de revisores
@@ -15,8 +16,8 @@ import { autoExportRows, readPendingAutoCandidates } from '@/lib/auto-candidates
  *
  * `cuantos`: 1 a 500 (50 si no viene). `revisor`: solo la parte que le toca
  * hoy a esa persona (lib/admin-roles). `pendientes=1` deja fuera los que ya
- * se revisaron en este día de Chile (así varias personas o computadores no repiten lo
- * revisado por otro). `en_pausa=1` agrega los productos en
+ * se revisaron en este día de Chile, o que quedaron retenidos hoy (así varias
+ * personas o computadores no repiten lo revisado por otro). `en_pausa=1` agrega los productos en
  * pausa al final. Se arma al momento: pedirla una vez al día basta.
  *
  * Desde el 16-12-2026, después de los productos del sitio vienen los nuevos
@@ -51,9 +52,11 @@ export async function GET(req: NextRequest) {
   const assign = (id: string) => assignedReviewer(id, dayIndex, reviewers);
 
   const list = await readValidationList(admin, now);
+  // Lo retenido hoy ya se leyó hoy: no vuelve a la lista hasta mañana (lib/reviewer-holds-db).
+  const heldToday = onlyPending ? await readHeldTodayIds(admin, now) : new Set<string>();
   const ranked = list.ranked
     .filter((r) => withPaused || r.row.is_active)
-    .filter((r) => !onlyPending || !reviewedToday(r.row.price_checked_at, now))
+    .filter((r) => !onlyPending || (!reviewedToday(r.row.price_checked_at, now) && !heldToday.has(r.row.id)))
     .filter((r) => !onlyFor || assign(r.row.id) === onlyFor);
   const productRows = exportRows(ranked, now.getTime(), limit, assign);
   const fresh = withNew ? await readPendingAutoCandidates(admin) : { rows: [], error: null };
